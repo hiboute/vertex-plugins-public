@@ -1,0 +1,184 @@
+// node --test plugins/coder/coder-devbox/index.test.mjs: the bundle against the
+// environments bundle of the runners plugin (plugins/runners/environments), with a stand-in door.
+import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import test from 'node:test'
+
+import { apply, askDevbox, ensureKey, makeSandbox, sandboxRepo, writeKnownHosts } from './index.js'
+
+const HOSTKEY = `ssh-ed25519 ${'C'.repeat(68)}`
+const hasKeygen = (() => { try { execFileSync('sh', ['-c', 'command -v ssh-keygen'], { stdio: 'ignore' }); return true } catch { return false } })()
+
+test('ensureKey: made once, 0700 folder, the public line answered', { skip: !hasKeygen && 'no ssh-keygen' }, async () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'devbox-key-'))
+  const a = await ensureKey({ home })
+  const b = await ensureKey({ home })
+  assert.equal(a.identityFile, path.join(home, '.ssh', 'id_vertex_coder'))
+  assert.match(a.publicKey, /^ssh-ed25519 \S+ vertex-harness coder dev box$/)
+  assert.equal(a.publicKey, b.publicKey)
+  assert.equal(fs.statSync(path.join(home, '.ssh')).mode & 0o777, 0o700)
+})
+
+test('writeKnownHosts: replaces the line of the same host and port, keeps the others, refuses junk', async () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'devbox-kh-'))
+  fs.mkdirSync(path.join(home, '.ssh'))
+  const file = path.join(home, '.ssh', 'known_hosts')
+  fs.writeFileSync(file, `github.com ssh-ed25519 AAAA\n[coder-ada-devbox]:2222 ssh-ed25519 OLD\n`)
+  assert.equal(await writeKnownHosts(home, `[coder-ada-devbox]:2222 ${HOSTKEY}`), true)
+  assert.equal(fs.readFileSync(file, 'utf8'), `github.com ssh-ed25519 AAAA\n[coder-ada-devbox]:2222 ${HOSTKEY}\n`)
+  assert.equal(await writeKnownHosts(home, `[coder-ada-devbox]:2222 ${HOSTKEY}`), false)
+  await assert.rejects(writeKnownHosts(home, 'evil.com ssh-ed25519 AAAA\n* ssh-rsa X'), /not one/)
+  // Several at once: none lost.
+  await Promise.all(['a', 'b', 'c', 'd'].map((n) => writeKnownHosts(home, `[coder-ada-sbx-${n}]:2222 ${HOSTKEY}`)))
+  const lines = fs.readFileSync(file, 'utf8').split('\n').filter(Boolean)
+  assert.equal(lines.length, 6)
+})
+
+test('askDevbox: the door with its key; its refusal said; a slow start said as such', async () => {
+  let asked
+  const box = await askDevbox({ url: 'http://127.0.0.1:1/coder', token: 't', publicKey: 'pk', fetch: async (url, init) => { asked = { url, init }; return Response.json({ host: 'h', knownHosts: 'k' }) } })
+  assert.equal(box.host, 'h')
+  assert.equal(asked.url, 'http://127.0.0.1:1/coder/devbox')
+  assert.equal(asked.init.headers.authorization, 'Bearer t')
+  await assert.rejects(askDevbox({ url: 'u', token: 't', publicKey: 'pk', fetch: async () => Response.json({ error: 'There is no Coder account for x.' }, { status: 409 }) }), /no Coder account/)
+  // AbortSignal.timeout does not hold the event loop: this does, while the test waits.
+  const hold = setInterval(() => {}, 1000)
+  await assert.rejects(askDevbox({ url: 'u', token: 't', publicKey: 'pk', waitMs: 10, fetch: (u, init) => new Promise((resolve, reject) => init.signal.addEventListener('abort', () => reject(init.signal.reason))) }), /still starting/).finally(() => clearInterval(hold))
+})
+
+test('with the core: the picker gets "Coder dev box", and a start fills in the box and its host key', async (t) => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'devbox-core-'))
+  process.env.DSH_HOME = path.join(home, '.dsh')
+  const { apply: environments } = await import('../../runners/environments/index.js')
+  const provided = {}
+  const routes = {}
+  const injected = []
+  const ctx = {
+    get: (name) => { if (name === 'vertexRuntime') return {}; throw new Error(`no ${name}`) },
+    inject: (names, fn) => { injected.push({ names, fn }) },
+    provide: (name, value) => { provided[name] = value },
+    on: () => {},
+    connection: { fetch: { register: (r) => { routes[r.path] = r } } }
+  }
+  environments(ctx)
+  // A core from before vertex-harness gave plugins their own environments.
+  if (typeof provided.vertexEnvironments?.manage !== 'function') return t.skip('this core has no vertexEnvironments.manage')
+  const keygen = async (args) => {
+    const file = args[args.indexOf('-f') + 1]
+    fs.writeFileSync(file, 'private', { mode: 0o600 })
+    fs.writeFileSync(`${file}.pub`, `ssh-ed25519 ${'A'.repeat(68)} vertex-harness coder dev box\n`)
+  }
+  const door = []
+  const fetch = async (url, init) => {
+    door.push(JSON.parse(init.body))
+    return Response.json({ host: 'coder-ada-devbox', port: 2222, user: 'coder', root: '/home/coder/workspace', knownHosts: `[coder-ada-devbox]:2222 ${HOSTKEY}` })
+  }
+  // No Coder address or no token of the person's: nothing at all.
+  apply(ctx, {}, { env: { HOME: home } })
+  apply(ctx, { url: 'https://coder.test', token: '' }, { env: { HOME: home, CODER_URL: 'https://coder.test' } })
+  assert.equal(injected.length, 1)
+  apply(ctx, { url: 'https://coder.test', token: 'x'.repeat(32) }, { env: { HOME: home }, fetch, keygen })
+  const mine = injected.find((i) => i.names.includes('vertexEnvironments'))
+  mine.fn({ vertexEnvironments: provided.vertexEnvironments, on: () => {} })
+  const coder = provided.vertexEnvironments.manage('coder')
+  let listed
+  for (let i = 0; i < 50 && !(listed = await coder.list()).length; i++) await new Promise((resolve) => setTimeout(resolve, 10))
+  assert.equal(listed.length, 1)
+  assert.equal(listed[0].name, 'Coder dev box')
+  assert.deepEqual(listed[0].managed, { by: 'coder', label: 'Coder' })
+  assert.equal(listed[0].ssh.host, 'coder-devbox')
+
+  const start = await (await routes['/api/environments/start'].fetch(new Request('http://x/api/environments/start', { method: 'POST', body: JSON.stringify({ id: listed[0].id }) }))).json()
+  // The preflight then fails here: there is no dev box to reach. Everything before it was done.
+  assert.ok(start.error)
+  assert.deepEqual(door, [{ publicKey: `ssh-ed25519 ${'A'.repeat(68)} vertex-harness coder dev box` }])
+  const [after] = await coder.list()
+  assert.deepEqual(after.ssh, { host: 'coder-ada-devbox', user: 'coder', root: '/home/coder/workspace', port: 2222, identityFile: path.join(home, '.ssh', 'id_vertex_coder') })
+  assert.equal(fs.readFileSync(path.join(home, '.ssh', 'known_hosts'), 'utf8'), `[coder-ada-devbox]:2222 ${HOSTKEY}\n`)
+})
+
+test('makeSandbox: asks for the workspace, follows its steps, comes back after a restart of the program, and writes its host key', async () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'devbox-sbx-'))
+  const keygen = async (args) => {
+    const file = args[args.indexOf('-f') + 1]
+    fs.writeFileSync(file, 'private', { mode: 0o600 })
+    fs.writeFileSync(`${file}.pub`, `ssh-ed25519 ${'A'.repeat(68)} vertex-harness coder dev box\n`)
+  }
+  const said = []
+  const answers = [
+    { state: 'starting', step: 'Building the workspace (about two minutes)' },
+    { state: 'none' },
+    { state: 'starting', step: 'Starting the workspace' },
+    { state: 'ready', ssh: { host: 'coder-ada-sbx-k1k1k1', port: 2222, user: 'coder', root: '/home/coder/workspace', knownHosts: `[coder-ada-sbx-k1k1k1]:2222 ${HOSTKEY}`, workspace: 'ada/sbx-k1k1k1' } }
+  ]
+  const fetch = async (url, init) => {
+    said.push(`${new URL(url).pathname} ${init.body}`)
+    return Response.json(answers.shift())
+  }
+  const steps = []
+  const made = await makeSandbox({ url: 'http://door/coder', token: 't', key: 'k1k1k1', home, keygen, fetch, onStep: (s) => steps.push(s), wait: async () => {} })
+  assert.deepEqual(made, { ssh: { host: 'coder-ada-sbx-k1k1k1', port: 2222, user: 'coder', root: '/home/coder/workspace', identityFile: path.join(home, '.ssh', 'id_vertex_coder') }, workspace: 'ada/sbx-k1k1k1' })
+  assert.deepEqual(said.map((l) => l.split(' ')[0]), ['/coder/sandbox/act', '/coder/sandbox/state', '/coder/sandbox/act', '/coder/sandbox/state'])
+  assert.deepEqual(steps, ['Building the workspace (about two minutes)', 'Starting the workspace'])
+  assert.equal(fs.readFileSync(path.join(home, '.ssh', 'known_hosts'), 'utf8'), `[coder-ada-sbx-k1k1k1]:2222 ${HOSTKEY}\n`)
+  const failing = async () => Response.json({ state: 'failed', error: 'Coder has no harness-devbox template.' })
+  await assert.rejects(makeSandbox({ url: 'http://door/coder', token: 't', key: 'k1k1k1', home, keygen, fetch: failing, wait: async () => {} }), /no harness-devbox template/)
+  // The session's first repository goes along: the program names the workspace after it.
+  const bodies = []
+  const ready = async (url, init) => { bodies.push(JSON.parse(init.body)); return Response.json(answers.length ? answers.shift() : { state: 'ready', ssh: { host: 'coder-ada-webshop-aabbccdd', port: 2222, user: 'coder', root: '/home/coder/workspace', knownHosts: `[coder-ada-webshop-aabbccdd]:2222 ${HOSTKEY}`, workspace: 'ada/webshop-aabbccdd' } }) }
+  await makeSandbox({ url: 'http://door/coder', token: 't', key: 'aabbccddeeff', repos: ['acme/webshop', 'acme/tools'], home, keygen, fetch: ready, wait: async () => {} })
+  assert.equal(bodies[0].repo, 'acme/webshop')
+  assert.equal(sandboxRepo(['../x']), '')
+  assert.equal(sandboxRepo(undefined), '')
+})
+
+test('with the core: the picker offers sandboxes, and archiving the session deletes its workspace', async (t) => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'devbox-sbx-core-'))
+  process.env.DSH_HOME = path.join(home, '.dsh')
+  const { apply: environments } = await import(`../../runners/environments/index.js?sbx=${Date.now()}`)
+  const provided = {}
+  const routes = {}
+  const injected = []
+  const listeners = {}
+  const ctx = {
+    get: (name) => { if (name === 'vertexRuntime') return {}; throw new Error(`no ${name}`) },
+    inject: (names, fn) => { injected.push({ names, fn }) },
+    provide: (name, value) => { provided[name] = value },
+    on: (name, fn) => { listeners[name] = fn },
+    connection: { fetch: { register: (r) => { routes[r.path] = r } } }
+  }
+  environments(ctx)
+  if (typeof provided.vertexEnvironments?.manage?.('coder')?.sandbox !== 'function') return t.skip('this core has no sandboxes')
+  const keygen = async (args) => {
+    const file = args[args.indexOf('-f') + 1]
+    fs.writeFileSync(file, 'private', { mode: 0o600 })
+    fs.writeFileSync(`${file}.pub`, `ssh-ed25519 ${'A'.repeat(68)} vertex-harness coder dev box\n`)
+  }
+  const door = []
+  const fetch = async (url, init) => {
+    const body = JSON.parse(init.body)
+    door.push(`${new URL(url).pathname} ${body.action ?? ''}`.trim())
+    if (new URL(url).pathname.endsWith('/devbox')) return Response.json({ host: 'coder-ada-devbox', port: 2222, user: 'coder', root: '/home/coder/workspace', knownHosts: `[coder-ada-devbox]:2222 ${HOSTKEY}` })
+    if (body.action === 'delete') return Response.json({ state: 'deleted', deleted: true })
+    return Response.json({ state: 'ready', ssh: { host: `coder-ada-sbx-${body.key}`, port: 2222, user: 'coder', root: '/home/coder/workspace', knownHosts: `[coder-ada-sbx-${body.key}]:2222 ${HOSTKEY}`, workspace: `ada/sbx-${body.key}` } })
+  }
+  apply(ctx, { url: 'https://coder.test', token: 'x'.repeat(32) }, { env: { HOME: home }, fetch, keygen })
+  injected.find((i) => i.names.includes('vertexEnvironments')).fn({ vertexEnvironments: provided.vertexEnvironments, on: () => {} })
+  const call = async (p, body) => (await routes[p].fetch(new Request(`http://x${p}`, body ? { method: 'POST', body: JSON.stringify(body) } : {}))).json()
+  let state
+  for (let i = 0; i < 50 && !(state = await call('/api/environments/state')).options.sandbox?.coder; i++) await new Promise((resolve) => setTimeout(resolve, 10))
+  assert.deepEqual(state.options.sandbox, { coder: { label: 'Coder' }, mac: true })
+  // The workspace is made; the check that follows needs ssh to reach it, which this test has not:
+  // the sandbox fails and its workspace is deleted at once.
+  let s = await call('/api/environments/start', { sandbox: true, repos: ['acme/web'] })
+  for (let i = 0; i < 200 && s.sandbox?.state === 'creating'; i++) { await new Promise((resolve) => setTimeout(resolve, 25)); s = await call('/api/environments/start', { sandbox: { key: s.sandbox.key } }) }
+  assert.equal(s.sandbox.state, 'failed', JSON.stringify(s))
+  for (let i = 0; i < 50 && !door.includes('/sandbox/act delete'); i++) await new Promise((resolve) => setTimeout(resolve, 10))
+  assert.deepEqual(door.filter((d) => d.includes('sandbox')), ['/sandbox/act create', '/sandbox/act delete'])
+  // Sandboxes are not in the picker's list.
+  assert.ok((await call('/api/environments/state')).environments.every((e) => !e.sandbox))
+  assert.ok(typeof listeners['workspace/session-archived'] === 'function')
+})

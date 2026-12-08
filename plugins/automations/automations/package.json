@@ -1,0 +1,56 @@
+{
+  "name": "@local/automations",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Automation tasks page: prompts that run on a schedule, each run in a new session, with a form, pause, run now and run history.",
+  "keywords": [
+    "dsh-plugin",
+    "dsh",
+    "deepseek-harness",
+    "vertex"
+  ],
+  "license": "MIT",
+  "author": "Vertex contributors",
+  "homepage": "https://github.com/hiboute/vertex-plugins-public/tree/main/plugins/automations/automations#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/hiboute/vertex-plugins-public.git",
+    "directory": "plugins/automations/automations"
+  },
+  "engines": {
+    "dsh": ">=0.2.2-rc.5 <0.2.3-beta.0"
+  },
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "icon.svg",
+    "README.md"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "inject": [
+        "@deepseek-ai/dsh-client-locale",
+        "@deepseek-ai/dsh-client-ui-slots",
+        "@deepseek-ai/dsh-client-ui-layout",
+        "@deepseek-ai/dsh-client-ui-workspace"
+      ]
+    }
+  },
+  "peerDependencies": {
+    "@local/vertex-kit": "^1.0.0"
+  }
+}

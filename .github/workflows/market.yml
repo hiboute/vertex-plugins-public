@@ -1,0 +1,71 @@
+name: Market index
+# The dsh plugin index (format 1) of this repository, at the root of the `market` branch, so any
+# dsh lists these plugins in its Discover tab after adding the index source
+#   git+https://github.com/hiboute/vertex-plugins-public.git?ref=market
+# Every entry installs from the pinned commit of main it was built from (scripts/build-market.mjs).
+# The build job only reads; the publish job, on a push to main, is the only one that writes.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: market-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Test the builder
+        run: node --test scripts/build-market.test.mjs
+      - name: Build the index
+        run: node scripts/build-market.mjs --repo https://github.com/${{ github.repository }} --out "$RUNNER_TEMP/index.json"
+      - name: Validate it with upstream's parser
+        run: |
+          mkdir -p "$RUNNER_TEMP/validate" && cd "$RUNNER_TEMP/validate"
+          npm init -y >/dev/null && npm install --no-audit --no-fund --silent @deepseek-ai/dsh-plugin-market-index@0.2.3-alpha.4
+          node --input-type=module -e "import { parseMarketIndex } from '@deepseek-ai/dsh-plugin-market-index';
+          import { readFileSync } from 'node:fs';
+          const index = parseMarketIndex(JSON.parse(readFileSync(process.argv[1], 'utf8')), 'git+https://github.com/hiboute/vertex-plugins-public.git?ref=market');
+          console.log(index.plugins.length + ' plugins');" "$RUNNER_TEMP/index.json"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: index
+          path: ${{ runner.temp }}/index.json
+          retention-days: 7
+  publish:
+    needs: build
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: index
+          path: ${{ runner.temp }}/built
+      - name: Publish on the market branch
+        run: |
+          cd "$RUNNER_TEMP"
+          rm -rf market && mkdir market && cd market
+          git init -q -b market
+          cp ../built/index.json index.json
+          printf '# market\n\nThe dsh plugin index of %s, built from %s by the market workflow. Do not edit: every push to main rewrites this branch.\n' \
+            "https://github.com/${GITHUB_REPOSITORY}" "${GITHUB_SHA}" > README.md
+          git add index.json README.md
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+            commit -q -m "index for ${GITHUB_SHA}"
+          git push -f "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" market
+        env:
+          GH_TOKEN: ${{ github.token }}

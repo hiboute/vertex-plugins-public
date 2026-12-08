@@ -1,0 +1,21 @@
+{
+  "name": "vertex-plugins-public",
+  "private": true,
+  "description": "The public Vertex plugins. Tests run against a Vertex checkout beside this one: npm run link-core.",
+  "license": "MIT",
+  "author": "Vertex contributors",
+  "homepage": "https://github.com/hiboute/vertex-plugins-public",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/hiboute/vertex-plugins-public.git"
+  },
+  "engines": {
+    "node": ">=24.9.0"
+  },
+  "scripts": {
+    "link-core": "ln -sfn \"${VERTEX_CORE:-../vertex}/node_modules\" node_modules",
+    "test": "node scripts/test.mjs unit",
+    "test:all": "node scripts/test.mjs all",
+    "index": "node scripts/build-market.mjs --repo https://github.com/hiboute/vertex-plugins-public --out index.json"
+  }
+}

@@ -1,0 +1,53 @@
+{
+  "name": "@local/chat-mode",
+  "version": "1.0.1",
+  "private": true,
+  "type": "module",
+  "description": "Chat mode: plain conversations with the model, one session per chat, in a Chats space with no repository, files or shell.",
+  "license": "MIT",
+  "author": "Vertex contributors",
+  "homepage": "https://github.com/hiboute/vertex-plugins-public/tree/main/plugins/chat/chat-mode#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/hiboute/vertex-plugins-public.git",
+    "directory": "plugins/chat/chat-mode"
+  },
+  "peerDependencies": {
+    "@local/vertex-kit": "^1.1.0"
+  },
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "cordis.patch.yml",
+    "README.md"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-locale",
+        "@deepseek-ai/dsh-client-ui-slots",
+        "@deepseek-ai/dsh-client-ui-conversation",
+        "@deepseek-ai/dsh-client-ui-workspace"
+      ]
+    }
+  },
+  "engines": {
+    "dsh": ">=0.2.2-rc.5 <0.2.3-beta.0"
+  },
+  "keywords": [
+    "dsh-plugin",
+    "dsh",
+    "deepseek-harness",
+    "vertex"
+  ]
+}

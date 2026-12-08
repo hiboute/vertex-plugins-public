@@ -1,0 +1,10 @@
+abi <abi/4.0>,
+include <tunables/global>
+
+# Docker sidecar of Coder dev boxes (docker:dind-rootless): rootlesskit needs
+# unprivileged user namespaces, which Ubuntu restricts by default.
+profile docker-dind-rootless flags=(unconfined) {
+  userns,
+
+  include if exists <local/docker-dind-rootless>
+}

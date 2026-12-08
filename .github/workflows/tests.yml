@@ -1,0 +1,41 @@
+name: Tests
+# The plugins' unit tests and the index builder's, against a checkout of Vertex (hiboute/vertex)
+# beside this repository, whose node_modules holds vertex-core and every dependency the plugins
+# use (README.md, "Tests").
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  unit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: vertex-plugins-public
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: hiboute/vertex
+          ref: main
+          path: vertex
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Install Vertex's dependencies
+        working-directory: vertex
+        run: npm ci --ignore-scripts
+      - name: Unit tests
+        working-directory: vertex-plugins-public
+        run: |
+          npm run link-core
+          npm test

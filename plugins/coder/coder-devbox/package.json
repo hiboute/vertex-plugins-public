@@ -1,0 +1,51 @@
+{
+  "name": "@local/coder-devbox",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
+  "description": "The Coder dev box in the new-session environment picker (a harness-devbox workspace with Docker, reached over SSH), and the Coder workspace card of each project. Runs in each person's dsh with their own Coder token.",
+  "license": "MIT",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "index.js",
+    "project.js",
+    "client.js",
+    "backend.mjs",
+    "coder.mjs",
+    "workspace.mjs",
+    "cordis.patch.yml",
+    "README.md"
+  ],
+  "peerDependencies": {
+    "@deepseek-ai/schemastery": ">=3.19.0 <3.21.0 || >=3.20.0-alpha.0 <3.21.0"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-slots"
+      ]
+    }
+  },
+  "author": "Vertex contributors",
+  "homepage": "https://github.com/hiboute/vertex-plugins-public/tree/main/plugins/coder/coder-devbox#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/hiboute/vertex-plugins-public.git",
+    "directory": "plugins/coder/coder-devbox"
+  },
+  "keywords": [
+    "dsh-plugin",
+    "dsh",
+    "deepseek-harness",
+    "vertex"
+  ]
+}

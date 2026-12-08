@@ -1,0 +1,8 @@
+{
+  "id": "sidebar-more",
+  "name": "Short sidebar",
+  "description": "Keeps the left sidebar short: the pages you pick stay in the list and the others move under More. Needs nothing else.",
+  "bundles": [
+    "sidebar-more"
+  ]
+}

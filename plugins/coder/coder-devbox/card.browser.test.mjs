@@ -1,0 +1,149 @@
+// The "Coder workspace" card on the real Projects page of the core (vertex-core project-memory), in
+// Chromium with real React: the project's routes and this bundle's routes run for real, only the
+// plugin's program (the door) is stood in for. CARD_SHOTS=<dir> also saves screenshots.
+import assert from 'node:assert/strict'
+import { createServer } from 'node:http'
+import { access, mkdir, mkdtemp, readFile, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { createRequire } from 'node:module'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import test from 'node:test'
+
+import { createProjectCard, registerProjectRoutes } from './project.js'
+
+test('Coder workspace card: create, the steps of a start, ready with its buttons, instructions changed, phone', async (t) => {
+  const deps = process.env.VERTEX_BROWSER_DEPS
+  const require = createRequire(deps ? join(deps, 'vertex-browser-test.cjs') : import.meta.url)
+  const core = fileURLToPath(new URL('../../projects/project-memory/', import.meta.url))
+  const { apply } = await import(join(core, 'index.js'))
+  const { chromium } = require('playwright-core')
+  const reactRoot = dirname(require.resolve('react/package.json'))
+  const domRoot = dirname(require.resolve('react-dom/package.json'))
+  let modernReact = null
+  try { await access(join(reactRoot, 'umd/react.development.js')) } catch {
+    const { build } = require('esbuild')
+    modernReact = (await build({ stdin: { contents: 'import React from "react";import {createRoot} from "react-dom/client";window.React=React;window.ReactDOM={createRoot};', resolveDir: deps ? dirname(deps) : process.cwd() }, bundle: true, write: false, format: 'iife', nodePaths: deps ? [deps] : [], define: { 'process.env.NODE_ENV': '"development"' } })).outputFiles[0].text
+  }
+  const here = dirname(fileURLToPath(import.meta.url))
+  const temp = await mkdtemp(join(tmpdir(), 'coder-card-ui-'))
+  const shots = process.env.CARD_SHOTS
+  if (shots) await mkdir(shots, { recursive: true })
+  const routes = new Map()
+  const provided = {}
+  const ctx = {
+    connection: { fetch: { register: (route) => routes.set(route.path, route) } },
+    on () {},
+    provide: (name, value) => { provided[name] = value },
+    get: (name) => name === 'workspaceRegistry' ? { list: () => [], create: async (path, title) => ({ id: 'ws-1', path, title }) } : name === 'sessionController' ? { list: async () => ({ items: [] }) } : undefined
+  }
+  apply(ctx, { home: join(temp, 'state'), projectsHome: join(temp, 'home', 'projects') })
+  if (!provided.projectKnowledge) return t.skip('this core does not provide projectKnowledge')
+
+  // The plugin's program, stood in for: a workspace that starts in a few reads.
+  const coder = { w: null, reads: 0 }
+  const view = () => {
+    const w = coder.w
+    if (!w) return { exists: false, busy: null, lastError: null }
+    const phase = Math.min(4, coder.reads)
+    const s = (label, i) => ({ label, state: phase > i ? 'done' : phase === i ? 'running' : 'todo' })
+    const ready = phase >= 4
+    return {
+      exists: true, name: w.name, owner: 'ada', template: w.template, stack: 'Node', status: phase >= 2 ? 'running' : 'starting', transition: 'start',
+      state: ready ? 'ready' : 'starting', error: null, outdated: false, stopsAt: ready ? '2026-11-29T23:00:00Z' : null,
+      steps: [s(`Workspace ${w.name} made (Node)`, 0), s('Container started', 1), s('Agent connected', 2), s('Repository, dotfiles and project context set up', 3)],
+      repoUrl: w.repoUrl, claudeAccount: 'spark', dotfilesUri: w.dotfilesUri, contextSent: w.context,
+      links: { workspace: `https://coder.test/@ada/${w.name}`, vscode: `https://coder.test/@ada/${w.name}.main/apps/code-server/`, claude: `https://coder.test/@ada/${w.name}.main/apps/claude/`, terminal: `https://coder.test/@ada/${w.name}.main/terminal` },
+      busy: null, lastError: null
+    }
+  }
+  const door = async (url, init) => {
+    const body = JSON.parse(init.body)
+    if (url.endsWith('/project/state')) { coder.reads += 1; return Response.json(view()) }
+    if (body.action === 'create') { coder.w = { ...body }; coder.reads = 0; return Response.json(view()) }
+    if (body.context !== undefined) coder.w.context = body.context
+    return Response.json(view())
+  }
+  const git = async (args) => args[0] === '-C' ? { stdout: 'git@github.com:acme/webshop.git\n' } : { stdout: 'abc HEAD' }
+  registerProjectRoutes(ctx, createProjectCard({ knowledge: provided.projectKnowledge, url: 'http://door/coder', token: 'k', env: { DSH_HOME: join(temp, 'dsh'), HARNESS_USER: 'ada' }, fetch: door, git }))
+
+  const loader = 'window.started=[];window.__ModuleLoader__={load(entry){const plugin=entry.factory((name)=>{if(name==="react")return React;throw new Error(name)});plugin.apply({uiWorkspace:{openSession(){},startSession(){}},layout:{selectPanel(){}},slots:{inject(name,fn){fn()},register(meta,component){if(meta.name==="main"&&meta.key==="projects"){ReactDOM.createRoot(document.getElementById("root")).render(React.createElement(component,meta.inject()))}return ()=>{}}}})}}'
+  const html = `<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"></head><body style="margin:0;font-family:system-ui,sans-serif"><div id="root" style="height:100vh"></div><script src="/react.js"></script><script src="/react-dom.js"></script><script>${loader}</script><script src="/client.js"></script><script src="/card.js"></script></body></html>`
+  const server = createServer(async (req, res) => {
+    try {
+      const url = new URL(req.url, 'http://localhost')
+      const files = { '/react.js': join(reactRoot, 'umd/react.development.js'), '/react-dom.js': join(domRoot, 'umd/react-dom.development.js'), '/client.js': join(core, 'client.js'), '/card.js': join(here, 'client.js') }
+      if (files[url.pathname]) {
+        res.writeHead(200, { 'content-type': 'text/javascript' })
+        res.end(modernReact && url.pathname === '/react.js' ? modernReact : modernReact && url.pathname === '/react-dom.js' ? '' : await readFile(files[url.pathname]))
+        return
+      }
+      if (url.pathname === '/') { res.writeHead(200, { 'content-type': 'text/html' }); res.end(html); return }
+      const route = routes.get(url.pathname)
+      if (!route) { res.writeHead(404); res.end(); return }
+      const parts = []
+      for await (const chunk of req) parts.push(chunk)
+      const response = await route.fetch(new Request(url, { method: req.method, headers: req.headers, ...(req.method !== 'GET' ? { body: Buffer.concat(parts) } : {}) }))
+      res.writeHead(response.status, Object.fromEntries(response.headers))
+      res.end(Buffer.from(await response.arrayBuffer()))
+    } catch (error) { res.writeHead(500); res.end(String(error)) }
+  })
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
+  let browser
+  try {
+    browser = await chromium.launch({ headless: true, executablePath: process.env.CHROMIUM_PATH || '/usr/bin/chromium', args: ['--no-sandbox', '--disable-dev-shm-usage'] })
+    const page = await browser.newPage({ viewport: { width: 1280, height: 860 }, deviceScaleFactor: shots ? 2 : 1 })
+    const errors = []
+    page.on('pageerror', (error) => errors.push(error.message))
+    await page.goto('http://127.0.0.1:' + server.address().port)
+    await page.getByRole('button', { name: '+ New project' }).click()
+    await page.getByLabel('Name').fill('Webshop')
+    await page.getByLabel('What it is about (optional)').fill('Servers, DNS and backups')
+    await page.getByLabel('Instructions (optional)').fill('Answer in English. Prefer pull requests.')
+    await page.getByRole('button', { name: 'Create project' }).click()
+    await page.getByRole('heading', { name: 'Webshop', level: 1 }).waitFor()
+
+    // No workspace yet: the defaults written out, one button.
+    const card = page.getByRole('region', { name: 'Coder workspace' })
+    await card.getByText("acme/webshop · Node · Claude Code on the server's model · instructions, dotfiles").waitFor()
+    if (shots) await page.screenshot({ path: join(shots, 'card-create-desktop.png') })
+    await card.getByRole('button', { name: 'Change' }).click()
+    await card.getByRole('group', { name: 'Template' }).getByRole('button', { name: 'Node' }).waitFor()
+    if (shots) await page.screenshot({ path: join(shots, 'card-change-desktop.png') })
+    await card.getByRole('button', { name: 'Done' }).click()
+    await card.getByRole('button', { name: 'Create workspace' }).click()
+    assert.equal(coder.w.repoUrl, 'https://github.com/acme/webshop.git')
+    assert.equal(coder.w.template, 'docker-node')
+    assert.equal(coder.w.dotfilesUri, 'https://github.com/ada/dotfiles')
+    assert.ok(coder.w.context.length > 100)
+
+    // Starting: the steps in the card.
+    await card.getByText('Container started').waitFor()
+    if (shots) await page.screenshot({ path: join(shots, 'card-starting-desktop.png') })
+    // Ready: its buttons, in sync.
+    await card.getByRole('link', { name: 'VS Code' }).waitFor({ timeout: 30_000 })
+    assert.match(await card.getByRole('link', { name: 'Claude Code' }).getAttribute('href'), /^https:\/\/coder\.test\/@ada\/webshop-[0-9a-f]{6}\.main\/apps\/claude\/$/)
+    await card.getByText(/In sync/).waitFor()
+    if (shots) await page.screenshot({ path: join(shots, 'card-ready-desktop.png') })
+
+    // Instructions edited: the card says so and offers Apply.
+    await page.getByRole('button', { name: 'Edit', exact: true }).click()
+    await page.getByRole('textbox', { name: 'Instructions' }).fill('Answer in French.')
+    await page.getByRole('button', { name: 'Save', exact: true }).click()
+    await page.reload()
+    await page.getByRole('button', { name: /Webshop/ }).click()
+    await card.getByRole('button', { name: 'Apply (restart)' }).waitFor()
+    if (shots) await page.screenshot({ path: join(shots, 'card-changed-desktop.png') })
+    await card.getByRole('button', { name: 'Apply (restart)' }).click()
+    await card.getByText(/In sync/).waitFor({ timeout: 30_000 })
+
+    await page.setViewportSize({ width: 390, height: 844 })
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true)
+    if (shots) await page.screenshot({ path: join(shots, 'card-ready-phone.png') })
+    assert.deepEqual(errors, [])
+  } finally {
+    await browser?.close()
+    await new Promise((resolve) => server.close(resolve))
+    await rm(temp, { recursive: true, force: true })
+  }
+})

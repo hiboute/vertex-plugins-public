@@ -1,0 +1,13 @@
+{
+  "id": "coder",
+  "name": "Coder dev box",
+  "description": "Lets sessions work in a Coder workspace with its own Docker, and adds a Coder workspace card to each project. Needs a Coder server with the templates of this plugin, your own Coder token, and the Runners & environments plugin.",
+  "bundles": [
+    "coder-devbox"
+  ],
+  "env": {
+    "admins": [
+      "CODER_URL"
+    ]
+  }
+}

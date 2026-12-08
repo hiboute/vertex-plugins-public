@@ -1,0 +1,8 @@
+{
+  "id": "sidebar-tools",
+  "name": "Sidebar tools in the header",
+  "description": "Puts one icon per side panel tool (files, terminal, session log) in the session header, so each opens with one click. Needs nothing else.",
+  "bundles": [
+    "sidebar-tools"
+  ]
+}

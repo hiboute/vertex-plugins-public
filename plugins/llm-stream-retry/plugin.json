@@ -1,0 +1,8 @@
+{
+  "id": "llm-stream-retry",
+  "name": "Model stream retry",
+  "description": "Retries an answer when the connection to the model drops halfway, so the chat goes on instead of stopping. Needs nothing else.",
+  "bundles": [
+    "llm-stream-retry"
+  ]
+}

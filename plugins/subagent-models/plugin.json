@@ -1,0 +1,8 @@
+{
+  "id": "subagent-models",
+  "name": "Sub-agents on another model",
+  "description": "Adds a chip to the message box that lets the assistant hand tasks to helper agents on another model you pick. Needs a Vertex server.",
+  "bundles": [
+    "subagent-models"
+  ]
+}

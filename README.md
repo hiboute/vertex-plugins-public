@@ -1,0 +1,99 @@
+# Vertex plugins
+
+The public plugins of [Vertex](https://github.com/hiboute/vertex), the
+multi-user server that runs DeepSeek Harness (dsh) for each person. Each
+plugin is a folder of native dsh bundles that a person installs from
+Discover, on dsh's own Plugins page. A blank Vertex server ships none of them:
+each person picks the ones they want.
+
+## The plugins
+
+| Plugin | What it adds | Needs | Folder |
+| --- | --- | --- | --- |
+| Projects | Projects like in the Claude app, in five bundles: knowledge, the project chat and its threads, settings, tool profiles, and a Lean mode | a Vertex server (Lean mode: nothing) | `plugins/projects` |
+| Artifacts | Pages, documents, slides, sheets, diagrams and files the assistant publishes, with versions and a viewer | a Vertex server, Projects | `plugins/artifacts` |
+| Automation tasks | Prompts that run on a schedule, a GitHub event or an API call, each in a new session | a Vertex server | `plugins/automations` |
+| Chat mode | A Chat / Code switcher for plain conversations with web search | a Vertex server | `plugins/chat` |
+| Pull request status | A branch per session and its pull request above the message box | a GitHub sign-in | `plugins/git-pr-status` |
+| Model stream retry | Retries an answer when the model's stream drops halfway | nothing | `plugins/llm-stream-retry` |
+| Short sidebar | The pages you pick stay in the sidebar, the others go under More | nothing | `plugins/sidebar-more` |
+| Sidebar tools in the header | One icon per side panel tool in the session header | nothing | `plugins/sidebar-tools` |
+| Sub-agents on another model | Helper agents of a chat on another model you pick | a Vertex server | `plugins/subagent-models` |
+| Runners & environments | Commands on your Macs and dev boxes, app previews, and where a new session works (folder, repository, SSH) | a Vertex server | `plugins/runners` |
+| Coder dev box | A Coder workspace with its own Docker for sessions, and a Coder card on each project | a Coder server with [its templates](plugins/coder/templates), a Coder token, Runners & environments | `plugins/coder` |
+
+"A Vertex server" means the bundle uses Vertex's kit (`@local/vertex-kit`),
+which the server links into every profile: on a plain `dsh web` it does not
+load. Discover shows those entries with the label "Needs a Vertex server".
+
+## Install from Discover
+
+The index is published on the `market` branch of this repository by the
+`market` workflow, at every push to main. Add it in dsh:
+
+1. Open **Plugins** and turn on **Custom plugin indexes** (it adds the
+   **Discover** tab).
+2. In **Discover**, add the index:
+
+   ```
+   git+https://github.com/hiboute/vertex-plugins-public.git?ref=market
+   ```
+
+   Write it exactly like this: dsh accepts only the canonical form of a git
+   index address, and `path=index.json` is the default, so it is left out.
+3. **Install** the plugins you want. dsh clones each one at the commit the
+   index pins, and Discover offers an update when a new version is published.
+
+A Vertex server lists this index in Discover by default, and its first-run
+onboarding offers these plugins to each person with the title and description
+of their index entries. A plugin made of several bundles (Projects, Runners &
+environments) has one entry per bundle; every entry carries the keyword
+`vertex-plugin:<plugin id>`, so the onboarding groups them under their plugin.
+
+## Tests
+
+The tests run against a Vertex checkout beside this one (`../vertex`, a clone
+of hiboute/vertex, or `VERTEX_CORE`), whose `node_modules` holds `vertex-core`
+(Vertex itself) and every dependency the plugins use. Node 24:
+
+```sh
+(cd ../vertex && npm ci --ignore-scripts)
+npm run link-core
+npm test            # unit; node scripts/test.mjs all for browser and runtime too
+```
+
+To build the index by hand, from the commit at HEAD:
+
+```sh
+node scripts/build-market.mjs --repo https://github.com/hiboute/vertex-plugins-public --out index.json
+```
+
+## Contribute a plugin
+
+Add a folder `plugins/<id>/` with a `plugin.json` and its bundles, and open a
+pull request ([CONTRIBUTING.md](CONTRIBUTING.md)). In short:
+
+- `plugin.json` names the plugin, its bundles, and a `description` of one or
+  two plain sentences: what it adds and what it needs. A plugin with several
+  bundles gives each one its own `title` and `description` under `market`.
+- Each bundle is a dsh bundle (`package.json` with `dsh.bundle`, a
+  `cordis.patch.yml`, a README), MIT, with tests beside the code.
+- No address, key or personal data in the code: everything a plugin needs
+  from a deployment comes from its settings or environment variables.
+
+The whole contract, and how the index is built from it, is in
+[plugins/README.md](plugins/README.md).
+
+## Layout
+
+```
+plugins/<id>/                 one folder per plugin (contract in plugins/README.md)
+plugins/coder/templates/      the Coder templates the Coder dev box plugin needs
+scripts/build-market.mjs      the plugin index (format 1) of a commit
+scripts/test.mjs              runs the tests (unit, browser, runtime)
+.github/workflows/            market (index on the market branch) and tests
+```
+
+## License
+
+[MIT](LICENSE), Vertex contributors.

@@ -1,0 +1,8 @@
+{
+  "id": "artifacts",
+  "name": "Artifacts",
+  "description": "Lets the assistant publish pages, documents, slides, spreadsheets, diagrams and files that you open in a viewer, with every version kept. Needs a Vertex server and the Projects plugin.",
+  "bundles": [
+    "artifacts"
+  ]
+}

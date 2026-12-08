@@ -1,0 +1,8 @@
+{
+  "id": "git-pr-status",
+  "name": "Pull request status",
+  "description": "Gives each session its own branch and shows its pull request above the message box, with its checks, conflicts and a merge button. Needs a GitHub sign-in.",
+  "bundles": [
+    "git-pr-status"
+  ]
+}

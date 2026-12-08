@@ -1,0 +1,38 @@
+{
+  "name": "@local/lean-preset",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Lean mode: the Standard preset without the tools most chats never call, for shorter requests and faster first answers on a self-hosted model.",
+  "keywords": [
+    "dsh-plugin",
+    "dsh",
+    "deepseek-harness",
+    "vertex"
+  ],
+  "license": "MIT",
+  "author": "Vertex contributors",
+  "homepage": "https://github.com/hiboute/vertex-plugins-public/tree/main/plugins/projects/lean-preset#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/hiboute/vertex-plugins-public.git",
+    "directory": "plugins/projects/lean-preset"
+  },
+  "engines": {
+    "dsh": ">=0.2.2-rc.5 <0.2.3-alpha.0"
+  },
+  "main": "cordis.patch.yml",
+  "exports": {
+    ".": "./cordis.patch.yml",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "cordis.patch.yml",
+    "README.md"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  }
+}
