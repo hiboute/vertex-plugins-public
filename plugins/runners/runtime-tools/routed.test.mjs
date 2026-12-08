@@ -560,7 +560,7 @@ try {
     const text = onMac.content.map((b) => b.text).join('');
     assert.equal(saved.length, 1, 'the spill policy did cut it');
     assert.doesNotMatch(text, /dsh-spill|Full formatted result stored at/);
-    assert.match(text, /Omitted \d+ bytes\. The full result was kept only on the harness server, which this session's tools cannot read: they run on Mac mini\. Narrow the request instead; .*tail -n 200.*\)$/s);
+    assert.match(text, /Omitted \d+ bytes\. The full result was kept only on the Vertex server, which this session's tools cannot read: they run on Mac mini\. Narrow the request instead; .*tail -n 200.*\)$/s);
     const onServer = await post({ id: 'session-server', cwd: control }, long);
     assert.match(onServer.content.map((b) => b.text).join(''), /Full formatted result stored at: \/tmp\/dsh-spill-AbC123\/session-x\/r4nd-glob\.txt\. Use read/, 'a server session can read the file');
     assert.equal((await post(header, [{ type: 'text', text: 'short' }])).content, undefined, 'a short result is untouched');

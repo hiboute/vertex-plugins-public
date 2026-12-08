@@ -1,6 +1,6 @@
 # llm-stream-retry: a turn survives a dropped model stream
 
-A DeepSeek Harness plugin (Host only) that keeps a turn alive when a self-hosted
+A dsh plugin (Host only) that keeps a turn alive when a self-hosted
 model server (vLLM behind LiteLLM) ends a response body early. Before it, such a turn failed with
 
 ```

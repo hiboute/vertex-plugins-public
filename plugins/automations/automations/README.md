@@ -1,9 +1,9 @@
 # Automation tasks
 
-The **Automation tasks** page of the harness: prompts that run on a schedule,
+The **Automation tasks** page of Vertex: prompts that run on a schedule,
 a GitHub event or an API call, each run in a new session of its own, like
 scheduled tasks in the Claude app. Installed as `@local/automations` in the
-Harness Web profile; not part of the shipped dsh packages.
+dsh Web profile; not part of the shipped dsh packages.
 
 dsh 0.2 has its own "Automation tasks" row (`dsh-client-ui-schedule`), but it
 only lists reminders the agent set up from a chat with `schedule_create`:
@@ -32,13 +32,13 @@ up from chats · Show") when there are any.
 
 | Trigger | Fields | Starts a run when |
 | --- | --- | --- |
-| Schedule | `hourly` (minute), `daily`, `weekdays`, `weekly` (ISO weekdays), `monthly` (day, the last day when shorter), `once` (date), each with a time and an IANA zone | the time comes. A run missed while the harness was down runs once on restart if it is under 12 h late. |
+| Schedule | `hourly` (minute), `daily`, `weekdays`, `weekly` (ISO weekdays), `monthly` (day, the last day when shorter), `once` (date), each with a time and an IANA zone | the time comes. A run missed while Vertex was down runs once on restart if it is under 12 h late. |
 | GitHub event | events (`push`, `pull_request`, `issues`, ...), optional `owner/repo`, optional actions (`opened, synchronize`) | GitHub posts a signed webhook that passes the filters. The event summary and payload (capped) are added to the instructions. |
 | API | none | something POSTs to the task URL with `Authorization: Bearer <secret>`. A JSON `{"input": "..."}` (or a text body) is added to the instructions. |
 
-A task needs at least one trigger. Webhooks reach the harness through the gate
+A task needs at least one trigger. Webhooks reach Vertex through the gate
 at `POST /__hooks/<login>/<task id>` (`gate/hooks.mjs`): the one route that
-needs no harness sign-in, since GitHub cannot sign in. The gate passes it to
+needs no Vertex sign-in, since GitHub cannot sign in. The gate passes it to
 that person's dsh, and this bundle checks the task's own secret (HMAC for
 GitHub, Bearer token for API) before anything runs; anything wrong answers
 404. *New secret* replaces it.

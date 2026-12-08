@@ -1,6 +1,6 @@
 # project-settings
 
-The Claude app's Project settings dialog for a harness project, opened from the gear in the
+The Claude app's Project settings dialog for a Vertex project, opened from the gear in the
 project chat's header (web), the gear of the project screen (iPhone, iPad, Mac), or
 `window.__vxProjectSettings(projectId, tab)`.
 
@@ -9,7 +9,7 @@ project chat's header (web), the gear of the project screen (iPhone, iPad, Mac),
   threads when usage limits reset, archive, delete.
 - **Memory**: project instructions (16,000 characters); auto memory: MEMORY.md (the pinned
   memories, read by every thread, "Over limit" past 8 notes or 9,000 characters) and the other
-  memories as files, each with a detail view; export (Markdown or the harness JSON package) and
+  memories as files, each with a detail view; export (Markdown or the Vertex JSON package) and
   import (Markdown: our export, a Claude memory folder's files, or notes; JSON: the package, its
   memories wait for review); "Tell the coordinator what to change or remove" goes to the
   project chat.

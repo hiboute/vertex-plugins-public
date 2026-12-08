@@ -151,7 +151,7 @@ export function parseEnv(text) {
 			value = rest.replace(/\s+#.*$/, '').trim();
 		}
 		if (key.toUpperCase().startsWith('DSH_')) {
-			errors.push(`${key}: DSH_ names belong to the harness.`);
+			errors.push(`${key}: DSH_ names belong to Vertex.`);
 			continue;
 		}
 		const at = vars.findIndex(([k]) => k === key);
@@ -457,7 +457,7 @@ export function contextNote(environment, folders, setup, platform) {
 			setup ? `Remote setup ${setup.status}${setup.status !== 'done' ? `: ${setup.output ?? ''}` : '.'}` : '',
 		].filter(Boolean).join('\n');
 	}
-	const lines = [`This session runs in the environment "${environment.name}" (${environment.kind === 'repos' ? 'GitHub repositories cloned on the harness server' : 'folders on the harness server'}).`];
+	const lines = [`This session runs in the environment "${environment.name}" (${environment.kind === 'repos' ? 'GitHub repositories cloned on the Vertex server' : 'folders on the Vertex server'}).`];
 	if (folders.length > 1) {
 		lines.push('Folders of this environment (the first is where the session started):');
 		for (const f of folders) lines.push(`- ${f.path}${f.repo ? ` (${f.repo})` : ''}`);
@@ -560,7 +560,7 @@ export function apply(ctx, { hub: givenHub, operation: givenOperation } = {}) {
 	const sandboxProviders = new Map();
 	const prepareManaged = async (env) => {
 		const prepare = preparers.get(env.managed.by);
-		if (!prepare) throw new BadRequest(`${env.managed.label ?? env.managed.by} is not running in this harness, so this environment cannot start.`);
+		if (!prepare) throw new BadRequest(`${env.managed.label ?? env.managed.by} is not running on this server, so this environment cannot start.`);
 		let patch;
 		try { patch = await prepare(view(env)); } catch (error) { throw new BadRequest(messageOf(error)); }
 		if (patch?.ssh && env.kind === 'ssh') {
@@ -922,7 +922,7 @@ export function apply(ctx, { hub: givenHub, operation: givenOperation } = {}) {
 			if (f.repo) {
 				if ((await ensureClone(f.repo, f.path)).cloned) cloned.push(f.repo);
 			} else if (!existsSync(f.path)) {
-				throw new BadRequest(`${f.path} does not exist on the harness server.`);
+				throw new BadRequest(`${f.path} does not exist on the Vertex server.`);
 			}
 		}
 		const workspace = await workspaceFor(folders[0].path);
@@ -1176,7 +1176,7 @@ export function apply(ctx, { hub: givenHub, operation: givenOperation } = {}) {
 		sub.shellEnv.register({
 			name: 'environments',
 			variables: {
-				DSH_ENVIRONMENT: { description: 'Name of the Vertex Harness environment this session runs in.' },
+				DSH_ENVIRONMENT: { description: 'Name of the Vertex environment this session runs in.' },
 				DSH_ENVIRONMENT_FILE: { description: 'Export file of that environment, sourced by BASH_ENV.' },
 			},
 			resolve: (execution) => {
@@ -1277,7 +1277,7 @@ export function apply(ctx, { hub: givenHub, operation: givenOperation } = {}) {
 	 * when the Coder dev box plugin is active), and each computer running Vertex for Mac (`device`).
 	 */
 	const hostList = async () => {
-		const out = [{ id: 'cloud', kind: 'cloud', name: 'Cloud', detail: 'The harness server: repositories cloned there, its own branch and worktree.', online: true }];
+		const out = [{ id: 'cloud', kind: 'cloud', name: 'Cloud', detail: 'The Vertex server: repositories cloned there, its own branch and worktree.', online: true }];
 		const source = await sandboxSource();
 		if (source) out.push({ id: 'sandbox', kind: 'sandbox', name: 'Sandbox', detail: `A Coder workspace of its own (${source.managed.label ?? source.managed.by}), Docker inside, deleted when the thread is archived.`, online: true });
 		let devices = [];
@@ -1459,7 +1459,7 @@ export function apply(ctx, { hub: givenHub, operation: givenOperation } = {}) {
 			}
 			// A move carries one project folder; a whole home folder would pack everything in it.
 			const trim = (p) => String(p ?? '').replace(/\/+$/, '');
-			if (!trim(source.path) || trim(source.path) === trim(source.runner.root)) throw new BadRequest(`This session works in the whole home folder of ${here.kind === 'device' ? here.device.name : 'the harness server'} (${source.path || '/'}), not in one project folder, so it cannot be moved: a move carries one folder.`);
+			if (!trim(source.path) || trim(source.path) === trim(source.runner.root)) throw new BadRequest(`This session works in the whole home folder of ${here.kind === 'device' ? here.device.name : 'the Vertex server'} (${source.path || '/'}), not in one project folder, so it cannot be moved: a move carries one folder.`);
 
 			let deviceTarget = null;
 			const id = randomUUID();
@@ -1498,7 +1498,7 @@ export function apply(ctx, { hub: givenHub, operation: givenOperation } = {}) {
 				};
 			};
 
-			const where = (kind, device) => kind === 'cloud' ? 'the cloud (the harness server)' : `${device?.name ?? 'the Mac'}`;
+			const where = (kind, device) => kind === 'cloud' ? 'the cloud (the Vertex server)' : `${device?.name ?? 'the Mac'}`;
 			const target = toCloud ? { kind: 'cloud' } : { kind: 'device' };
 			const fromLabel = where(here.kind, here.device);
 			const moved = await transferWorkspace({ startOperation: op, id, source, pick, onStep: (step, extra) => { state.step = step; if (extra?.size) state.size = extra.size; }, onProgress: (copied) => { state.copied = copied; }, stashMessage: `Vertex: moved to ${toCloud ? 'the cloud' : 'a Mac'} ${new Date().toISOString().slice(0, 16)}Z (session ${sessionId})` });
@@ -1530,7 +1530,7 @@ export function apply(ctx, { hub: givenHub, operation: givenOperation } = {}) {
 				copied,
 				moved.stashed ? 'The old folder was cleaned: its changes were put in a git stash there, nothing was deleted.' : '',
 				'Background jobs started before the move keep running where they were started.',
-				env ? contextNote(env, foldersOf(env), null, platformOf(env)) : 'read, write, edit, glob, grep and bash act on the harness server again; remote_exec, remote_job and remote_files no longer apply to this session.',
+				env ? contextNote(env, foldersOf(env), null, platformOf(env)) : 'read, write, edit, glob, grep and bash act on the Vertex server again; remote_exec, remote_job and remote_files no longer apply to this session.',
 				env && history[0]?.from === 'cloud' ? 'This session started in the cloud, so remote_exec, remote_job and remote_files stay out of its tool list (changing the list would make the model read the whole conversation again): use read, write, edit, glob, grep and bash, which run on the Mac.' : '',
 			].filter(Boolean).join('\n');
 			await store.save();
@@ -1593,7 +1593,7 @@ export function apply(ctx, { hub: givenHub, operation: givenOperation } = {}) {
 			// runtime-tools runs read/write/edit/glob/grep/bash on the runner itself;
 			// without it, or for tools it cannot route, nothing may fall back to this server.
 			const routing = optional('vertexRuntime')?.routesLocalTools === true;
-			if (!(routing && ROUTED_ON_RUNNER.test(execution.name)) && LOCAL_ONLY.test(execution.name)) return { kind: 'deny', reason: `This session runs on ${runtime.runner.kind === 'ssh' ? 'an SSH host' : runtime.runner.device.name}, and ${execution.name} would act on the harness server instead. Use ${routing ? 'read, write, edit, glob, grep and bash (they run there), or ' : ''}remote_exec and remote_files.` };
+			if (!(routing && ROUTED_ON_RUNNER.test(execution.name)) && LOCAL_ONLY.test(execution.name)) return { kind: 'deny', reason: `This session runs on ${runtime.runner.kind === 'ssh' ? 'an SSH host' : runtime.runner.device.name}, and ${execution.name} would act on the Vertex server instead. Use ${routing ? 'read, write, edit, glob, grep and bash (they run there), or ' : ''}remote_exec and remote_files.` };
 		}
 		return next();
 	});

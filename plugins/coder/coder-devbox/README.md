@@ -77,7 +77,7 @@ The plugin needs two kinds of templates on your Coder deployment, both in
   holds another, and waits until its
   agent is ready (up to about 75 s per try; a box still building says so, and the
   next start picks up where it is).
-- The key pair is the harness account's own, `~/.ssh/id_vertex_coder`, made on
+- The key pair is the Vertex account's own, `~/.ssh/id_vertex_coder`, made on
   first use. Only the public half goes to Coder, as the template's
   `harness_ssh_key` parameter.
 - The box's host key comes from Coder itself (the agent's `1_known_hosts`

@@ -8,7 +8,7 @@ selected environment and current working directory.
 
 Create an SSH environment in the new-session picker with a host, user, port and
 an existing absolute remote workspace. An optional identity field names a file
-on the harness server; it never accepts or returns private key material. Install
+on the Vertex server; it never accepts or returns private key material. Install
 the host's verified public key in that user's `$HOME/.ssh/known_hosts` first
 (the passwd home's `~/.ssh/known_hosts` is read too, after it). The
 connection uses `BatchMode=yes`, `StrictHostKeyChecking=yes`, no user SSH config,
@@ -42,7 +42,7 @@ user's login shell on a pseudo-terminal in the session folder (`pty` operation,
 output as `output` events with base64 bytes; keystrokes, resizes and signals as
 short `pty.input`, `pty.resize` and `pty.signal` operations; `cancel` hangs it
 up). In an SSH session the local terminal runs `ssh -tt` into the workspace with
-the same hardened options. Neither ever opens a shell on the harness server.
+the same hardened options. Neither ever opens a shell on the Vertex server.
 PowerShell, `read_image`, `apply_patch`, persistent
 terminals, working-directory switching and plugin installation stay denied in
 SSH-bound sessions, including inherited child bindings, to avoid accidental
@@ -104,13 +104,13 @@ bundle composed.
 ## Mac runners (Vertex for Mac)
 
 A **Mac** environment runs a session's commands and files on a computer that
-runs Vertex for Mac, with no harness, Node.js or open port on that computer.
+runs Vertex for Mac, with no Vertex server, Node.js or open port on that computer.
 The session itself (model, history, browser, MCP connectors) stays on this
 host; `remote_exec`, `remote_job`, `remote_files` and the ordinary `read`,
 `write`, `edit`, `glob`, `grep` and `bash` act on the Mac, and the other local
 shell/filesystem tools are blocked as for SSH.
 
-The Mac app, signed in to this harness like any client, long-polls
+The Mac app, signed in to this server like any client, long-polls
 `POST /api/runtime-tools/device/poll` with `{device:{id,name,roots,platform}}`
 and receives operations of the worker protocol (`preflight`, `read`, `write`,
 `list`, `cancel`, `exec`, each with the session's workspace as `root`). It runs
@@ -152,7 +152,7 @@ one answers.
 
 ## Jobs and preflight
 
-Local jobs inherit a minimal environment without harness service credentials,
+Local jobs inherit a minimal environment without Vertex service credentials,
 plus explicitly configured environment variables. Remote commands inherit the
 SSH account's environment. Stdout/stderr are bounded; files are limited to 4 MiB.
 The worker manages process groups. Cancellation sends a workspace-scoped marker
@@ -191,16 +191,16 @@ preview and redirects to a short-lived bearer URL
 `/__preview/<id>~<capability>/`. The root gate stores the bearer scope, owner,
 process generation and dsh credential in memory. Subsequent sandboxed assets
 use this preview-only capability because opaque-origin iframes do not send the
-harness's SameSite=Lax cookies. Each request revalidates the owner's access and
+Vertex's SameSite=Lax cookies. Each request revalidates the owner's access and
 current process generation. Expiry (30 minutes), owner revocation, process
-restart or a stopped preview invalidates access; reopen from the harness to
+restart or a stopped preview invalidates access; reopen from Vertex to
 obtain a fresh link. Treat the bearer URL as private. It grants access only to
-that app preview, never the harness API.
+that app preview, never the Vertex API.
 
 The proxy uses only stored live loopback ports, refuses traversal/external
 redirects, bounds requests/responses, and strips auth/cookie/forwarding headers
 and Set-Cookie. CSP and iframe sandbox omit `allow-same-origin`; preview scripts
-cannot access harness DOM/cookies. CSP confines ordinary scripts/styles/images,
+cannot access Vertex DOM/cookies. CSP confines ordinary scripts/styles/images,
 fetches and forms to the scoped preview path. Referrers are suppressed. Like any
 bearer URL, preview code can see its own URL; this is a scoped access mechanism,
 not a promise that hostile app code cannot disclose its own preview content.

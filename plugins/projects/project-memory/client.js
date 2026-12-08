@@ -33,9 +33,9 @@ window.__ModuleLoader__.load({
       const [root, setRoot] = useState('');
       return h('form', {className: 'vkm-form', onSubmit: (e) => {e.preventDefault(); onSave({action: 'project.create', name, root});}},
         h('h2', null, 'Add a project'),
-        h('p', {className: 'vkm-sub'}, 'Git worktrees from the same repository share project memory. Files and notes stay in your own harness profile.'),
+        h('p', {className: 'vkm-sub'}, 'Git worktrees from the same repository share project memory. Files and notes stay in your own Vertex profile.'),
         workspaces.length ? h('div', {className: 'vkm-actions'}, workspaces.slice(0, 8).map((w) => button(w.name, () => {setRoot(w.root); setName(w.name);}, {key: w.id}))) : null,
-        h('div', {className: 'vkm-fields'}, field('Project name', {value: name, onChange: (e) => setName(e.target.value), maxLength: 120, required: true, placeholder: 'Vertex Harness'}), field('Absolute project folder', {value: root, onChange: (e) => setRoot(e.target.value), required: true, placeholder: '/home/me/repos/vertex-harness'})),
+        h('div', {className: 'vkm-fields'}, field('Project name', {value: name, onChange: (e) => setName(e.target.value), maxLength: 120, required: true, placeholder: 'Vertex'}), field('Absolute project folder', {value: root, onChange: (e) => setRoot(e.target.value), required: true, placeholder: '/home/me/repos/vertex'})),
         h('div', {className: 'vkm-actions'}, h('button', {type: 'submit', disabled: busy, className: 'vkm-primary'}, 'Add project'), button('Cancel', onCancel)));
     }
     function MemoryForm({initial, onSave, onCancel, busy}) {
@@ -486,7 +486,7 @@ window.__ModuleLoader__.load({
         h('div', {className: 'vdp', role: 'alertdialog', 'aria-modal': true, 'aria-label': 'Delete project', 'data-testid': 'delete-project'},
           h('h1', null, 'Delete project?'),
           !p ? h('p', {className: 'vdp-sub'}, error || 'Loading\u2026') : h(React.Fragment, null,
-            h('p', null, 'This deletes \u201c', h('b', null, p.name), '\u201d from the harness. It can\u2019t be undone.'),
+            h('p', null, 'This deletes \u201c', h('b', null, p.name), '\u201d from Vertex. It can\u2019t be undone.'),
             h('div', {className: 'vdp-h'}, 'Deleted'),
             h('ul', {className: 'vdp-list'},
               h('li', null, 'Its instructions, ', plural(p.fileCount || 0, 'file', 'files'), ' and ', plural(p.memoryCount || 0, 'memory', 'memories'), ' (MEMORY.md included)'),
@@ -498,7 +498,7 @@ window.__ModuleLoader__.load({
             p.owned ? h('div', {className: 'vdp-box'},
               h('label', null, h('input', {type: 'checkbox', checked: folder, onChange: (e) => setFolder(e.target.checked), 'data-testid': 'delete-project-folder'}),
                 h('span', null, 'Also delete its folder from disk', h('div', {className: 'vdp-sub'}, h('code', null, p.root), ' and every file in it. Off: the folder stays.', folder && sessions ? ' Its chats are archived with it.' : ''))))
-              : h('p', {className: 'vdp-sub'}, 'Its folder ', h('code', null, p.root), ' stays on disk: only folders the harness made for a project can be deleted from here.'),
+              : h('p', {className: 'vdp-sub'}, 'Its folder ', h('code', null, p.root), ' stays on disk: only folders Vertex made for a project can be deleted from here.'),
             h('label', {className: 'vdp-sub', style: {display: 'block'}}, 'Type ', h('b', null, p.name), ' to confirm',
               h('input', {className: 'vdp-name', value: typed, autoFocus: true, 'aria-label': 'Project name to confirm', 'data-testid': 'delete-project-name', onChange: (e) => setTyped(e.target.value), onKeyDown: (e) => { if (e.key === 'Enter' && confirmed && !busy) del(); }})),
             error ? h('p', {className: 'vdp-err', role: 'alert'}, error) : null,

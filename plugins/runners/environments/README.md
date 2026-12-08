@@ -3,7 +3,7 @@
 The environment picker of a new session, like the Claude app's: a chip at the
 start of the New Session row (before the workspace and the agent preset) with
 search, the environments grouped by where they run, "More" past three, and
-**New environment**. Installed as `@local/environments` in the Harness Web
+**New environment**. Installed as `@local/environments` in the dsh Web
 profile; not part of the shipped dsh packages.
 
 ## What an environment is here
@@ -12,7 +12,7 @@ The Claude app's dialog has four tabs, and each has an equivalent here.
 
 | Claude app tab | Here | What it gives a session |
 | --- | --- | --- |
-| Local | **Server** | Folders on the harness server. The first is the session's folder, the others are listed for the agent. Each has a **Worktree** switch: on (default), git-pr-status gives each session its own branch and worktree; off, the session works in the clone itself. |
+| Local | **Server** | Folders on the Vertex server. The first is the session's folder, the others are listed for the agent. Each has a **Worktree** switch: on (default), git-pr-status gives each session its own branch and worktree; off, the session works in the clone itself. |
 | Cloud | **Repositories** | GitHub repositories, cloned under `~/repos/<owner>/<repo>` on first use (git's credential helper, so the same GitHub sign-in as Add workspace) and reused after. Each session gets its own worktree. Network access is shown as not configurable: the server has full network access and dsh's sandbox only confines files. |
 | SSH | **SSH runner** | A verified host and remote workspace with session-bound `remote_exec`, `remote_job`, and `remote_files` tools. The ordinary `read`, `write`, `edit`, `glob`, `grep` and `bash` tools run on that host too; other local shell/filesystem tools are blocked to avoid silent local fallback. See `runtime-tools/README.md`. |
 | Remote Control | **Mac** | A folder on a computer running Vertex for Mac. The session runs here; its commands and files run on that Mac through `remote_exec`, `remote_job` and `remote_files`, which the Mac app serves over its own signed-in connection. The ordinary `read`, `write`, `edit`, `glob`, `grep` and `bash` tools run on the Mac as well; other local shell/filesystem tools are blocked. See `runtime-tools/README.md`. |
@@ -56,7 +56,7 @@ not mirrored locally.
 ## Where a workspace runs, in the sidebar
 
 Each workspace row in the sidebar carries a mark of where its sessions run,
-right after its name: a cloud for the harness server, a terminal for SSH, and
+right after its name: a cloud for the Vertex server, a terminal for SSH, and
 a computer for a Mac folder. The client matches a workspace's path against the
 environments' `controlPath`, never its title, and writes CSS rules on dsh's
 row keys (`workspace:<id>`), as chat-mode does. A control folder that the last
@@ -66,7 +66,7 @@ answer, which a new workspace triggers within 5 s.
 ## Moving a started session (cloud ⇄ Mac)
 
 A session that already started can continue in another place: from the
-harness server ("the cloud") to a folder on a Mac running Vertex for Mac, and
+Vertex server ("the cloud") to a folder on a Mac running Vertex for Mac, and
 back. It stays the same session (history, model, preset, connectors, logs);
 what moves is the folder its tools act on. Web: Cmd+K, **Move this chat to a
 Mac or the cloud**. Apps: the session title menu, **Move to a Mac or the
@@ -138,7 +138,7 @@ else outside the workspace is still denied. An environment's own variables come
 after and win. Both roots must exist when dsh starts (profile-setup.sh creates
 them): a person who deletes one gets every command refused until the next start.
 
-There is no Docker in the harness container, and no Docker socket: Docker
+There is no Docker in the Vertex container, and no Docker socket: Docker
 would make any person's agent root on the host. Code that needs Docker runs in an
 SSH environment on a dev box that has it (for example a Coder workspace): add the box once as an SSH environment and the agent's
 `bash`, files and terminal run there.
@@ -151,7 +151,7 @@ session is archived. It is shown when there is somewhere to make one:
 
 | Picked | The sandbox | Needs |
 | --- | --- | --- |
-| **Default** or a **Repositories** environment | A Coder workspace of its own (`sbx-<key>`, template harness-devbox, Docker inside), reached as an SSH session. The repositories are cloned in `/home/coder/workspace`; with one, the session starts in its clone. git can push from there (the harness's GitHub sign-in is put in git's credential store of that workspace). | The Coder dev box plugin, active (it registers `manage('coder').sandbox(...)`) |
+| **Default** or a **Repositories** environment | A Coder workspace of its own (`sbx-<key>`, template harness-devbox, Docker inside), reached as an SSH session. The repositories are cloned in `/home/coder/workspace`; with one, the session starts in its clone. git can push from there (Vertex's GitHub sign-in is put in git's credential store of that workspace). | The Coder dev box plugin, active (it registers `manage('coder').sandbox(...)`) |
 | A **Mac** folder | A Docker container on that Mac (`vertex-sbx-<key>`, image `VERTEX_SANDBOX_IMAGE`, default `node:22-bookworm`, 4 GB, 2 CPUs) that sees only that folder, mounted at the same path. Files are read and written by Vertex for Mac in the folder; every command runs in the container (`runtime-tools/sandbox.js`). | Docker Desktop running on the Mac |
 
 Server folders and SSH runners cannot be sandboxed (their rows are greyed out

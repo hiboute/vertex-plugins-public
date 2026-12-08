@@ -70,7 +70,7 @@ export async function readRange(read, offset, length) {
 const SPILL_POINTER = / Full formatted result stored at: \S+\. [^()\n]*\)/g;
 export function spillNotice(content, where = 'the runner') {
   if (!Array.isArray(content) || !content.some((block) => block?.type === 'text' && typeof block.text === 'string' && block.text.search(SPILL_POINTER) !== -1)) return undefined;
-  const honest = ` The full result was kept only on the harness server, which this session's tools cannot read: they run on ${where}. Narrow the request instead; for a command, pipe it to tail -n 200 or grep, or redirect it to a file in the workspace and read parts of that file.)`;
+  const honest = ` The full result was kept only on the Vertex server, which this session's tools cannot read: they run on ${where}. Narrow the request instead; for a command, pipe it to tail -n 200 or grep, or redirect it to a file in the workspace and read parts of that file.)`;
   return content.map((block) => block?.type === 'text' ? { ...block, text: block.text.replace(SPILL_POINTER, honest) } : block);
 }
 

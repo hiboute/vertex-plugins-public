@@ -44,7 +44,7 @@ export function createDocs({service, where, optional, home = process.env.DSH_HOM
   const comments = createComments({home});
   const store = () => {
     const s = service();
-    if (!s?.artifacts) throw bad('Artifacts are not available on this harness.', 503);
+    if (!s?.artifacts) throw bad('Artifacts are not available on this server.', 503);
     return s.artifacts;
   };
   async function load(id) {
@@ -81,7 +81,7 @@ export function createDocs({service, where, optional, home = process.env.DSH_HOM
   /** The doc's chat, alive; or a new chat (in the doc's project, or Chats) that the doc then keeps. */
   async function chatOf(view) {
     const sc = optional('sessionController');
-    if (!sc?.prompt) throw bad('Chats are not available on this harness.', 503);
+    if (!sc?.prompt) throw bad('Chats are not available on this server.', 503);
     const known = (await comments.sessionOf(view.id)) ?? view.sessionId ?? null;
     if (known) {
       let rows = [];

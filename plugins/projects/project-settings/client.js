@@ -283,7 +283,7 @@ window.__ModuleLoader__.load({
           h('div', {style: {flex: 1}}, h('h3', null, 'Auto memory'), h('div', {className: 'vps-sub'}, 'Notes the coordinator and threads write as they work in this project.')),
           h(Pick, {plain: true, testid: 'ps-memory-export', label: h(React.Fragment, null, h(I.download), 'Export')},
             h('button', {type: 'button', 'data-close': '1', 'data-testid': 'ps-memory-export-md', onClick: () => { window.location.href = BASE + '/memory/export?projectId=' + encodeURIComponent(project.id); }}, 'Markdown (MEMORY.md and notes)'),
-            h('button', {type: 'button', 'data-close': '1', onClick: () => { window.location.href = BASE + '/memory/export?format=json&projectId=' + encodeURIComponent(project.id); }}, 'Harness package (JSON)')),
+            h('button', {type: 'button', 'data-close': '1', onClick: () => { window.location.href = BASE + '/memory/export?format=json&projectId=' + encodeURIComponent(project.id); }}, 'Vertex package (JSON)')),
           h('button', {className: 'vps-btn', disabled: busy, 'data-testid': 'ps-memory-import', onClick: () => fileRef.current?.click()}, h(I.upload), 'Import'),
           h('input', {ref: fileRef, type: 'file', multiple: true, accept: '.md,.markdown,.txt,.json,text/markdown,text/plain,application/json', hidden: true, onChange: (e) => { if (e.target.files?.length) importFiles(e.target.files); e.target.value = ''; }})),
         h('div', {style: {margin: '16px 0 4px', fontWeight: 500}}, 'Read every thread'),
@@ -411,7 +411,7 @@ window.__ModuleLoader__.load({
               h('td', {className: 'm hide'}, made(t) || ''), h('td', {className: 'r'}, n ? short(n) : '-'), h('td', {className: 'r'}, n ? share(n) : '-')); }))),
         rows.length > THREADS_SHOWN ? h('button', {className: 'vps-plain', style: {marginTop: 10, marginLeft: -6}, onClick: () => setAll(!all)}, all ? 'Show fewer' : 'Show ' + (rows.length - THREADS_SHOWN) + ' more') : null,
         h('div', {className: 'vps-foot'},
-          h('div', null, 'Tokens count every model request of the project chat, its threads and its recurring runs on this harness.'),
+          h('div', null, 'Tokens count every model request of the project chat, its threads and its recurring runs on this server.'),
           h('div', null, 'Cache write is counted since 6 Dec 2026; earlier cache writes are in Input.'),
           h('div', null, 'Pull requests and code changes cover the last pull requests each thread linked.')));
     }

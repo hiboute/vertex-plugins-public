@@ -626,7 +626,7 @@ export function apply(ctx, config = {}) {
           brief: {type: 'string', required: true, description: 'A self-contained brief: the goal, what the thread needs to know (it sees nothing of this chat), what done means, and the rules that apply.'},
           kind: {type: 'string', enum: ['code', 'chat'], required: true},
           repo: {type: 'string', description: 'code only: owner/name of the repository, when not the project one.'},
-          host: {type: 'string', description: 'Where it runs (list_hosts): "cloud" (default, the harness server), "sandbox" (a Coder workspace of its own, Docker inside), or a computer by name, such as "Mac mini", when the work needs files or apps on that computer.'},
+          host: {type: 'string', description: 'Where it runs (list_hosts): "cloud" (default, the Vertex server), "sandbox" (a Coder workspace of its own, Docker inside), or a computer by name, such as "Mac mini", when the work needs files or apps on that computer.'},
           folder: {type: 'string', description: 'On a computer: the folder it works in (absolute or ~/...). Default: the project\'s first folder on that computer; with a repository, its clone under ~/Vertex.'},
         },
         output,

@@ -196,7 +196,7 @@ export function apply(ctx, config = {}) {
     const project = state.project;
     if (!project) throw new KnowledgeError('Project not found.', 404);
     if (input.revision !== project.revision) throw new KnowledgeError('This project changed. Reload it and try again.', 409);
-    if (input.folder === true && !project.owned) throw new KnowledgeError('Only a folder the harness made for the project can be deleted. This one stays on disk.', 409);
+    if (input.folder === true && !project.owned) throw new KnowledgeError('Only a folder Vertex made for the project can be deleted. This one stays on disk.', 409);
     // Its sessions, before the project and its links are gone.
     const listed = (await projectList()).projects.find((p) => p.id === project.id);
     const sessions = new Set(listed?.sessionIds ?? []);

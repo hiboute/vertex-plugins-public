@@ -19,7 +19,7 @@ open, go back through and share.
 - A page runs in a sandbox without the app's origin: it cannot read the person's
   session or call the app's API.
 
-## In the harness
+## In Vertex
 
 - Tool `artifact` (index.js, a global tool, also kept in chat mode):
   `publish` (title, type html | markdown | svg | code | text, content, or a `path`
@@ -89,13 +89,13 @@ As the Claude app:
   kept in `$DSH_HOME/artifacts/pins.json`. A deleted artifact drops out.
 - **Share.** Private until shared. Share > "Anyone with the link" mints an unguessable
   token (`GET|POST /api/artifacts/share`, `$DSH_HOME/artifacts/shares.json`); the link is
-  `https://<harness>/s/<login>/<token>`. The gate's public door (gate/artifact-links.mjs) answers it
+  `https://<vertex>/s/<login>/<token>`. The gate's public door (gate/artifact-links.mjs) answers it
   before any sign-in by asking that person's dsh for `/api/artifacts/shared?token=`: the
   newest version, rendered in a CSP sandbox that no site may frame, without connectors
   (a page that calls them gets `server_not_connected` and shows its snapshot). Unknown
   people, bad and revoked tokens all answer the same 404. Stop sharing deletes the token at
   once; sharing again makes a new link. A deployment that filters
-  traffic in front of the harness (a WAF rule, a country rule) must let `GET /s/*` through.
+  traffic in front of Vertex (a WAF rule, a country rule) must let `GET /s/*` through.
 - iPhone, iPad and Mac (ArtifactPins.swift): the iPad/Mac panel's + menu and closable tabs
   (ProjectPanel.swift), the iPhone Threads page menu lists the pins and "Pin an artifact",
   and the viewer has Share link (ArtifactShareView) and Pin to the project.

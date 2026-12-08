@@ -62,7 +62,7 @@ function send(op, data) {
     } else if (window.parent && window.parent !== window) {
       window.parent.postMessage({vxConnectors: 1, id: id, op: op, data: data}, '*');
     } else {
-      settle(id, {error: {code: 'server_not_connected', message: 'Open this page in the harness viewer to use your connectors.'}});
+      settle(id, {error: {code: 'server_not_connected', message: 'Open this page in the Vertex viewer to use your connectors.'}});
     }
   });
 }
@@ -72,7 +72,7 @@ var mcp = {
 };
 window.claude = Object.assign(window.claude || {}, {
   use: function (capability) {
-    return capability === 'mcp' ? Promise.resolve(mcp) : Promise.reject(fail('unsupported', 'This harness offers "mcp" only.'));
+    return capability === 'mcp' ? Promise.resolve(mcp) : Promise.reject(fail('unsupported', 'Vertex offers "mcp" only.'));
   }
 });
 })();`;

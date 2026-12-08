@@ -626,7 +626,7 @@ const pointOf = (anchor) => { const m = /^pt:(-?\d+),(-?\d+)$/.exec(anchor ?? ''
 export function createKind({service, where, ask, comments} = {}) {
   const store = () => {
     const s = service?.();
-    if (!s?.artifacts) throw bad('Artifacts are not available on this harness.', 503);
+    if (!s?.artifacts) throw bad('Artifacts are not available on this server.', 503);
     return s.artifacts;
   };
   async function load(id) {

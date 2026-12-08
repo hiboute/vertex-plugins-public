@@ -878,7 +878,7 @@ test('restart: a restored op the Mac had not confirmed is settled at its first p
   const restored = after.adopt(opId);
   assert.equal(await state(restored.done), 'pending');
   void after.poll(v2()); // the same app, not naming it
-  await assert.rejects(restored.done, (error) => !error.notDelivered && /^The harness restarted right after handing this to Mac mini, which has not confirmed it; it most likely did not start\. Verify before retrying\.$/.test(error.message));
+  await assert.rejects(restored.done, (error) => !error.notDelivered && /^Vertex restarted right after handing this to Mac mini, which has not confirmed it; it most likely did not start\. Verify before retrying\.$/.test(error.message));
   // Saved as queued: its hand-out may not have reached the store. The Mac names it: it is adopted.
   const again = hubOn(clock, queuedOnly);
   const named = again.adopt('other-op');
@@ -929,7 +929,7 @@ test('restart: for 45 s an op for a device that has not polled since waits for i
   after.events('mac-1', [{ op: ops[0].op, event: { type: 'result', entries: [] } }]);
   await comes.done;
   clock.advance(40_000);
-  await assert.rejects(unseen.done, (error) => error.notDelivered === true && /^The harness restarted \d+ s ago; Studio has not reconnected yet\. Retry in a few seconds\.$/.test(error.message));
+  await assert.rejects(unseen.done, (error) => error.notDelivered === true && /^Vertex restarted \d+ s ago; Studio has not reconnected yet\. Retry in a few seconds\.$/.test(error.message));
   assert.ok(!after.list().some((d) => d.id === 'mac-new'), 'a device only asked for is not listed');
   // Once the grace is over, a device that is still away fails at once.
   await assert.rejects(after.start(studio, { action: 'list', id: 'l3', path: '.', root: '/x' }).done, /^Error: Studio is offline/);

@@ -1,7 +1,7 @@
 # sidebar-more: a short left sidebar, the other pages under More
 
-A DeepSeek Harness plugin that keeps the left sidebar short. With a dozen
-harness pages (Today, Missions, Automations, Knowledge, Runners & previews,
+A dsh plugin that keeps the left sidebar short. With a dozen
+Vertex pages (Today, Missions, Automations, Knowledge, Runners & previews,
 Capabilities and the pages of other plugins) the list pushed Workspaces far
 down the screen.
 

@@ -13,7 +13,7 @@ Standard preset of the installed dsh without six rows:
 Why: every model request carries the schema of every tool, and a self-hosted
 model reads all of it before the first word of an answer. These rows are about 15,000 of
 the 38,000 characters of tool schemas a Standard chat sends. `subagent`, the
-shell, files, search, the web, plans, questions and every harness tool stay.
+shell, files, search, the web, plans, questions and every Vertex tool stay.
 
 A chat keeps the mode it was started in. Use Standard when a chat needs a
 schedule, a goal, a workflow or a fork.
