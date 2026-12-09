@@ -99,6 +99,15 @@ test('project-threads in pinned dsh: project chat, a thread, its report', { time
     assert.equal(again.sessionId, coordinatorId, 'one project chat per project');
     assert.deepEqual(await api(page, `/api/project-threads/of?sessionId=${coordinatorId}`), { role: 'coordinator', projectId: project.id, coordinatorId, projectName: 'Probe project' });
 
+    await t.test('a blank project chat switched to another preset is put back in the coordinator preset', async () => {
+      await fixture({ action: 'session.preset', sessionId: coordinatorId, preset: 'standard' });
+      const selected = await until('the coordinator preset back', async () => {
+        const list = (await events(coordinatorId)).filter((e) => e.type === 'agent-preset/selected').map((e) => e.data.agentPreset);
+        return list.at(-1) === 'coordinator' ? list : null;
+      });
+      assert.deepEqual(selected, ['standard', 'coordinator']);
+    });
+
     await fixture({ action: 'session.prompt', sessionId: coordinatorId, text: 'START the probe' });
 
     const calls = async () => (await fixture({ action: 'calls' })).calls;

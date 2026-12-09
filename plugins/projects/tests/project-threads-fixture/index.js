@@ -63,6 +63,12 @@ export async function apply(ctx) {
       await ctx.sessionController.prompt({ requestId: crypto.randomUUID(), sessionId: body.sessionId, mode: 'queue', content: [{ type: 'text', text: String(body.text) }] }, AbortSignal.timeout(10_000));
       return { ok: true };
     },
+    // What dsh's composer does when it carries a preset picked in another blank session over.
+    async 'session.preset'(body) {
+      const live = ctx.agents.get(body.sessionId);
+      if (!live) throw new Error('No such live session.');
+      return { agentPreset: await ctx.get('agentPresets').select(live, String(body.preset)) };
+    },
     async calls() { return { calls }; },
     async 'settings.set'(body) { settings.set(String(body.projectId), body.settings ?? {}); return { ok: true }; },
     async 'default.model'() { let selection = null; try { selection = ctx.get('agentDefaultModel')?.currentSelection?.() ?? null; } catch { /* none */ } return { selection: selection ? { provider: selection.provider, model: selection.model } : null }; },

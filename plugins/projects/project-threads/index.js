@@ -136,7 +136,7 @@ export function apply(ctx, config = {}) {
         const known = data.projects[projectId]?.coordinatorId;
         if (known) {
           const resolved = await sc()?.resolveAgent(known).catch(() => null);
-          if (resolved?.agent && !resolved.error) return known;
+          if (resolved?.agent && !resolved.error) { await keepCoordinator(resolved.agent); return known; }
         }
         const project = await projectInfo(projectId);
         const workspace = await workspaceOf(project);
@@ -802,6 +802,28 @@ export function apply(ctx, config = {}) {
     }];
   }
 
+  // A project chat stays in the coordinator preset until its first turn (dsh locks the preset then).
+  // dsh's composer carries the preset picked in a blank New Session over to the next blank session
+  // it shows, which a new project chat is: it came out in Standard or Lean mode, without the
+  // coordinator's instructions, and started no thread. Such a switch is undone, and a project chat
+  // made before this is put back when it is opened.
+  const coordinatorAgents = new Map(); // sessionId -> agent, project chats alive in this process
+  async function keepCoordinator(agent) {
+    const presets = optional('agentPresets');
+    if (!agent || typeof presets?.select !== 'function') return;
+    try {
+      if (presets.composedPreset?.(agent.ctx) === COORDINATOR_PRESET) return;
+    } catch { /* unknown: select answers */ }
+    try { await presets.select(agent, COORDINATOR_PRESET); } catch (error) {
+      // agent-preset/locked: its first turn has started, the person's pick stays.
+      if (error?.code !== 'agent-preset/locked') console.warn('[project-threads] project chat preset:', error?.message ?? error);
+    }
+  }
+  ctx.on?.('agent-preset/selected', (sessionId, agentPreset) => {
+    const agent = coordinatorAgents.get(sessionId);
+    if (agent && agentPreset !== COORDINATOR_PRESET) void keepCoordinator(agent);
+  });
+
   const scoped = new Map(); // sessionId -> disposers
   const install = async (agent, defs) => {
     const tools = agent?.ctx?.tools;
@@ -816,7 +838,14 @@ export function apply(ctx, config = {}) {
     if (!id || scoped.has(id)) return;
     try {
       const coordinated = await coordinatorOf(id);
-      if (coordinated) { if ((await load()).projects[coordinated]?.coordinatorId === id) await install(agent, coordinatorTools(coordinated)); return; }
+      if (coordinated) {
+        if ((await load()).projects[coordinated]?.coordinatorId === id) {
+          coordinatorAgents.set(id, agent);
+          await install(agent, coordinatorTools(coordinated));
+          await keepCoordinator(agent);
+        }
+        return;
+      }
       if (agent.session.header?.parentSession) return;
       const data = await load();
       const projectId = await projectOf(id, agent.session.header?.cwd);
@@ -825,6 +854,7 @@ export function apply(ctx, config = {}) {
   });
   ctx.on?.('agent/disposed', ({agent}) => {
     const id = agent?.session?.id;
+    coordinatorAgents.delete(id);
     for (const dispose of scoped.get(id) ?? []) { try { dispose(); } catch { /* gone */ } }
     scoped.delete(id);
   });
