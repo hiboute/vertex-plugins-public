@@ -10,8 +10,8 @@ window.__ModuleLoader__.load({
       if (!response.ok) throw new Error(value.error ?? `Request failed (${response.status})`);
       return value;
     };
-    const button = (label, onClick, disabled) => h('button', { type: 'button', onClick, disabled, style: { padding: '8px 12px', border: '1px solid var(--dsw-alias-border-default, #7775)', borderRadius: 7, background: 'transparent', color: 'inherit', cursor: disabled ? 'default' : 'pointer' } }, label);
-    const field = { width: '100%', padding: 9, borderRadius: 6, boxSizing: 'border-box', background: 'var(--dsw-alias-background-secondary, transparent)', color: 'inherit', border: '1px solid var(--dsw-alias-border-default, #7775)' };
+    const button = (label, onClick, disabled) => h('button', { type: 'button', onClick, disabled, style: { padding: '8px 12px', border: '1px solid var(--dsw-alias-border-l2, #7775)', borderRadius: 7, background: 'transparent', color: 'inherit', cursor: disabled ? 'default' : 'pointer' } }, label);
+    const field = { width: '100%', padding: 9, borderRadius: 6, boxSizing: 'border-box', background: 'var(--dsw-alias-interactive-bg-hover, transparent)', color: 'inherit', border: '1px solid var(--dsw-alias-border-l2, #7775)' };
     function Page({ openSession }) {
       const [state, setState] = useState(null);
       const [error, setError] = useState('');
@@ -26,7 +26,7 @@ window.__ModuleLoader__.load({
       const act = async (body) => { setBusy(true); setError(''); try { const result = await api('act', body); await load(); return result; } catch (e) { setError(e.message); return null; } finally { setBusy(false); } };
       const save = async () => { if (await act({ action: 'profile.save', id: edit.id, revision: edit.revision, profile: edit })) setEdit(null); };
       const binding = state?.bindings?.[sessionId];
-      return h('main', { className: 'vcp', style: { maxWidth: 1000, margin: '0 auto', padding: '24px 16px', color: 'var(--dsw-alias-text-primary, inherit)', overflow: 'auto', height: '100%', boxSizing: 'border-box' } },
+      return h('main', { className: 'vcp', style: { maxWidth: 1000, margin: '0 auto', padding: '24px 16px', color: 'var(--dsw-alias-label-primary, inherit)', overflow: 'auto', height: '100%', boxSizing: 'border-box' } },
         h('h1', null, 'Capabilities'),
         h('p', null, 'Choose the tools a session may use, and discover connector tools when needed.'),
         error && h('p', { role: 'alert', style: { color: '#c44' } }, error),

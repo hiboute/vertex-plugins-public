@@ -1,6 +1,6 @@
 {
   "name": "@local/automations",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "private": true,
   "type": "module",
   "description": "Automation tasks addons: GitHub and API triggers, a model and permission mode per task, acceptance checks, a result webhook and auto-pause, on top of dsh's own Automation tasks.",

@@ -390,7 +390,7 @@ window.__ModuleLoader__.load({
 .env-field{display:flex;flex-direction:column;gap:6px}
 .env-input,.env-area{box-sizing:border-box;width:100%;border-radius:10px;border:.5px solid var(--dsw-alias-border-l2);background:var(--dsw-alias-bg-base);color:inherit;font:inherit;font-size:14px;outline:none}
 .env-input{height:38px;padding:0 12px}
-.env-area{min-height:180px;padding:10px 12px;font-family:var(--dsw-font-mono,ui-monospace,SFMono-Regular,Menlo,monospace);font-size:13px;line-height:20px;resize:vertical}
+.env-area{min-height:180px;padding:10px 12px;font-family:var(--dsw-font-markdown-code-font-family,ui-monospace,SFMono-Regular,Menlo,monospace);font-size:13px;line-height:20px;resize:vertical}
 .env-input:focus,.env-area:focus{border-color:var(--dsw-alias-state-business-primary)}
 .env-box{border:.5px solid var(--dsw-alias-border-l2);border-radius:12px}
 .env-box--empty{border-style:dashed;padding:12px 14px;color:var(--dsw-alias-label-tertiary);font-size:13px}
