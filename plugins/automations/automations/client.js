@@ -164,7 +164,7 @@ window.__ModuleLoader__.load({
 		const DICTIONARIES = [['en', en], ['zh', zh]];
 
 		const CSS = `
-.atm-addons{margin-top:20px;padding-top:16px;border-top:1px solid var(--dsw-alias-border-primary,rgba(127,127,127,.25));display:flex;flex-direction:column;gap:10px}
+.atm-addons{margin-top:20px;padding-top:16px;border-top:1px solid var(--dsw-alias-border-l2,rgba(127,127,127,.25));display:flex;flex-direction:column;gap:10px}
 .atm-addons-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .atm-addons .atm-h3{margin:0}
 .atm-page{width:100%;height:100%;min-height:0;display:flex;flex-direction:column;background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-primary);font-size:14px;line-height:1.6}

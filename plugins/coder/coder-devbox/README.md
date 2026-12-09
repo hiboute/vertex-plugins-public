@@ -1,88 +1,40 @@
 # Coder dev box
 
-> On a dsh of your own: you need a [Coder](https://coder.com) deployment with
-> the templates of this plugin (`../templates`, see "Set up Coder" below), a
-> token of your own Coder account, and the Runners & environments plugin for
-> the new-session picker.
+A Coder workspace with Docker as an environment of the new-session picker, a
+workspace of its own per sandboxed session, and a Coder workspace card on each
+project.
+
+## Settings
+
+Set them in the **Settings** section of this page, under the description
+(Plugins, Installed, `@local/coder-devbox`), whichever way the plugin was
+installed. They are saved in your own dsh profile, for you only, and the plugin
+starts again with them. The section says whether Coder takes your token.
+
+| Setting | What | Default when left empty |
+| --- | --- | --- |
+| Coder address | `http(s)://host[:port]` of your Coder deployment | `CODER_URL` |
+| Coder token (secret) | a token of your own Coder account (Coder, Account, Tokens) | `CODER_TOKEN` |
+| Max sandboxes | sandbox workspaces of yours at a time | `CODER_MAX_SANDBOXES`, else 4 |
+
+Without an address and a token the plugin does nothing. A dsh started with the
+variables needs nothing entered; a value saved on the page wins over them. In
+Vertex, admins' dsh get `CODER_URL` (plugin.json) and nobody is handed a
+`CODER_TOKEN`: each person pastes their own.
+
+Also needed: a [Coder](https://coder.com) deployment with the templates of this
+plugin (see [Set up Coder](https://github.com/hiboute/vertex-plugins-public/blob/main/plugins/coder/templates/README.md)), and the Runners &
+environments plugin for the new-session picker.
+
+Everything runs in the person's own dsh, with a token of their own Coder
+account: nothing of it runs in the Vertex server, and it only ever sees that
+person's workspaces.
+
+## Coder dev box in the picker
 
 A Coder workspace of the `harness-devbox` template
 (`plugins/coder/templates/harness-devbox`: Docker in a rootless sidecar, sshd on
 2222) as an environment of the new-session picker.
-
-Everything runs in the person's own dsh, with a token of their own Coder
-account: nothing of it runs in the Vertex server, and it only ever sees that
-person's workspaces. Each person who installs the plugin opens its page
-(Plugins, Installed, Coder dev box) and sets:
-
-| Setting | What | Default |
-| --- | --- | --- |
-| Coder address | `http(s)://host[:port]` of Coder | `CODER_URL` |
-| Token (secret) | a token of their own Coder account (Coder, Account, Tokens) | `CODER_TOKEN` |
-| Max sandboxes | sandbox workspaces at a time | `CODER_MAX_SANDBOXES`, else 4 |
-
-Without an address and a token the plugin does nothing. In Vertex, admins'
-dsh get `CODER_URL` (plugin.json); nobody is handed a `CODER_TOKEN`.
-
-## Set up Coder
-
-The plugin needs two kinds of templates on your Coder deployment, both in
-`plugins/coder/templates` of this repository:
-
-| Template name | Source | Used by |
-| --- | --- | --- |
-| `harness-devbox` | `templates/harness-devbox` | the Coder dev box of the picker, and sandboxed sessions |
-| `docker-node`, `docker-python`, `docker-go`, `docker-universal` | `templates/docker-dev`, pushed once per stack | the Coder workspace card of a project |
-
-1. Push them with the Coder CLI, signed in as a template admin
-   (`coder login https://coder.example.com`):
-
-   ```sh
-   cd plugins/coder/templates
-   # The dev box. harness_network: the Docker network of the Vertex (or dsh)
-   # container, so the server reaches the box's sshd by name.
-   coder templates push harness-devbox -d harness-devbox --yes \
-     --variable harness_network=vertex_default
-   # One template per stack. llm_*: an optional Anthropic- and
-   # OpenAI-compatible gateway (LiteLLM) for Claude Code, Codex and opencode;
-   # leave them out and Claude Code uses each person's own Claude login.
-   for stack in node python go universal; do
-     coder templates push "docker-$stack" -d docker-dev --yes \
-       --variable stack="$stack" \
-       --variable llm_base_url=https://litellm.example.com \
-       --variable llm_model=my-model \
-       --variable llm_api_key="$LITELLM_KEY"
-   done
-   ```
-
-   Each template's variables, with their defaults, are at the top of its
-   `main.tf` (GitHub sign-in ids, the repositories its dropdown offers, the
-   Docker host, telemetry). Hosts that restrict unprivileged user namespaces
-   (Ubuntu 24.04 and later) need the AppArmor profile
-   `templates/harness-devbox/docker-dind-rootless.apparmor` loaded first:
-
-   ```sh
-   sudo install -m 0644 docker-dind-rootless.apparmor /etc/apparmor.d/docker-dind-rootless
-   sudo apparmor_parser -r /etc/apparmor.d/docker-dind-rootless
-   ```
-
-2. Each person creates a token of their own Coder account: in Coder, Account,
-   Tokens, or `coder tokens create --name vertex --lifetime 720h`.
-3. They paste the Coder address and that token in Vertex's onboarding, or on
-   the plugin's page (Plugins, Installed, Coder dev box). On a dsh of your own,
-   `CODER_URL` and `CODER_TOKEN` in its environment do the same.
-
-- The picker shows **Coder dev box** once the plugin is set up. Starting a
-  session there makes the person's workspace (`devbox`) if they have none,
-  starts it if it is stopped, or restarts it with this account's key if it
-  holds another, and waits until its
-  agent is ready (up to about 75 s per try; a box still building says so, and the
-  next start picks up where it is).
-- The key pair is the Vertex account's own, `~/.ssh/id_vertex_coder`, made on
-  first use. Only the public half goes to Coder, as the template's
-  `harness_ssh_key` parameter.
-- The box's host key comes from Coder itself (the agent's `1_known_hosts`
-  metadata, over the authenticated API) and is written in `~/.ssh/known_hosts`:
-  nothing is trusted on first sight.
 
 ## Sandboxed sessions
 

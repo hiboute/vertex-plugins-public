@@ -7,7 +7,7 @@
     // A deck without slides shows the tips, "Add slide" and the design system picker. When the deck
     // has a design system, its colours, fonts and radius draw the slides (slides.js deckLook).
     // Edits go to /api/artifacts/slides/ops; the deck is read again every 2.5 s.
-    const SLIDES_CSS = '.vxs-wrap{flex:1;min-height:0;display:flex;flex-direction:column;background:var(--dsw-alias-bg-sunken,#f3f2ef)}'
+    const SLIDES_CSS = '.vxs-wrap{flex:1;min-height:0;display:flex;flex-direction:column;background:var(--dsw-alias-card-fill,#f3f2ef)}'
       + '.vxs-tools{display:flex;align-items:center;gap:4px;flex-wrap:wrap;padding:6px 10px;border-bottom:1px solid rgba(128,128,128,.2);background:var(--dsw-alias-bg-base,#fff)}'
       + '.vxs-tools button,.vxs-tools select{height:30px;min-width:30px;padding:0 8px;border:0;border-radius:7px;background:transparent;color:inherit;font:13px/1 -apple-system,sans-serif;cursor:pointer;display:inline-flex;align-items:center;gap:5px}.vxs-tools button:hover,.vxs-tools button[aria-pressed="true"]{background:rgba(128,128,128,.14)}.vxs-tools button:disabled{opacity:.4;cursor:default}'
       + '.vxs-tools select{border:1px solid rgba(128,128,128,.3)}.vxs-tools input[type=color]{width:28px;height:26px;padding:0;border:1px solid rgba(128,128,128,.3);border-radius:6px;background:none;cursor:pointer}.vxs-tools .vxs-title{height:30px;width:180px;border:1px solid transparent;border-radius:7px;background:transparent;color:inherit;font:600 13.5px/1 -apple-system,sans-serif;padding:0 8px}.vxs-tools .vxs-title:hover,.vxs-tools .vxs-title:focus{border-color:rgba(128,128,128,.3);outline:none}'

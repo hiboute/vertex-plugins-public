@@ -7,7 +7,9 @@ import os from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
 
-import { apply, askDevbox, ensureKey, makeSandbox, sandboxRepo, writeKnownHosts } from './index.js'
+import Schema from '@deepseek-ai/schemastery'
+
+import { Config, apply, askDevbox, ensureKey, makeSandbox, sandboxRepo, statusOf, valuesOf, writeKnownHosts } from './index.js'
 
 const HOSTKEY = `ssh-ed25519 ${'C'.repeat(68)}`
 const hasKeygen = (() => { try { execFileSync('sh', ['-c', 'command -v ssh-keygen'], { stdio: 'ignore' }); return true } catch { return false } })()
@@ -76,10 +78,11 @@ test('with the core: the picker gets "Coder dev box"; picking starts nothing, th
     door.push(JSON.parse(init.body))
     return Response.json({ host: 'coder-ada-devbox', port: 2222, user: 'coder', root: '/home/coder/workspace', knownHosts: `[coder-ada-devbox]:2222 ${HOSTKEY}` })
   }
-  // No Coder address or no token of the person's: nothing at all.
+  // No Coder address or no token of the person's: only the status route of the plugin page.
+  const before = injected.length
   apply(ctx, {}, { env: { HOME: home } })
   apply(ctx, { url: 'https://coder.test', token: '' }, { env: { HOME: home, CODER_URL: 'https://coder.test' } })
-  assert.equal(injected.length, 1)
+  assert.deepEqual(injected.slice(before).map((i) => i.names), [['connection'], ['connection']])
   apply(ctx, { url: 'https://coder.test', token: 'x'.repeat(32) }, { env: { HOME: home }, fetch, keygen })
   const mine = injected.find((i) => i.names.includes('vertexEnvironments'))
   mine.fn({ vertexEnvironments: provided.vertexEnvironments, on: () => {} })
@@ -185,4 +188,40 @@ test('with the core: the picker offers sandboxes, and archiving the session dele
   // Sandboxes are not in the picker's list.
   assert.ok((await call('/api/environments/state')).environments.every((e) => !e.sandbox))
   assert.ok(typeof listeners['workspace/session-archived'] === 'function')
+})
+
+test('Config: every field is volatile, so the Settings section of the plugin page can write it', () => {
+  const schema = new Schema(Config.toJSON())
+  for (const field of ['url', 'token', 'maxSandboxes']) assert.equal(schema.dict[field].meta.volatile, true, field)
+  assert.equal(schema.dict.token.meta.role, 'secret')
+})
+
+test('valuesOf: volatile references and plain values, trimmed; a missing field falls back to its variable', () => {
+  const ref = (value) => ({ get: () => value })
+  const env = { CODER_URL: 'https://env.example', CODER_TOKEN: 'env-token', CODER_MAX_SANDBOXES: '2' }
+  assert.deepEqual(valuesOf({ url: ref(' https://coder.example '), token: ref('t'), maxSandboxes: ref(6) }, env), { url: 'https://coder.example', token: 't', maxSandboxes: 6 })
+  assert.deepEqual(valuesOf({ url: 'https://plain.example', token: '' }, env), { url: 'https://plain.example', token: '', maxSandboxes: 2 })
+  assert.deepEqual(valuesOf({}, env), { url: 'https://env.example', token: 'env-token', maxSandboxes: 2 })
+  assert.deepEqual(valuesOf({ maxSandboxes: ref(0) }, {}), { url: '', token: '', maxSandboxes: 4 })
+})
+
+test('statusOf: what is set, never the token, and whether Coder takes it', async () => {
+  const token = 'tok-0123456789abcdefghijklmnop'
+  const seen = []
+  const fetch = async (url, init) => {
+    seen.push([url, init.headers['coder-session-token']])
+    return init.headers['coder-session-token'] === token
+      ? new Response(JSON.stringify({ username: 'ada', status: 'active' }), { status: 200 })
+      : new Response(JSON.stringify({ message: 'Invalid session token' }), { status: 401 })
+  }
+  const none = await statusOf({ url: '', token: '', maxSandboxes: 4 }, { fetch })
+  assert.deepEqual([none.tokenSet, none.account, none.error, seen.length], [false, undefined, undefined, 0])
+  const ok = await statusOf({ url: 'https://coder.example', token, maxSandboxes: 4 }, { fetch })
+  assert.equal(ok.account, 'ada')
+  assert.equal(ok.tokenSet, true)
+  assert.equal(JSON.stringify(ok).includes(token), false)
+  assert.deepEqual(seen[0], ['https://coder.example/api/v2/users/me', token])
+  const bad = await statusOf({ url: 'https://coder.example', token: 'wrong-0123456789abcdefgh', maxSandboxes: 4 }, { fetch })
+  assert.match(bad.error, /HTTP 401.*Invalid session token/)
+  assert.equal(bad.account, undefined)
 })
