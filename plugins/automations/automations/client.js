@@ -716,7 +716,7 @@ window.__ModuleLoader__.load({
 				}
 				reload();
 			};
-			const onEdit = (task) => setForm({ initial: { github: task.github ?? null, api: task.api === true, permission: task.permission ?? null, model: task.model ?? null, checks: task.checks ?? [], capabilityProfileId: task.capabilityProfileId ?? null, notify: task.notify ?? { mode: 'never', url: '' } }, editing: task });
+			const onEdit = (task) => setForm({ initial: { schedule: task.schedule ?? null, custom: task.custom === true, github: task.github ?? null, api: task.api === true, permission: task.permission ?? null, model: task.model ?? null, checks: task.checks ?? [], capabilityProfileId: task.capabilityProfileId ?? null, notify: task.notify ?? { mode: 'never', url: '' } }, editing: task });
 			if (panels.length === 0 && !form && !toast) return null;
 			return h(React.Fragment, null,
 				h('style', null, CSS),

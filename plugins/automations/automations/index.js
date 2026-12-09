@@ -32,7 +32,7 @@
  * The `vertexAutomations` service gives the same to other bundles.
  */
 
-import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
+import { createHmac, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
@@ -208,7 +208,7 @@ export function checkTask(input, partial = false) {
 
 /** True when the task has at least one way to start. */
 export function hasTrigger(task) {
-	return Boolean(task.schedule || task.github || task.api);
+	return Boolean(task.schedule || task.custom || task.github || task.api);
 }
 
 const newSecret = () => randomBytes(24).toString('hex');
@@ -321,6 +321,15 @@ function messageIndex(list, messageId) {
 /** How the first turn after `from` ended: { kind, error? }, or null. */
 export function turnEndAfter(list, from) {
 	for (let i = Math.max(from, 0); i < list.length; i++) {
+		const event = list[i];
+		if (event?.type === 'turn/end') return (event.data ?? event).reason ?? { kind: 'completed' };
+	}
+	return null;
+}
+
+/** Reason of the last `turn/end` in the event list, or null when no turn has ended. */
+export function lastTurnEnd(list) {
+	for (let i = list.length - 1; i >= 0; i--) {
 		const event = list[i];
 		if (event?.type === 'turn/end') return (event.data ?? event).reason ?? { kind: 'completed' };
 	}
@@ -449,8 +458,34 @@ export function apply(ctx) {
 		const entry = await taskOfSession(sessionId);
 		if (!entry || entry.target?.kind === 'session') return;
 		prepared.add(sessionId);
+		try {
+			await applySettings(sessionId, agent, entry);
+		} catch (error) {
+			// Retried deliveries of this session go through every setting again.
+			prepared.delete(sessionId);
+			throw error;
+		}
+	};
+
+	/** Whether the task's project (project settings plugin) is paused. */
+	const projectPaused = async (projectId) => {
+		if (!projectId) return false;
+		try { return Boolean((await optional('projectSettings')?.get?.(projectId))?.paused); } catch { return false; }
+	};
+
+	const applySettings = async (sessionId, agent, entry) => {
 		const addons = (await store.load()).tasks[entry.id];
 		if (!addons) return;
+		// A paused project starts nothing, its scheduled tasks included: the delivery
+		// is refused here, and dsh retries it once the project is resumed.
+		if (await projectPaused(addons.projectId)) {
+			if (!(addons.runs ?? []).some((r) => r.status === 'skipped' && r.sessionId === sessionId)) {
+				const now = new Date().toISOString();
+				addons.runs = [{ id: randomUUID(), trigger: addons.pending?.[0]?.trigger ?? 'schedule', scheduledAt: now, startedAt: now, finishedAt: now, status: 'skipped', sessionId, error: 'The project is paused.' }, ...(addons.runs ?? [])].slice(0, MAX_RUNS);
+				await store.save();
+			}
+			throw new Error('The project is paused; the automation does not start.');
+		}
 		if (addons.capabilityProfileId) {
 			const capabilities = optional('vertexCapabilities');
 			if (!capabilities?.bindSession) throw new Error('Capability enforcement is unavailable; the automation cannot start.');
@@ -648,7 +683,7 @@ export function apply(ctx) {
 				const addons = await addonsOf(entry.id);
 				const fields = checkTask(body.task, true);
 				const before = viewOf(entry, addons, { registry: registry(), running });
-				if (!hasTrigger({ ...before, ...fields })) throw new BadRequest('Add at least one trigger.');
+				if (!hasTrigger({ ...before, ...fields, custom: fields.schedule === undefined && before.custom === true })) throw new BadRequest('Add at least one trigger.');
 				const patch = {};
 				if (fields.name !== undefined && fields.name !== entry.title) patch.title = fields.name;
 				if (fields.prompt !== undefined && fields.prompt !== entry.prompt) patch.prompt = fields.prompt;
@@ -702,7 +737,7 @@ export function apply(ctx) {
 				if ('error' in resolved) throw resolved.error;
 				const agent = resolved.agent;
 				const list = events(agent);
-				if (agent.status !== 'idle' || turnEndAfter(list, messageIndex(list, run.messageId) + 1)?.kind !== 'completed') throw new BadRequest('The original session must be idle after a completed turn before rechecking its final outcome.');
+				if (agent.status !== 'idle' || messageIndex(list, run.messageId) < 0 || lastTurnEnd(list)?.kind !== 'completed') throw new BadRequest('The original session must be idle after a completed turn before rechecking its final outcome.');
 				run.receipt = await verifyChecks(run.checks ?? addons.checks ?? [], { cwd: cwdOf(agent, optional) });
 				run.status = run.receipt.status;
 				run.error = run.status === 'failed' ? 'One or more acceptance checks failed.' : null;
@@ -879,7 +914,7 @@ export async function migrate({ schedule, store, targetFor, log, file = join(dsh
 			if (task.status === 'disabled') addons.disabledReason = task.disabledReason || 'Disabled after failed runs.';
 			data.tasks[entry.id] = addons;
 			await store.save();
-			if (task.status !== 'active' || once) await schedule.edit({ id: entry.id, action: 'update', patch: { active: false } });
+			if (task.status !== 'active' || (once && !task.github && !task.api)) await schedule.edit({ id: entry.id, action: 'update', patch: { active: false } });
 			moved += 1;
 		} catch (error) {
 			log(`task "${task.name}" was not moved: ${messageOf(error)}`);

@@ -5,7 +5,7 @@ import { mkdtemp, readFile, writeFile, mkdir, access } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { checkRule } from '@local/vertex-kit/schedule';
-import { checkHook, checkTask, createStore, hasTrigger, hookId, migrate, turnEndAfter } from './index.js';
+import { checkHook, checkTask, createStore, hasTrigger, hookId, lastTurnEnd, migrate, turnEndAfter } from './index.js';
 import { NO_SCHEDULE, entryToRule, noSchedule, ruleToTiming } from './timing.js';
 
 // ---- rules -> dsh timing -> rules
@@ -79,6 +79,13 @@ assert.equal(hookId('schedule-x', { movedFrom: 'old-id' }), 'old-id');
 assert.deepEqual(turnEndAfter([{ type: 'message' }, { type: 'turn/end', data: { reason: { kind: 'completed' } } }], 1), { kind: 'completed' });
 assert.equal(turnEndAfter([{ type: 'turn/end', data: { reason: { kind: 'error' } } }, { type: 'message' }], 1), null);
 
+// A schedule dsh's own editor wrote that the addons cannot show still counts as a trigger.
+assert.equal(hasTrigger({ custom: true }), true);
+assert.equal(hasTrigger({ custom: false, schedule: null }), false);
+// Re-verification reads the last ended turn, after a corrective turn too.
+assert.deepEqual(lastTurnEnd([{ type: 'turn/end', data: { reason: { kind: 'error' } } }, { type: 'message' }, { type: 'turn/end', data: { reason: { kind: 'completed' } } }]), { kind: 'completed' });
+assert.equal(lastTurnEnd([{ type: 'message' }]), null);
+
 // ---- moving the older plugin's tasks into dsh
 {
 	const dir = await mkdtemp(join(tmpdir(), 'automations-'));
@@ -87,6 +94,8 @@ assert.equal(turnEndAfter([{ type: 'turn/end', data: { reason: { kind: 'error' }
 	await writeFile(file, JSON.stringify({ version: 1, tasks: [
 		{ id: '11111111-1111-4111-8111-111111111111', name: 'Daily', prompt: 'Do it', status: 'active', schedule: { kind: 'daily', time: '09:00', timeZone: 'UTC' }, github: null, api: true, secret: 'keep', model: { provider: 'p', model: 'm' }, permission: 'auto', checks: [], notify: { mode: 'never', url: '' }, runs: [{ id: 'r', status: 'running' }] },
 		{ id: '22222222-2222-4222-8222-222222222222', name: 'On PR', prompt: 'Review', status: 'paused', schedule: null, github: { events: ['pull_request'], repo: '', actions: [] }, api: false, secret: 's2' },
+		{ id: '44444444-4444-4444-8444-444444444444', name: 'Old hook', prompt: 'x', status: 'active', schedule: { kind: 'once', date: '2020-01-01', time: '09:00', timeZone: 'UTC' }, api: true, secret: 's4' },
+		{ id: '55555555-5555-4555-8555-555555555555', name: 'Old once', prompt: 'x', status: 'active', schedule: { kind: 'once', date: '2020-01-01', time: '09:00', timeZone: 'UTC' }, api: false, secret: 's5' },
 		{ id: '33333333-3333-4333-8333-333333333333', name: 'Flow', prompt: 'x', status: 'active', workflow: { id: 'w', version: 1 } },
 	] }));
 	const created = [];
@@ -97,10 +106,12 @@ assert.equal(turnEndAfter([{ type: 'turn/end', data: { reason: { kind: 'error' }
 	};
 	const store = createStore(join(dir, 'automations', 'addons.json'));
 	const result = await migrate({ schedule: fake, store, targetFor: () => ({ kind: 'new' }), log: () => {}, file });
-	assert.deepEqual(result, { moved: 2, left: 1 });
+	assert.deepEqual(result, { moved: 4, left: 1 });
+	assert.deepEqual(created[2].timing, NO_SCHEDULE);
 	assert.deepEqual(created[0].timing, { kind: 'daily', daily: { time: '09:00:00', time_zone: 'UTC' } });
 	assert.deepEqual(created[1].timing, NO_SCHEDULE);
-	assert.deepEqual(edits, [{ id: 'schedule-1', action: 'update', patch: { active: false } }]);
+	// A past one-time schedule keeps a webhook task active; without another trigger the task is paused.
+	assert.deepEqual(edits, [{ id: 'schedule-1', action: 'update', patch: { active: false } }, { id: 'schedule-3', action: 'update', patch: { active: false } }]);
 	const saved = JSON.parse(await readFile(join(dir, 'automations', 'addons.json'), 'utf8'));
 	assert.equal(saved.tasks['schedule-0'].secret, 'keep');
 	assert.equal(saved.tasks['schedule-0'].movedFrom, '11111111-1111-4111-8111-111111111111');
@@ -109,10 +120,10 @@ assert.equal(turnEndAfter([{ type: 'turn/end', data: { reason: { kind: 'error' }
 	assert.deepEqual(saved.tasks['schedule-1'].github.events, ['pull_request']);
 	// The workflow task stays in tasks.json; the others are in tasks.moved-to-dsh.json.
 	assert.deepEqual(JSON.parse(await readFile(file, 'utf8')).tasks.map((t) => t.name), ['Flow']);
-	assert.deepEqual(JSON.parse(await readFile(join(dir, 'automations', 'tasks.moved-to-dsh.json'), 'utf8')).tasks.map((t) => t.name), ['Daily', 'On PR']);
+	assert.deepEqual(JSON.parse(await readFile(join(dir, 'automations', 'tasks.moved-to-dsh.json'), 'utf8')).tasks.map((t) => t.name), ['Daily', 'On PR', 'Old hook', 'Old once']);
 	// A second start moves nothing again.
 	assert.deepEqual(await migrate({ schedule: fake, store, targetFor: () => ({ kind: 'new' }), log: () => {}, file }), { moved: 0, left: 1 });
-	assert.equal(created.length, 2);
+	assert.equal(created.length, 4);
 	await access(file);
 }
 
