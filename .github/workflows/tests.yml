@@ -2,6 +2,10 @@ name: Tests
 # The plugins' unit tests and the index builder's, against a checkout of Vertex (hiboute/vertex)
 # beside this repository, whose node_modules holds vertex-core and every dependency the plugins
 # use (README.md, "Tests").
+# Runner (both workflows here): GitHub's hosted ubuntu-latest by default. The
+# repository variable CI_RUNNER overrides it as JSON, e.g. '"harness"' for a
+# self-hosted pool. A pull request from a fork always runs on ubuntu-latest:
+# a self-hosted runner must never run a stranger's code.
 on:
   push:
     branches: [main]
@@ -14,7 +18,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   unit:
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON((github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository && '"ubuntu-latest"') || vars.CI_RUNNER || '"ubuntu-latest"') }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
