@@ -12,11 +12,20 @@ const here = path.dirname(fileURLToPath(import.meta.url))
 const modules = process.env.VERTEX_TEST_MODULES || path.join(here, '..', 'node_modules')
 const require = createRequire(path.join(modules, 'resolve-from-here.js'))
 
+// A bundle whose engines.dsh leaves out the core's dsh is skipped there at start, rows unread.
+const coreDsh = (() => { try { return require('@deepseek-ai/dsh/package.json').version } catch { return null } })()
+const semver = (() => { try { return require('semver') } catch { return null } })()
+const runsOnCore = (bundleDir) => {
+  const range = JSON.parse(fs.readFileSync(path.join(bundleDir, 'package.json'), 'utf8')).engines?.dsh
+  return !range || !coreDsh || !semver || semver.satisfies(coreDsh, range, { includePrerelease: true })
+}
+
 for (const plugin of fs.readdirSync(here, { withFileTypes: true }).filter((e) => e.isDirectory())) {
   for (const bundle of fs.readdirSync(path.join(here, plugin.name), { withFileTypes: true }).filter((e) => e.isDirectory())) {
     const patch = path.join(here, plugin.name, bundle.name, 'cordis.patch.yml')
     if (!fs.existsSync(patch)) continue
-    test(`${plugin.name}/${bundle.name}: every dsh row of the patch resolves`, () => {
+    const skip = !runsOnCore(path.join(here, plugin.name, bundle.name)) && `engines.dsh leaves out the core's dsh ${coreDsh}`
+    test(`${plugin.name}/${bundle.name}: every dsh row of the patch resolves`, { skip }, () => {
       const missing = [...fs.readFileSync(patch, 'utf8').matchAll(/name:\s*['"]?(@deepseek-ai\/[^'"\s]+)/g)]
         .map((m) => m[1])
         .filter((name) => { try { require.resolve(name); return false } catch { return true } })
