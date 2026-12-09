@@ -16,24 +16,35 @@ import { promisify } from 'node:util'
 import Schema from '@deepseek-ai/schemastery'
 
 import { BACKEND_URL, createBackend } from './backend.mjs'
+import { coderApi, coderMe } from './coder.mjs'
 import { createProjectCard, registerProjectRoutes } from './project.js'
 
 export const name = 'coder-devbox'
 
-/** The plugin's settings (its page under Plugins). A change restarts the plugin. */
+/**
+ * The plugin's settings, set in the Settings section of its page (Plugins, Installed, @local/coder-devbox; client.js).
+ * Volatile: dsh's settings forms only edit volatile fields, so that page can write them. A change is committed
+ * without a remount; apply() then restarts the plugin itself with the new values.
+ */
 export const Config = Schema.object({
-  url: Schema.string().default('').description('Coder address, http(s)://host[:port]. Empty: the plugin is off.'),
-  token: Schema.string().role('secret').default('').description('A token of your own Coder account (Coder, Account, Tokens). The plugin acts as that account, on your workspaces only.'),
-  maxSandboxes: Schema.natural().default(4).description('At most this many sandbox workspaces of yours at a time.')
+  url: Schema.string().default('').volatile().description('Coder address, http(s)://host[:port]. Empty: the plugin is off.'),
+  token: Schema.string().role('secret').default('').volatile().description('A token of your own Coder account (Coder, Account, Tokens). The plugin acts as that account, on your workspaces only.'),
+  maxSandboxes: Schema.natural().default(4).volatile().description('At most this many sandbox workspaces of yours at a time.')
 })
 
 /** The deployment variable each field of Config defaults to (cordis.patch.yml). */
 export const CONFIG_ENV = { url: 'CODER_URL', token: 'CODER_TOKEN', maxSandboxes: 'CODER_MAX_SANDBOXES' }
 
+/** A field's value: a volatile field arrives as a reference (`get()`), a test or an old dsh passes it plain. */
+const read = (value) => (value !== null && typeof value === 'object' && typeof value.get === 'function' ? value.get() : value)
+
 /** The settings, trimmed; a field with no value at all (no patch row) falls back to its variable. */
 export function valuesOf (config, env = process.env) {
-  const text = (field) => String(typeof config?.[field] === 'string' ? config[field] : env[CONFIG_ENV[field]] ?? '').trim()
-  const max = Number(config?.maxSandboxes ?? env.CODER_MAX_SANDBOXES)
+  const text = (field) => {
+    const value = read(config?.[field])
+    return String(typeof value === 'string' ? value : env[CONFIG_ENV[field]] ?? '').trim()
+  }
+  const max = Number(read(config?.maxSandboxes) ?? env.CODER_MAX_SANDBOXES)
   return { url: text('url'), token: text('token'), maxSandboxes: Number.isInteger(max) && max > 0 ? max : 4 }
 }
 export const PLUGIN = 'coder'
@@ -164,8 +175,43 @@ export async function askDevbox ({ url, token, publicKey, fetch: fetchImpl = glo
   return body
 }
 
+/** The route the plugin page's Settings section reads (client.js). */
+export const STATUS_PATH = '/api/coder-devbox/status'
+
+/**
+ * What the page shows: the address, whether a token is set (never the token), and whether Coder takes it.
+ * @returns {Promise<{url: string, tokenSet: boolean, maxSandboxes: number, variables: object, account?: string, error?: string}>}
+ */
+export async function statusOf (settings, { fetch: fetchImpl } = {}) {
+  const status = { url: settings.url, tokenSet: Boolean(settings.token), maxSandboxes: settings.maxSandboxes, variables: CONFIG_ENV }
+  if (!settings.url || !settings.token) return status
+  try {
+    const user = await coderMe(coderApi({ url: settings.url, token: settings.token, fetch: fetchImpl, timeoutMs: 10_000 }))
+    return { ...status, account: user.username }
+  } catch (error) {
+    return { ...status, error: error?.message ?? String(error) }
+  }
+}
+
+function registerStatusRoute (ctx, status) {
+  ctx.connection.fetch.register({
+    path: STATUS_PATH,
+    methods: ['GET'],
+    requestBody: 'buffered',
+    fetch: async () => new Response(JSON.stringify(await status()), { headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } })
+  })
+}
+
 export function apply (ctx, config = {}, { env = process.env, fetch: doorFetch, coderFetch, keygen, log = (line) => ctx.logger?.('coder-devbox')?.info?.(line) } = {}) {
   const settings = valuesOf(config, env)
+  // A change saved on the plugin's page arrives as a volatile update: start again with it.
+  ctx.on?.('loader/volatile-update', () => {
+    setTimeout(() => { ctx.fiber?.restart?.()?.catch?.((error) => log?.(`could not restart with the new settings: ${error?.message ?? error}`)) }, 0)
+  })
+  // The Settings section of the plugin's page reads what is set, and whether Coder takes the token, here.
+  ctx.inject?.(['connection'], (sub) => {
+    registerStatusRoute(sub, () => statusOf(settings, { fetch: coderFetch }))
+  })
   // No Coder address or no token of the person's: nothing to keep. The page says what to set.
   if (!settings.url || !settings.token) return
   const backend = createBackend({ url: settings.url, token: settings.token, fetch: coderFetch, log, maxSandboxes: settings.maxSandboxes })

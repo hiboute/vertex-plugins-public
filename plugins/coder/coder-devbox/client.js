@@ -120,10 +120,110 @@ window.__ModuleLoader__.load({
         err ? h('div', {className: 'vcw-err', role: 'alert'}, err) : null);
     }
 
-    function apply() {
+    // The Settings section of this bundle's page (Plugins, Installed, @local/coder-devbox): dsh's
+    // plugins.bundle.config slot. It edits the coder-devbox row through dsh's own settings forms
+    // (configForms, volatile fields of index.js Config), so the profile patch is written the dsh way,
+    // whichever way the plugin was installed. The token is write-only: dsh never sends it back, and
+    // /api/coder-devbox/status says whether one is set and whether Coder takes it.
+    const ENTRY = 'coder-devbox';
+    const STATUS = '/api/coder-devbox/status';
+    const SET_CSS = '.vcs{display:grid;gap:14px;max-width:640px;font-size:14px}.vcs p{margin:0;line-height:1.5}.vcs label{display:grid;gap:4px}.vcs .vcs-name{display:flex;gap:8px;align-items:baseline;font-weight:500}.vcs small{font-weight:400;color:var(--dsw-alias-label-secondary,#6b7280)}.vcs input{font:inherit;padding:7px 10px;border-radius:8px;border:1px solid var(--dsw-alias-border-l2,#d1d5db);background:transparent;color:inherit;min-width:0}.vcs .vcs-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.vcs .vcs-row input{flex:1}.vcs button{font:inherit;font-size:13px;padding:6px 12px;border-radius:8px;border:1px solid var(--dsw-alias-border-l2,#d1d5db);background:transparent;color:inherit;cursor:pointer}.vcs button:disabled{opacity:.5;cursor:default}.vcs button.vcs-primary{background:var(--dsw-alias-state-business-primary,#4d6bfe);border-color:var(--dsw-alias-state-business-primary,#4d6bfe);color:#fff;font-weight:500}.vcs .vcs-hint{font-size:12.5px;color:var(--dsw-alias-label-secondary,#6b7280)}.vcs code{font-size:12.5px}';
+    const FIELDS = [
+      {key: 'url', label: 'Coder address', placeholder: 'https://coder.example.com', hint: 'The address of your Coder deployment.'},
+      {key: 'token', label: 'Coder token', secret: true, hint: 'A token of your own Coder account: in Coder, Account, Tokens. The plugin acts as that account, on your workspaces only.'},
+      {key: 'maxSandboxes', label: 'Max sandboxes', number: true, hint: 'At most this many sandbox workspaces of yours at a time.'},
+    ];
+    const VARIABLE = {url: 'CODER_URL', token: 'CODER_TOKEN', maxSandboxes: 'CODER_MAX_SANDBOXES'};
+    async function readStatus() {
+      try {
+        const response = await fetch(STATUS, {credentials: 'same-origin', cache: 'no-store'});
+        return response.ok ? await response.json() : null;
+      } catch { return null; }
+    }
+    function useForm(forms) {
+      const form = forms ? forms.get(ENTRY) : null;
+      const subscribe = useCallback((listener) => (form ? form.subscribe(listener) : () => {}), [form]);
+      const snapshot = React.useSyncExternalStore(subscribe, () => (form ? form.getSnapshot() : null));
+      return {form, state: snapshot};
+    }
+    function StatusLine({status, ready}) {
+      if (!ready) return h('div', {className: 'vcw-line'}, h('span', {className: 'vcw-dot'}), 'Checking\u2026');
+      if (status && status.account) return h('div', {className: 'vcw-line', role: 'status'}, h('span', {className: 'vcw-dot ok'}), h('span', {style: {flex: 1, minWidth: 0}}, 'Connected to Coder as ', h('b', null, status.account), '.'));
+      if (status && status.error) return h('div', {className: 'vcw-line', role: 'alert'}, h('span', {className: 'vcw-dot bad'}), h('span', {style: {flex: 1, minWidth: 0}}, status.error));
+      return h('div', {className: 'vcw-line', role: 'status'}, h('span', {className: 'vcw-dot busy'}), h('span', {style: {flex: 1, minWidth: 0}}, 'Not set up yet: ' + (status && status.url ? 'paste your Coder token' : 'enter the Coder address and your Coder token') + ', then Save. Until then the plugin does nothing.'));
+    }
+    function makeSettings(forms) {
+      return function CoderSettings({view}) {
+        const {form, state} = useForm(forms);
+        const [edits, setEdits] = useState({});
+        const [busy, setBusy] = useState(false);
+        const [note, setNote] = useState('');
+        const [status, setStatus] = useState(null);
+        const [checked, setChecked] = useState(false);
+        const refresh = useCallback(async () => { setStatus(await readStatus()); setChecked(true); }, []);
+        useEffect(() => { void refresh(); }, [refresh]);
+        if (view === 'summary') return 'Coder address and your Coder token.';
+        const head = [h('style', {key: 'css'}, CSS + SET_CSS), h('h3', {key: 'h', style: {margin: 0, fontSize: 16}}, 'Settings')];
+        if (!form || !state || state.status === 'unavailable') {
+          return h('div', {className: 'vcs'}, head,
+            h('p', null, 'This dsh does not offer these settings on the page. Set them in the profile patch (entry ', h('code', null, ENTRY), ': url, token, maxSandboxes) or in the environment dsh starts with: ', h('code', null, 'CODER_URL'), ', ', h('code', null, 'CODER_TOKEN'), ', ', h('code', null, 'CODER_MAX_SANDBOXES'), '.'));
+        }
+        if (state.status === 'loading') return h('div', {className: 'vcs'}, head, h('p', null, 'Loading\u2026'));
+        const value = state.value || {};
+        const user = state.user && typeof state.user === 'object' ? state.user : {};
+        const tokenSet = Boolean(status && status.tokenSet);
+        const save = async (ops, done) => {
+          setBusy(true); setNote('');
+          try {
+            const ok = await form.mutate(ops, state.revision);
+            if (ok) { setEdits({}); setNote(done || 'Saved. The plugin starts again with it.'); }
+            else setNote('dsh refused the change: another edit came first, or a higher layer sets it. Reload the page and try again.');
+          } catch (e) { setNote(String((e && e.message) || e)); } finally { setBusy(false); }
+          setTimeout(() => { void refresh(); }, 1500);
+        };
+        const changed = Object.entries(edits).filter(([key, v]) => (FIELDS.find((f) => f.key === key).secret ? v !== '' : true)).map(([key, v]) => {
+          const field = FIELDS.find((f) => f.key === key);
+          return {op: 'set', path: [key], value: field.number ? Number(v) : String(v).trim()};
+        });
+        const invalid = changed.some((op) => (op.path[0] === 'maxSandboxes' && !(Number.isInteger(op.value) && op.value > 0)) || (op.path[0] === 'url' && op.value && !/^https?:\/\/[^\s/?#@]+(?::\d+)?\/?$/.test(op.value)));
+        const disabled = !state.writable || busy;
+        return h('div', {className: 'vcs', 'data-coder-settings': ''}, head,
+          h(StatusLine, {status, ready: checked}),
+          FIELDS.map((field) => {
+            const own = Object.prototype.hasOwnProperty.call(user, field.key);
+            const shown = Object.prototype.hasOwnProperty.call(edits, field.key) ? edits[field.key] : field.secret ? '' : String(value[field.key] ?? '');
+            const origin = field.secret ? (tokenSet ? 'set' : 'not set') : String(value[field.key] ?? '') === '' ? 'not set' : '';
+            return h('label', {key: field.key},
+              h('span', {className: 'vcs-name'}, field.label, origin ? h('small', null, origin) : null),
+              h('div', {className: 'vcs-row'},
+                h('input', {
+                  type: field.secret ? 'password' : field.number ? 'number' : 'text', min: field.number ? 1 : undefined,
+                  value: shown, autoComplete: field.secret ? 'new-password' : 'off', spellCheck: false, disabled, 'aria-label': field.label,
+                  placeholder: field.secret ? (tokenSet ? 'Set (leave empty to keep it)' : 'Paste your Coder token') : field.placeholder || '',
+                  onChange: (e) => setEdits({...edits, [field.key]: e.target.value}),
+                }),
+                field.secret && tokenSet ? h('button', {type: 'button', disabled, onClick: () => void save([{op: 'set', path: ['token'], value: ''}], 'Token removed. The plugin is off until you set one.')}, 'Remove') : null,
+                !field.secret && own ? h('button', {type: 'button', disabled, title: 'Use ' + VARIABLE[field.key] + ' or the default', onClick: () => void save([{op: 'unset', path: [field.key]}])}, 'Default') : null),
+              h('span', {className: 'vcs-hint'}, field.hint, ' Default: ', h('code', null, VARIABLE[field.key]), ' when dsh starts with it', field.key === 'maxSandboxes' ? ', else 4.' : '.'));
+          }),
+          h('div', {className: 'vcs-row'},
+            h('button', {type: 'button', className: 'vcs-primary', disabled: disabled || !changed.length || invalid, onClick: () => void save(changed)}, busy ? 'Saving\u2026' : 'Save'),
+            h('button', {type: 'button', disabled: busy, onClick: () => { setChecked(false); void refresh(); }}, 'Check connection'),
+            invalid ? h('span', {className: 'vcs-hint'}, 'The address must be like https://coder.example.com, and Max sandboxes a whole number from 1.') : null,
+            note ? h('span', {className: 'vcs-hint', role: 'status'}, note) : null),
+          h('p', {className: 'vcs-hint'}, 'Saved in your dsh profile, for you only. The Coder deployment needs the templates of this plugin (Set up Coder, linked in the description).'));
+      };
+    }
+
+    function apply(ctx) {
       const panes = window.__vxProjectPanes || (window.__vxProjectPanes = new Map());
       panes.set('coder-workspace', {order: 0, Component: CoderWorkspace});
       window.dispatchEvent(new Event('vx-project-panes'));
+      if (!ctx || !ctx.slots) return;
+      const register = (c, forms) => c.slots.inject('plugins.bundle.config', () => c.slots.register({name: 'plugins.bundle.config', key: '@local/coder-devbox'}, makeSettings(forms)));
+      // configForms is dsh's settings forms service; without it the section says where to set the values.
+      if (typeof ctx.inject === 'function') ctx.inject(['configForms'], (sub) => { register(sub, sub.configForms); });
+      else register(ctx, null);
     }
     return {inject: ['slots'], apply};
   },

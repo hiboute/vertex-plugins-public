@@ -2,7 +2,7 @@
 # workspace card of each project. It needs the environments bundle (the runners plugin)
 # (vertexEnvironments) for the picker, and projectKnowledge for the card. See README.md.
 #
-# Config (index.js `Config`, edited on the bundle's page): `url`, the secret `token`
+# Config (index.js `Config`, volatile fields set in the Settings section of the bundle's page, client.js): `url`, the secret `token`
 # (a token of the person's own Coder account) and `maxSandboxes`. Each defaults to its
 # variable, so a dsh started with them needs nothing entered; a value saved on the page
 # wins over it. In Vertex nobody is handed CODER_TOKEN: each person pastes their own.
