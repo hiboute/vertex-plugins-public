@@ -72,6 +72,15 @@ with:
   first). The template unpacks them in `~/.harness/project` and points
   `CLAUDE.local.md` and `~/.codex/AGENTS.md` at them.
 
+**Change** opens the choices. The repository and dotfiles fields list the
+person's own GitHub repositories as they type (from the core's git-workspace
+bundle, `GET /api/git-workspace/repos`, answered by their own dsh with their own
+GitHub token, up to 300); any https or git@ address can still be typed, and an
+empty repository makes an empty workspace. A token from the server's GitHub
+sign-in is a GitHub App token, which only sees repositories the app is installed
+on, so the list says so and links to github.com/settings/installations. Without
+the git-workspace bundle the fields are plain text inputs.
+
 The card shows the start step by step, then VS Code, Claude Code and Terminal
 links. Workspaces made before keep their names (`p-<project>`, `sbx-<key>`).
 When the instructions or files change, it says so and offers **Apply

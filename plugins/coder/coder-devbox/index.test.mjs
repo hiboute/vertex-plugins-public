@@ -51,7 +51,7 @@ test('askDevbox: the door with its key; its refusal said; a slow start said as s
   await assert.rejects(askDevbox({ url: 'u', token: 't', publicKey: 'pk', waitMs: 10, fetch: (u, init) => new Promise((resolve, reject) => init.signal.addEventListener('abort', () => reject(init.signal.reason))) }), /still starting/).finally(() => clearInterval(hold))
 })
 
-test('with the core: the picker gets "Coder dev box", and a start fills in the box and its host key', async (t) => {
+test('with the core: the picker gets "Coder dev box"; picking starts nothing, the first command fills in the box and its host key', async (t) => {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'devbox-core-'))
   process.env.DSH_HOME = path.join(home, '.dsh')
   const { apply: environments } = await import('../../runners/environments/index.js')
@@ -59,7 +59,7 @@ test('with the core: the picker gets "Coder dev box", and a start fills in the b
   const routes = {}
   const injected = []
   const ctx = {
-    get: (name) => { if (name === 'vertexRuntime') return {}; throw new Error(`no ${name}`) },
+    get: (name) => { if (name === 'vertexRuntime') return {}; if (name === 'sessionController') return { resolveAgent: async (id) => ({ agent: { id: 'agent-1', session: { header: { id, cwd: home } } } }) }; if (name === 'workingDirectory') return { set: async () => {} }; throw new Error(`no ${name}`) },
     inject: (names, fn) => { injected.push({ names, fn }) },
     provide: (name, value) => { provided[name] = value },
     on: () => {},
@@ -78,10 +78,11 @@ test('with the core: the picker gets "Coder dev box", and a start fills in the b
     door.push(JSON.parse(init.body))
     return Response.json({ host: 'coder-ada-devbox', port: 2222, user: 'coder', root: '/home/coder/workspace', knownHosts: `[coder-ada-devbox]:2222 ${HOSTKEY}` })
   }
-  // No Coder address or no token of the person's: nothing at all.
+  // No Coder address or no token of the person's: only the status route of the plugin page.
+  const before = injected.length
   apply(ctx, {}, { env: { HOME: home } })
   apply(ctx, { url: 'https://coder.test', token: '' }, { env: { HOME: home, CODER_URL: 'https://coder.test' } })
-  assert.equal(injected.length, 1)
+  assert.deepEqual(injected.slice(before).map((i) => i.names), [['connection'], ['connection']])
   apply(ctx, { url: 'https://coder.test', token: 'x'.repeat(32) }, { env: { HOME: home }, fetch, keygen })
   const mine = injected.find((i) => i.names.includes('vertexEnvironments'))
   mine.fn({ vertexEnvironments: provided.vertexEnvironments, on: () => {} })
@@ -94,8 +95,12 @@ test('with the core: the picker gets "Coder dev box", and a start fills in the b
   assert.equal(listed[0].ssh.host, 'coder-devbox')
 
   const start = await (await routes['/api/environments/start'].fetch(new Request('http://x/api/environments/start', { method: 'POST', body: JSON.stringify({ id: listed[0].id }) }))).json()
-  // The preflight then fails here: there is no dev box to reach. Everything before it was done.
-  assert.ok(start.error)
+  // Picking it starts nothing: the dev box is a sandbox provider, so the session's first command makes it ready.
+  assert.equal(start.deferred, true)
+  assert.deepEqual(door, [])
+  await provided.vertexEnvironments.bindSession('s-1', listed[0].id)
+  // That first command: the plugin fills in the box and its host key, then the checks fail here (no runtime-tools in this test).
+  await assert.rejects(provided.vertexEnvironments.readyForSession('s-1'), /runtime-tools/)
   assert.deepEqual(door, [{ publicKey: `ssh-ed25519 ${'A'.repeat(68)} vertex-harness coder dev box` }])
   const [after] = await coder.list()
   assert.deepEqual(after.ssh, { host: 'coder-ada-devbox', user: 'coder', root: '/home/coder/workspace', port: 2222, identityFile: path.join(home, '.ssh', 'id_vertex_coder') })
