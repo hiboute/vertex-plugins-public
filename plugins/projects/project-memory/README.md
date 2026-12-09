@@ -34,6 +34,13 @@ as a project of the Knowledge page, with more to it:
   named, and the model reads them with `project_memory` action `read_file`
   (`name`, `offset`; 40,000 characters a call). A file that looks like it
   holds a credential is refused.
+- **Project settings** is the project page itself (the composer with Project
+  chat and New chat, and the Instructions, Files and Memories cards, as shown
+  right after **New project**). A card click opens the project chat when
+  project threads are on, so the page is reached from the card menu's
+  **Project settings**, the project chat's title menu and its gear
+  (`window.__vxProjectHome(projectId)`). The page's menu has **More
+  settings** for the project-settings dialog when that bundle is installed.
 - Instructions and files are given once per chat (again after a compaction
   or a restart), so a long chat does not pay for them on every turn. The
   80,000 characters are the chat's, over all its turns: a file named on the

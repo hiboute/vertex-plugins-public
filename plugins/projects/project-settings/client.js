@@ -540,14 +540,22 @@ window.__ModuleLoader__.load({
       return h(React.Fragment, null,
         h('button', {type: 'button', title: 'Project settings', 'aria-label': 'Project settings', 'data-testid': 'project-settings-gear',
           style: {border: 0, background: 'none', color: 'inherit', padding: 6, borderRadius: 7, cursor: 'pointer', display: 'inline-grid', placeItems: 'center', opacity: 0.8},
-          onClick: () => window.dispatchEvent(new CustomEvent(EVENT, {detail: {projectId: role.projectId}}))}, h(I.gear)),
+          onClick: () => { if (typeof window.__vxProjectHome === 'function') window.__vxProjectHome(role.projectId); else window.dispatchEvent(new CustomEvent(EVENT, {detail: {projectId: role.projectId}})); }}, h(I.gear)),
         h(Host));
     }
 
     function apply(ctx) {
-      // The dialog host also lives outside any chat, so the Projects page and the Threads
-      // panel can open it with the event: a hidden entry of the input dock carries it there.
+      // The Projects page, the project page and the Threads panel open the dialog with the event.
       window.__vxProjectSettings = (projectId, tab) => window.dispatchEvent(new CustomEvent(EVENT, {detail: {projectId, tab}}));
+      // Outside a chat no header holds a Host, so one Host in a root of its own, mounted
+      // before any header's, holds the dialog everywhere.
+      if (typeof ctx.effect === 'function' && typeof document !== 'undefined') ctx.effect(() => {
+        let createRoot = null;
+        try { createRoot = require('react-dom/client').createRoot; } catch { return () => {}; }
+        const el = document.createElement('div'); el.id = 'vx-project-settings-host'; el.hidden = true; document.body.append(el);
+        const root = createRoot(el); root.render(h(Host));
+        return () => { root.unmount(); el.remove(); };
+      }, 'project-settings: dialog host');
       ctx.slots.inject('conversation.session.header.actions', () => ctx.slots.register({name: 'conversation.session.header.actions', id: 'project-settings', order: 5, label: 'Project settings'}, Gear));
     }
     return {inject: ['slots'], apply};

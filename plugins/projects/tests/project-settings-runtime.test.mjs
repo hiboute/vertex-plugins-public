@@ -1,7 +1,8 @@
 /**
  * Pinned dsh host: project-settings with project-memory and project-threads
  * against the project-threads fixture's scripted model. The gear shows in the
- * project chat's header and opens Project settings; each tab loads; settings,
+ * project chat's header and opens the project page (the project's settings), whose
+ * menu opens the Project settings dialog; each tab loads; settings,
  * instructions and the archive persist; memory goes out as Markdown and comes
  * back; a memory request reaches the project chat. The gate's token totals
  * (/__harness/api/usage/sessions) and the automations list are stubbed in the
@@ -140,11 +141,17 @@ test('project-settings in pinned dsh: the gear, every tab, what they save', { ti
       assert.equal(after.memory.files.length, 4);
     });
 
-    await t.test('web: the gear in the project chat opens Project settings with every tab', async () => {
+    await t.test('web: the gear in the project chat opens the project page, its menu every settings tab', async () => {
       assert.equal(await page.evaluate((id) => window.__vxProjectChat?.(id), project.id), true);
       const gear = page.locator('[data-testid="project-settings-gear"]').first();
       await gear.waitFor({ timeout: 20_000 });
       await gear.click();
+      const home = page.locator('[data-testid="projects"]');
+      await home.getByRole('heading', { level: 1 }).filter({ hasText: project.name }).waitFor({ timeout: 20_000 });
+      for (const name of ['Instructions', 'Files', 'Memories']) await home.getByRole('region', { name }).waitFor();
+      if (shots) await page.screenshot({ path: join(shots, 'web-project-page.png') });
+      await home.getByRole('button', { name: 'Project actions' }).click();
+      await home.locator('[data-testid="project-more-settings"]').click();
       const dialog = page.locator('[data-testid="project-settings"]');
       await dialog.waitFor();
       await dialog.locator('[data-testid="ps-name"]').waitFor();
