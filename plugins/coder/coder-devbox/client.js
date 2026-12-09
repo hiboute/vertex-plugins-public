@@ -9,7 +9,7 @@ window.__ModuleLoader__.load({
     const h = React.createElement;
     const {useState, useEffect, useCallback, useRef} = React;
     const BASE = '/api/coder-workspace';
-    const CSS = '.vcw-dot{width:8px;height:8px;border-radius:50%;display:inline-block;flex:none;background:#9ca3af}.vcw-dot.ok{background:#16a34a}.vcw-dot.busy{background:#d97706}.vcw-dot.bad{background:#d4483b}.vcw-line{display:flex;align-items:center;gap:8px;font-size:13px;flex-wrap:wrap}.vcw-kv{display:grid;grid-template-columns:96px minmax(0,1fr);gap:6px 10px;font-size:13px;margin:10px 0}.vcw-kv>span:nth-child(odd){color:var(--dsw-alias-label-secondary,#6b7280)}.vcw-kv>span{overflow-wrap:anywhere}.vcw-apps{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}.vcw-apps a{font-size:13px;border:1px solid var(--dsw-alias-border-l2,#e5e7eb);border-radius:8px;padding:6px 10px;text-decoration:none;color:inherit}.vcw-apps a.vcw-main{background:var(--dsw-alias-state-business-primary,#4d6bfe);border-color:var(--dsw-alias-state-business-primary,#4d6bfe);color:#fff;font-weight:500}.vcw-steps{list-style:none;margin:8px 0 0;padding:0;font-size:13px}.vcw-steps li{display:flex;gap:8px;padding:2px 0}.vcw-steps .done{color:#16a34a}.vcw-steps .running{color:var(--dsw-alias-state-business-primary,#4d6bfe)}.vcw-steps .todo{color:var(--dsw-alias-label-secondary,#9ca3af)}.vcw-steps .failed{color:#d4483b}.vcw-bar{height:5px;background:var(--dsw-alias-interactive-bg-active,#eef0f3);border-radius:4px;overflow:hidden;margin-top:8px}.vcw-bar i{display:block;height:100%;background:var(--dsw-alias-state-business-primary,#4d6bfe);transition:width .4s}.vcw-form{display:grid;gap:10px;margin-top:10px}.vcw-form label{display:grid;gap:4px;font-size:12px;color:var(--dsw-alias-label-secondary,#6b7280)}.vcw-form .vcw-check{display:flex;align-items:center;gap:8px;font-size:13px;color:inherit}.vcw-form .vcw-check input{width:auto}.vcw-seg{display:flex;border:1px solid var(--dsw-alias-border-l2,#e5e7eb);border-radius:10px;overflow:hidden}.vcw-seg button{flex:1;border:0!important;border-radius:0!important;padding:7px 4px!important;font-size:12.5px!important}.vcw-seg button[aria-pressed=true]{background:#eef1ff;color:var(--dsw-alias-state-business-primary,#4d6bfe);font-weight:600}.vcw-err{color:#d4483b;font-size:13px;margin-top:8px;overflow-wrap:anywhere}.vcw-icon{display:inline-flex;vertical-align:-2px;margin-right:6px}';
+    const CSS = '.vcw-dot{width:8px;height:8px;border-radius:50%;display:inline-block;flex:none;background:#9ca3af}.vcw-dot.ok{background:#16a34a}.vcw-dot.busy{background:#d97706}.vcw-dot.bad{background:#d4483b}.vcw-line{display:flex;align-items:center;gap:8px;font-size:13px;flex-wrap:wrap}.vcw-kv{display:grid;grid-template-columns:96px minmax(0,1fr);gap:6px 10px;font-size:13px;margin:10px 0}.vcw-kv>span:nth-child(odd){color:var(--dsw-alias-label-secondary,#6b7280)}.vcw-kv>span{overflow-wrap:anywhere}.vcw-apps{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}.vcw-apps a{font-size:13px;border:1px solid var(--dsw-alias-border-l2,#e5e7eb);border-radius:8px;padding:6px 10px;text-decoration:none;color:inherit}.vcw-apps a.vcw-main{background:var(--dsw-alias-state-business-primary,#4d6bfe);border-color:var(--dsw-alias-state-business-primary,#4d6bfe);color:#fff;font-weight:500}.vcw-steps{list-style:none;margin:8px 0 0;padding:0;font-size:13px}.vcw-steps li{display:flex;gap:8px;padding:2px 0}.vcw-steps .done{color:#16a34a}.vcw-steps .running{color:var(--dsw-alias-state-business-primary,#4d6bfe)}.vcw-steps .todo{color:var(--dsw-alias-label-secondary,#9ca3af)}.vcw-steps .failed{color:#d4483b}.vcw-bar{height:5px;background:var(--dsw-alias-interactive-bg-active,#eef0f3);border-radius:4px;overflow:hidden;margin-top:8px}.vcw-bar i{display:block;height:100%;background:var(--dsw-alias-state-business-primary,#4d6bfe);transition:width .4s}.vcw-form{display:grid;gap:10px;margin-top:10px}.vcw-form label{display:grid;gap:4px;font-size:12px;color:var(--dsw-alias-label-secondary,#6b7280)}.vcw-form .vcw-check{display:flex;align-items:center;gap:8px;font-size:13px;color:inherit}.vcw-form .vcw-check input{width:auto}.vcw-seg{display:flex;border:1px solid var(--dsw-alias-border-l2,#e5e7eb);border-radius:10px;overflow:hidden}.vcw-seg button{flex:1;border:0!important;border-radius:0!important;padding:7px 4px!important;font-size:12.5px!important}.vcw-seg button[aria-pressed=true]{background:#eef1ff;color:var(--dsw-alias-state-business-primary,#4d6bfe);font-weight:600}.vcw-err{color:#d4483b;font-size:13px;margin-top:8px;overflow-wrap:anywhere}.vcw-icon{display:inline-flex;vertical-align:-2px;margin-right:6px}.vcw-combo{position:relative;display:grid;gap:4px;font-size:12px;color:var(--dsw-alias-label-secondary,#6b7280)}.vcw-combo input{width:100%;box-sizing:border-box}.vcw-pop{position:absolute;z-index:30;left:0;right:0;top:calc(100% + 4px);background:var(--dsw-alias-bg-base,#fff);border:1px solid var(--dsw-alias-border-l2,#e5e7eb);border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.12);max-height:280px;overflow:auto;padding:4px;font-size:13px;color:var(--dsw-alias-label-primary,#111827)}.vcw-opt{display:flex;flex-direction:column;gap:1px;padding:6px 8px;border-radius:7px;cursor:pointer}.vcw-opt[aria-selected=true]{background:var(--dsw-alias-interactive-bg-active,#eef1ff)}.vcw-opt b{font-weight:500;overflow-wrap:anywhere}.vcw-opt small{color:var(--dsw-alias-label-secondary,#6b7280);font-size:11.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.vcw-tag{display:inline-block;margin-left:6px;font-size:10.5px;font-weight:500;padding:0 5px;border-radius:4px;border:1px solid var(--dsw-alias-border-l2,#e5e7eb);color:var(--dsw-alias-label-secondary,#6b7280)}.vcw-note{padding:6px 8px;color:var(--dsw-alias-label-secondary,#6b7280);font-size:12px}.vcw-note a{color:var(--dsw-alias-state-business-primary,#4d6bfe)}';
     const STACKS = [['docker-node', 'Node'], ['docker-python', 'Python'], ['docker-go', 'Go'], ['docker-universal', 'Universal']];
     const stackName = (t) => (STACKS.find(([v]) => v === t) || [t, t])[1];
     async function call(path, input) {
@@ -28,6 +28,100 @@ window.__ModuleLoader__.load({
       c.files.length ? c.files.length + (c.files.length === 1 ? ' file' : ' files') : null,
     ].filter(Boolean).join(', ') || 'no instructions or files';
 
+    // The person's GitHub repositories, from the core's git-workspace bundle (GET /api/git-workspace/repos,
+    // answered by their own dsh with their own GitHub token): up to REPO_PAGES pages of 50, loaded once.
+    // Resolves {repos, appOnly} or {error}; null where that bundle is absent (the field stays a plain input).
+    const REPOS = '/api/git-workspace/repos';
+    const REPO_PAGES = 6;
+    let reposOnce = null;
+    async function getJson(path) {
+      const response = await fetch(path, {credentials: 'same-origin', cache: 'no-store'});
+      if (response.status === 404) return null;
+      let data = null;
+      try { data = await response.json(); } catch { /* below */ }
+      if (!response.ok) throw new Error(data?.error || 'Request failed (' + response.status + ').');
+      return data;
+    }
+    function loadRepos() {
+      if (reposOnce) return reposOnce;
+      reposOnce = (async () => {
+        try {
+          const repos = [];
+          for (let page = 1; page <= REPO_PAGES; page++) {
+            const d = await getJson(REPOS + '?page=' + page);
+            if (d === null) return null;
+            for (const r of Array.isArray(d.repos) ? d.repos : []) if (typeof r?.fullName === 'string' && r.fullName) repos.push(r);
+            if (!d.hasMore) break;
+          }
+          // A token from the server's sign-in is a GitHub App token: it sees only the repositories the app is installed on.
+          const auth = await getJson('/api/git-workspace/auth').catch(() => null);
+          return {repos, appOnly: auth?.via === 'harness-sign-in'};
+        } catch (e) {
+          reposOnce = null;
+          return {error: e.message};
+        }
+      })();
+      return reposOnce;
+    }
+
+    /** A repository address field that also lists the person's GitHub repositories as they type; any address can still be typed or pasted. */
+    function RepoField({label, value, onChange, placeholder, toUrl, emptyLabel}) {
+      const [open, setOpen] = useState(false), [list, setList] = useState(undefined), [active, setActive] = useState(0);
+      const boxRef = useRef(null);
+      const id = useRef('vcw-' + Math.random().toString(36).slice(2, 8)).current;
+      // A failed load is tried again each time the list opens.
+      useEffect(() => { if (open && list?.error) setList(undefined); }, [open]);
+      useEffect(() => {
+        if (!open || list !== undefined) return undefined;
+        let off = false;
+        void loadRepos().then((d) => { if (!off) setList(d); });
+        return () => { off = true; };
+      }, [open, list]);
+      useEffect(() => {
+        if (!open) return undefined;
+        const away = (e) => { if (boxRef.current && !boxRef.current.contains(e.target)) setOpen(false); };
+        document.addEventListener('mousedown', away);
+        return () => document.removeEventListener('mousedown', away);
+      }, [open]);
+      const q = value.trim().toLowerCase().replace(/^https?:\/\/github\.com\//, '').replace(/^git@github\.com:/, '').replace(/\.git$/, '');
+      const repos = list?.repos ?? [];
+      const exact = repos.some((r) => toUrl(r.fullName) === value);
+      const shown = (exact || q === '' ? repos : repos.filter((r) => r.fullName.toLowerCase().includes(q))).slice(0, 80);
+      const options = [{key: '', url: '', name: emptyLabel}, ...shown.map((r) => ({key: r.fullName, url: toUrl(r.fullName), name: r.fullName, repo: r}))];
+      const listed = open && list !== null;
+      const pick = (o) => { onChange(o.url); setOpen(false); };
+      const onKeyDown = (e) => {
+        if (e.key === 'Escape') { setOpen(false); return; }
+        if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+          e.preventDefault();
+          if (!open) { setOpen(true); return; }
+          setActive((a) => (a + (e.key === 'ArrowDown' ? 1 : options.length - 1)) % options.length);
+          return;
+        }
+        if (e.key === 'Enter' && listed) {
+          e.preventDefault();
+          // A typed address that matches none of the repositories is kept: Enter only closes the list.
+          const o = list?.repos ? options[active] : null;
+          if (o && (o.url || value.trim() === '')) pick(o); else setOpen(false);
+        }
+      };
+      return h('div', {className: 'vcw-combo', ref: boxRef},
+        h('label', {htmlFor: id}, label),
+        h('input', {id, value, placeholder, role: list === null ? undefined : 'combobox', autoComplete: 'off', spellCheck: false, 'aria-expanded': listed, 'aria-controls': id + '-list', 'aria-autocomplete': 'list',
+          onFocus: () => setOpen(true), onClick: () => setOpen(true), onKeyDown,
+          onChange: (e) => { onChange(e.target.value); setOpen(true); setActive(e.target.value.trim() ? 1 : 0); }}),
+        listed ? h('div', {className: 'vcw-pop', id: id + '-list', role: 'listbox', 'aria-label': 'Your GitHub repositories'},
+          list === undefined ? h('div', {className: 'vcw-note'}, 'Loading your GitHub repositories\u2026')
+            : list.error ? h('div', {className: 'vcw-note', role: 'alert'}, list.error)
+              : h(React.Fragment, null,
+                options.map((o, i) => h('div', {key: o.key || '(empty)', className: 'vcw-opt', role: 'option', 'aria-selected': i === active, onMouseEnter: () => setActive(i), onMouseDown: (e) => { e.preventDefault(); pick(o); }},
+                  h('b', null, o.name, o.repo?.private ? h('span', {className: 'vcw-tag'}, 'Private') : null),
+                  o.repo?.description ? h('small', null, o.repo.description) : null)),
+                !shown.length && q ? h('div', {className: 'vcw-note'}, 'None of your repositories matches; the address you typed is used as it is.') : null,
+                list.appOnly ? h('div', {className: 'vcw-note'}, 'Only the repositories the GitHub app you signed in with can reach are listed. Missing one? ',
+                  h('a', {href: 'https://github.com/settings/installations', target: '_blank', rel: 'noopener'}, 'Give the app access on GitHub'), '.') : null)) : null);
+    }
+
     function CreateForm({data, busy, onCreate}) {
       const d = data.defaults;
       const [open, setOpen] = useState(false);
@@ -37,14 +131,14 @@ window.__ModuleLoader__.load({
       return h('div', null,
         h('p', null, summary, ' ', h('button', {className: 'vpj-link', style: {padding: 0, color: 'var(--dsw-alias-state-business-primary,#4d6bfe)'}, 'aria-expanded': open, onClick: () => setOpen(!open)}, open ? 'Done' : 'Change')),
         open ? h('div', {className: 'vcw-form'},
-          h('label', null, 'Repository (https or git@ address; empty for an empty workspace)', h('input', {value: v.repoUrl, onChange: (e) => set('repoUrl', e.target.value), placeholder: 'https://github.com/owner/repo.git'})),
+          h(RepoField, {label: 'Repository (pick one of yours or type an https or git@ address; empty for an empty workspace)', value: v.repoUrl, onChange: (x) => set('repoUrl', x), placeholder: 'https://github.com/owner/repo.git', toUrl: (n) => 'https://github.com/' + n + '.git', emptyLabel: 'Empty workspace (no repository)'}),
           h('div', null, h('div', {style: {fontSize: 12, marginBottom: 4, color: 'var(--dsw-alias-label-secondary,#6b7280)'}}, 'Template'),
             h('div', {className: 'vcw-seg', role: 'group', 'aria-label': 'Template'}, STACKS.map(([value, label]) => h('button', {key: value, type: 'button', 'aria-pressed': v.template === value, onClick: () => set('template', value)}, label)))),
           h('div', null, h('div', {style: {fontSize: 12, marginBottom: 4, color: 'var(--dsw-alias-label-secondary,#6b7280)'}}, 'Claude Code account'),
             h('div', {className: 'vcw-seg', role: 'group', 'aria-label': 'Claude Code account'}, [['spark', 'The server\'s model (LiteLLM)'], ['own', 'My Claude login']].map(([value, label]) => h('button', {key: value, type: 'button', 'aria-pressed': v.claudeAccount === value, onClick: () => set('claudeAccount', value)}, label)))),
           h('label', {className: 'vcw-check'}, h('input', {type: 'checkbox', checked: v.instructions, onChange: (e) => set('instructions', e.target.checked)}), 'Project instructions, as CLAUDE.local.md and AGENTS.md'),
           h('label', {className: 'vcw-check'}, h('input', {type: 'checkbox', checked: v.files, onChange: (e) => set('files', e.target.checked)}), (data.context.files.length || 'No') + ' project files in context, in ~/.harness/project/knowledge'),
-          h('label', null, 'Dotfiles repository (optional)', h('input', {value: v.dotfilesUri, onChange: (e) => set('dotfilesUri', e.target.value), placeholder: 'https://github.com/you/dotfiles'}))) : null,
+          h(RepoField, {label: 'Dotfiles repository (optional)', value: v.dotfilesUri, onChange: (x) => set('dotfilesUri', x), placeholder: 'https://github.com/you/dotfiles', toUrl: (n) => 'https://github.com/' + n, emptyLabel: 'No dotfiles'})) : null,
         h('div', {className: 'vpj-bar', style: {marginTop: 10}},
           h('button', {className: 'vpj-primary', disabled: busy, onClick: () => onCreate(v), style: {flex: 1}}, busy ? 'Creating\u2026' : 'Create workspace')));
     }
