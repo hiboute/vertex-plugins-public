@@ -1,15 +1,16 @@
 /**
- * automations: Client half, the Automation tasks page.
+ * automations: Client half, the Addons section inside dsh's own Automation
+ * tasks page.
  *
- * Replaces dsh's own sidebar row (sidebar-more hides it) with a page of
- * scheduled tasks: a card per task (name, instructions, status, schedule,
- * next run), New task (draft it from a sentence, or set it up manually), a
- * detail sheet with recent runs and their sessions, and Run now, Pause,
- * Resume, Edit and Delete. Everything goes through the Host half
- * (/api/automations/*). dsh's chat reminders keep their own page, linked from
- * the header when there are any.
+ * dsh's page stays the place where tasks are created, scheduled, paused, run
+ * and deleted. When a task is open there, the end of its Rule tab shows what
+ * the addons give it: GitHub and API triggers with their webhook address and
+ * secret, the model, permission mode and capability profile of its runs,
+ * acceptance checks, a result webhook, and the outcome of its recent runs,
+ * with an "Edit addons" form. Everything goes through the Host half
+ * (/api/automations/*).
  *
- * Polls every 15 s while visible (5 s while a run is going).
+ * Polls every 15 s while a task panel is open (5 s while a run is going).
  * Follows the bundle conventions of this deployment: `window.__ModuleLoader__`,
  * en/zh dictionaries, `--dsw-alias-*` theme tokens.
  */
@@ -18,81 +19,64 @@ window.__ModuleLoader__.load({
 	id: '@local/automations',
 	factory: (require) => {
 		const React = require('react');
+		const ReactDOM = require('react-dom');
 		const h = React.createElement;
-		const { useState, useEffect, useRef, useCallback, useMemo } = React;
+		const { useState, useEffect, useRef, useCallback } = React;
 
 		const NS = 'automations';
-		const PANEL_ID = 'automations';
-		const REMINDERS_PANEL = 'schedules';
 		const STATE_PATH = '/api/automations/state';
 		const ACT_PATH = '/api/automations/act';
-		const DRAFT_PATH = '/api/automations/draft';
 
 		const en = {
-			'panel': 'Automation tasks',
-			'nav': 'Automations',
-			'title': 'Automation tasks',
-			'subtitle': 'Prompts that run on a schedule, a GitHub event or an API call, each run in a new session.',
-			'reminders': '{n} reminders set up from chats',
-			'reminders.one': '1 reminder set up from a chat',
-			'reminders.show': 'Show',
-			'new': 'New task',
-			'new.draft': 'Describe it',
-			'new.draft.sub': 'Write a sentence, review the draft',
-			'new.manual': 'Set up manually',
+			'panel': 'Automation tasks addons',
+			'nav': 'Automation tasks addons',
+			'title': 'Automation tasks addons',
+			'subtitle': 'Extras for your Automation tasks: GitHub and API triggers, a model and permission mode per task, checks after each run, and a result webhook.',
+			'open.dsh': 'Open Automation tasks',
+			'open.dsh.sub': 'Create, schedule, pause, run and delete tasks there.',
 			'search': 'Search tasks',
 			'filter.all': 'All',
 			'filter.active': 'Active',
 			'filter.paused': 'Paused',
 			'filter.off': 'Ended or disabled',
-			'empty': 'No automation tasks yet.',
-			'empty.sub': 'A task runs your instructions on a schedule, a GitHub event or an API call, in a fresh session each time, and keeps every run.',
+			'empty': 'No automation task yet.',
+			'empty.sub': 'Create a task in Automation tasks; its extras are set up here.',
 			'nomatch': 'No task matches.',
 			'status.active': 'Active',
 			'status.paused': 'Paused',
-			'status.disabled': 'Auto-disabled',
+			'status.disabled': 'Auto-paused',
 			'status.ended': 'Ended',
 			'running': 'Running',
 			'next': 'Next {when}',
-			'run.now': 'Run now',
-			'pause': 'Pause',
-			'resume': 'Resume',
-			'edit': 'Edit',
-			'delete': 'Delete',
-			'delete.confirm': 'Delete “{name}”? Its past sessions stay.',
+			'edit': 'Edit addons',
+			'addons': 'Addons',
+			'addons.triggers': 'Triggers',
+			'addons.checks': 'Checks',
+			'addons.checks.none': 'None: the outcome stays unverified.',
+			'addons.evidence': 'Evidence',
+			'addons.missing': 'Addons are not available for this task yet.',
 			'more': 'More actions',
 			'close': 'Close',
 			'cancel': 'Cancel',
-			'create': 'Create',
 			'save': 'Save',
 			'saving': 'Saving…',
-			'draft.title': 'Describe the task',
-			'draft.hint': 'What should happen, and when. For example: “Every weekday at 8:30, check the infra repo for failing CI and summarise it.”',
-			'draft.go': 'Draft it',
-			'draft.busy': 'Drafting…',
-			'form.new': 'New automation task',
-			'form.edit': 'Edit task',
-			'form.name': 'Name',
-			'form.name.ph': 'Daily briefing',
-			'form.prompt.ph': 'Give instructions for how you want this task to go',
+			'form.edit': 'Addons of “{name}”',
+			'form.schedule.note': '{label}. Change it in Automation tasks.',
+			'form.schedule.none': 'No schedule: this task runs only on the triggers below.',
+			'form.schedule.custom': 'Schedule set in Automation tasks.',
 			'form.model.default': 'Default model',
 			'form.permission.default': 'Default permissions',
 			'form.never': 'For this task, the agent works and uses tools without pausing for approval. Keep the instructions specific.',
 			'form.ask': 'A run that needs an approval waits in its session until you answer it.',
 			'form.trigger': 'Trigger',
-			'form.at': 'at',
-			'form.minute': 'at minute',
-			'form.on.day': 'on day',
-			'form.zone': 'Time zone',
 			'trigger.schedule': 'Schedule',
-			'trigger.schedule.sub': 'Run on a recurring schedule',
 			'trigger.github': 'GitHub event',
 			'trigger.github.sub': 'Run when a GitHub webhook event fires',
 			'trigger.api': 'API',
 			'trigger.api.sub': 'Run when your own code calls it',
 			'trigger.add': 'Add a trigger',
 			'trigger.remove': 'Remove this trigger',
-			'trigger.none': 'Add at least one trigger.',
+			'trigger.none': 'No GitHub or API trigger.',
 			'github.events': 'Events',
 			'github.repo': 'Repository',
 			'github.repo.ph': 'owner/name (any repository when empty)',
@@ -115,27 +99,12 @@ window.__ModuleLoader__.load({
 			'hook.api.help': 'POST to the URL with the token. A JSON body {"input": "..."} (or plain text) is added to the instructions for that run.',
 			'label.github': 'On GitHub {events}',
 			'label.api': 'On API call',
+			'label.custom': 'Custom schedule',
 			'run.github': 'GitHub',
 			'run.api': 'API',
-			'kind.hourly': 'Hourly',
-			'kind.daily': 'Daily',
-			'kind.weekdays': 'Weekdays',
-			'kind.weekly': 'Weekly',
-			'kind.monthly': 'Monthly',
-			'kind.once': 'Once',
-			'advanced': 'Advanced settings',
-			'tab.general': 'General',
-			'tab.connectors': 'Connectors',
-			'tab.notifications': 'Notifications',
 			'workspace': 'Workspace',
-			'workspace.sub': 'The folder or repository each run works in.',
 			'workspace.none': 'Home workspace',
-			'connectors.all': 'All connectors',
-			'connectors.all.sub': 'Every enabled MCP connector is available to the run.',
-			'connectors.pick.sub': 'The run is told to use only the ones ticked. This is an instruction, not a lock.',
-			'connectors.none': 'No MCP connector is registered. Add one in Settings → MCP connectors.',
-			'connectors.disabled': 'disabled',
-			'notify': 'Notify',
+			'notify': 'Result webhook',
 			'notify.sub': 'The sidebar always marks a finished run. A webhook (ntfy, Slack, Home Assistant…) can tell you too.',
 			'notify.never': 'Only in the sidebar',
 			'notify.failure': 'When a run fails',
@@ -147,6 +116,7 @@ window.__ModuleLoader__.load({
 			'detail.permission': 'Permissions',
 			'detail.workspace': 'Workspace',
 			'detail.runs': 'Recent runs',
+			'disabled.note': 'Resume it in Automation tasks; it runs again from its next time.',
 			'detail.runs.none': 'No run yet.',
 			'detail.open': 'Open session',
 			'detail.instructions': 'Instructions',
@@ -160,10 +130,6 @@ window.__ModuleLoader__.load({
 			'run.skipped': 'Skipped',
 			'run.interrupted': 'Interrupted',
 			'run.manual': 'run now',
-			'started': 'Started “{name}”.',
-			'paused': 'Paused “{name}”.',
-			'resumed': 'Resumed “{name}”.',
-			'deleted': 'Deleted “{name}”.',
 			'saved': 'Saved “{name}”.',
 			'error.load': 'Could not load the tasks: {error}',
 			'wd.1': 'Mon', 'wd.2': 'Tue', 'wd.3': 'Wed', 'wd.4': 'Thu', 'wd.5': 'Fri', 'wd.6': 'Sat', 'wd.7': 'Sun',
@@ -179,17 +145,18 @@ window.__ModuleLoader__.load({
 		};
 		const zh = {
 			...en,
-			'panel': '自动化任务',
-			'nav': '自动化',
-			'title': '自动化任务',
-			'new': '新建任务',
-			'run.now': '立即运行',
-			'pause': '暂停',
-			'resume': '继续',
-			'edit': '编辑',
-			'delete': '删除',
+			'panel': '自动化任务附加功能',
+			'nav': '自动化任务附加功能',
+			'title': '自动化任务附加功能',
+			'open.dsh': '打开自动化任务',
+			'edit': '编辑附加功能',
+			'addons': '附加功能',
+			'addons.triggers': '触发器',
+			'addons.checks': '检查',
+			'addons.checks.none': '无：结果保持未验证。',
+			'addons.evidence': '证据',
+			'addons.missing': '此任务暂无附加功能。',
 			'cancel': '取消',
-			'create': '创建',
 			'save': '保存',
 			'status.active': '启用',
 			'status.paused': '已暂停',
@@ -197,6 +164,9 @@ window.__ModuleLoader__.load({
 		const DICTIONARIES = [['en', en], ['zh', zh]];
 
 		const CSS = `
+.atm-addons{margin-top:20px;padding-top:16px;border-top:1px solid var(--dsw-alias-border-primary,rgba(127,127,127,.25));display:flex;flex-direction:column;gap:10px}
+.atm-addons-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.atm-addons .atm-h3{margin:0}
 .atm-page{width:100%;height:100%;min-height:0;display:flex;flex-direction:column;background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-primary);font-size:14px;line-height:1.6}
 .atm-scroll{flex:1;min-height:0;overflow:auto;scrollbar-gutter:stable}
 .atm-content{max-width:1080px;margin:0 auto;padding:0 clamp(16px,4vw,48px) 48px}
@@ -320,21 +290,6 @@ window.__ModuleLoader__.load({
 		const postJson = (path, body) => call(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
 		const act = (body) => postJson(ACT_PATH, body);
 
-		const browserZone = () => {
-			try {
-				return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
-			} catch {
-				return 'UTC';
-			}
-		};
-		const allZones = () => {
-			try {
-				return Intl.supportedValuesOf('timeZone');
-			} catch {
-				return ['UTC', 'Europe/Paris', 'Europe/London', 'America/New_York', 'America/Los_Angeles', 'Asia/Shanghai', 'Asia/Tokyo'];
-			}
-		};
-
 		function scheduleLabel(rule, t) {
 			if (!rule) return '';
 			switch (rule.kind) {
@@ -351,6 +306,7 @@ window.__ModuleLoader__.load({
 		function triggerLabel(task, t, zone = false) {
 			const parts = [];
 			if (task.schedule) parts.push(zone ? `${scheduleLabel(task.schedule, t)} (${task.schedule.timeZone})` : scheduleLabel(task.schedule, t));
+			else if (task.custom) parts.push(t('label.custom'));
 			if (task.github) parts.push(t('label.github', { events: task.github.events.join(', ') }));
 			if (task.api) parts.push(t('label.api'));
 			return parts.join(' · ');
@@ -387,7 +343,7 @@ window.__ModuleLoader__.load({
 			}, [active, onOutside, ref]);
 		}
 
-		function useAutomations() {
+		function useAutomations(active = true) {
 			const [data, setData] = useState(null);
 			const [error, setError] = useState(null);
 			const load = useCallback(async () => {
@@ -400,6 +356,7 @@ window.__ModuleLoader__.load({
 			}, []);
 			const busy = data?.tasks?.some((task) => task.running) ?? false;
 			useEffect(() => {
+				if (!active) return undefined;
 				let alive = true;
 				let timer = null;
 				const tick = async () => {
@@ -417,7 +374,7 @@ window.__ModuleLoader__.load({
 					clearTimeout(timer);
 					document.removeEventListener('visibilitychange', onVisible);
 				};
-			}, [load, busy]);
+			}, [load, busy, active]);
 			return { data, error, reload: load };
 		}
 
@@ -459,105 +416,10 @@ window.__ModuleLoader__.load({
 			return t(`status.${task.status}`);
 		}
 
-		function TaskActions({ task, t, onAction, onEdit, onClose }) {
-			const items = [
-				task.status !== 'ended' && !task.running ? ['run', t('run.now')] : null,
-				task.status === 'active' ? ['pause', t('pause')] : null,
-				task.status === 'paused' || task.status === 'disabled' ? ['resume', t('resume')] : null,
-				['edit', t('edit')],
-				['delete', t('delete')],
-			].filter(Boolean);
-			return h('div', { className: 'atm-menu', style: { right: 0, top: 36 }, role: 'menu' }, items.map(([key, label]) => h('button', {
-				key, type: 'button', role: 'menuitem', className: key === 'delete' ? 'atm-danger' : undefined,
-				onClick: (e) => {
-					e.stopPropagation();
-					onClose();
-					if (key === 'edit') onEdit(task);
-					else onAction(key, task);
-				},
-			}, label)));
-		}
-
-		function TaskCard({ task, t, workspaces, onOpen, onAction, onEdit }) {
-			const [menu, setMenu] = useState(false);
-			const ref = useRef(null);
-			const close = useCallback(() => setMenu(false), []);
-			useOutside(ref, close, menu);
-			const ws = task.workspaceId ? workspaces.find((w) => w.id === task.workspaceId) : null;
-			const off = task.status === 'disabled' || task.status === 'ended';
-			return h('div', { className: 'atm-card', role: 'button', tabIndex: 0, 'data-testid': 'automation-card', onClick: () => onOpen(task), onKeyDown: (e) => {
-				if (e.key === 'Enter') onOpen(task);
-			} },
-			h('div', { className: 'atm-card-top' },
-				h('span', { className: 'atm-name', title: task.name }, task.name),
-				ws ? h('span', { className: 'atm-tag', title: ws.path }, ws.title) : null,
-				task.running ? h('span', { className: 'atm-dot', title: t('running') }) : null),
-			h('div', { className: 'atm-preview' }, task.prompt),
-			h('div', { className: `atm-meta${off ? ' atm-meta--off' : ''}` },
-				h('b', null, statusOf(task, t)),
-				task.status === 'ended' ? null : h('span', null, '·'),
-				task.status === 'ended' ? null : h('span', null, triggerLabel(task, t)),
-				task.status === 'active' && task.nextRunAt ? h('span', null, '·') : null,
-				task.status === 'active' && task.nextRunAt ? h('span', { title: fmtWhen(task.nextRunAt) }, t('next', { when: untilLabel(task.nextRunAt, t) || fmtWhen(task.nextRunAt) })) : null),
-			h('div', { className: 'atm-kebab', ref },
-				h('button', { type: 'button', className: 'atm-btn atm-btn--quiet atm-btn--icon', 'aria-label': t('more'), 'aria-haspopup': 'menu', 'aria-expanded': menu, onClick: (e) => {
-					e.stopPropagation();
-					setMenu((v) => !v);
-				}, onKeyDown: (e) => e.stopPropagation() }, h(Kebab)),
-				menu ? h(TaskActions, { task, t, onAction, onEdit, onClose: close }) : null));
-		}
-
-		function NewMenu({ t, onDraft, onManual }) {
-			const [open, setOpen] = useState(false);
-			const ref = useRef(null);
-			const close = useCallback(() => setOpen(false), []);
-			useOutside(ref, close, open);
-			return h('div', { className: 'atm-rel', ref },
-				h('button', { type: 'button', className: 'atm-btn atm-btn--primary', 'aria-haspopup': 'menu', 'aria-expanded': open, onClick: () => setOpen((v) => !v) }, t('new'), h(Chevron, { open })),
-				open ? h('div', { className: 'atm-menu', style: { right: 0, top: 38 }, role: 'menu' },
-					h('button', { type: 'button', role: 'menuitem', onClick: () => {
-						close();
-						onDraft();
-					} }, t('new.draft'), h('small', null, t('new.draft.sub'))),
-					h('button', { type: 'button', role: 'menuitem', onClick: () => {
-						close();
-						onManual();
-					} }, t('new.manual'))) : null);
-		}
-
 		// ------------------------------------------------------------- form
 
-		function blankTask(options) {
-			return {
-				name: '',
-				prompt: '',
-				schedule: { kind: 'daily', time: '09:00', timeZone: browserZone() },
-				github: null,
-				api: false,
-				permission: null,
-				model: null,
-				workspaceId: null,
-				connectors: null,
-				notify: { mode: 'never', url: '' },
-			};
-		}
 
-		function withKind(rule, kind) {
-			const base = { kind, timeZone: rule.timeZone ?? browserZone() };
-			const time = rule.time ?? '09:00';
-			if (kind === 'hourly') return { ...base, minute: rule.minute ?? 0 };
-			if (kind === 'weekly') return { ...base, time, weekdays: rule.weekdays?.length ? rule.weekdays : [1] };
-			if (kind === 'monthly') return { ...base, time, day: rule.day ?? 1 };
-			if (kind === 'once') {
-				const tomorrow = new Date(Date.now() + 86_400_000);
-				const date = rule.date ?? `${tomorrow.getFullYear()}-${String(tomorrow.getMonth() + 1).padStart(2, '0')}-${String(tomorrow.getDate()).padStart(2, '0')}`;
-				return { ...base, time, date };
-			}
-			return { ...base, time };
-		}
-
-
-		const TRIGGER_KINDS = ['schedule', 'github', 'api'];
+		const TRIGGER_KINDS = ['github', 'api'];
 
 		function TriggerIcon({ kind }) {
 			if (kind === 'github') return svg(15, h('circle', { cx: 6, cy: 6, r: 2 }), h('circle', { cx: 18, cy: 18, r: 2 }), h('circle', { cx: 6, cy: 18, r: 2 }), h('path', { d: 'M6 8v8M18 16V9a3 3 0 0 0-3-3h-4m0 0 2-2m-2 2 2 2' }));
@@ -589,15 +451,13 @@ window.__ModuleLoader__.load({
 		function Triggers({ form, set, options, t }) {
 			const present = TRIGGER_KINDS.filter((k) => (k === 'api' ? form.api : form[k]));
 			const add = (k) => {
-				if (k === 'schedule') set({ schedule: { kind: 'daily', time: '09:00', timeZone: browserZone() } });
 				if (k === 'github') set({ github: { events: ['pull_request'], repo: '', actions: [] } });
 				if (k === 'api') set({ api: true });
 			};
 			const remove = (k) => set(k === 'api' ? { api: false } : { [k]: null });
 			const events = options.githubEvents ?? ['push', 'pull_request', 'issues', 'release', 'workflow_run'];
 			const rows = present.map((k, i) => {
-				const head = h(TriggerHead, { kind: k, t, first: i === 0, removable: present.length > 1, onRemove: () => remove(k) });
-				if (k === 'schedule') return h(TriggerRow, { key: k, rule: form.schedule, t, head, onChange: (schedule) => set({ schedule }) });
+				const head = h(TriggerHead, { kind: k, t, first: false, removable: Boolean(form.schedule || form.custom) || present.length > 1, onRemove: () => remove(k) });
 				if (k === 'github') {
 					const g = form.github;
 					return h('div', { key: k, className: 'atm-trigger-block' },
@@ -619,69 +479,22 @@ window.__ModuleLoader__.load({
 					h('div', { className: 'atm-row-sub atm-sub-field' }, t('api.note')));
 			});
 			const missing = TRIGGER_KINDS.filter((k) => !present.includes(k));
+			const scheduleNote = form.schedule ? t('form.schedule.note', { label: `${scheduleLabel(form.schedule, t)} (${form.schedule.timeZone})` }) : form.custom ? t('form.schedule.custom') : t('form.schedule.none');
 			return h('div', { className: 'atm-box atm-triggers' },
-				rows.length === 0 ? h('div', { className: 'atm-trigger' }, h('span', { className: 'atm-label atm-trigger-label' }, t('form.trigger')), h('span', { className: 'atm-row-sub' }, t('trigger.none'))) : rows,
+				h('div', { className: 'atm-trigger' }, h('span', { className: 'atm-label atm-trigger-label' }, t('form.trigger')), h('span', { className: 'atm-kind' }, h(TriggerIcon, { kind: 'schedule' }), t('trigger.schedule')), h('span', { className: 'atm-row-sub' }, scheduleNote)),
+				rows.length === 0 ? h('div', { className: 'atm-row-sub atm-sub-field' }, t('trigger.none')) : rows,
 				h('div', { className: 'atm-add' }, h(AddTrigger, { t, kinds: missing, onAdd: add })));
 		}
 
-		function TriggerRow({ rule, t, head, onChange }) {
-			const zones = useMemo(() => {
-				const list = allZones();
-				return list.includes(rule.timeZone) ? list : [rule.timeZone, ...list];
-			}, [rule.timeZone]);
-			const set = (patch) => onChange({ ...rule, ...patch });
-			return h('div', { className: 'atm-trigger-block' },
-				h('div', { className: 'atm-trigger' },
-					head,
-					h('select', { className: 'atm-select', 'aria-label': t('trigger.schedule'), value: rule.kind, onChange: (e) => onChange(withKind(rule, e.target.value)) },
-						['hourly', 'daily', 'weekdays', 'weekly', 'monthly', 'once'].map((k) => h('option', { key: k, value: k }, t(`kind.${k}`)))),
-					rule.kind === 'once' ? h('input', { className: 'atm-input', type: 'date', value: rule.date, 'aria-label': 'Date', onChange: (e) => set({ date: e.target.value }) }) : null,
-					rule.kind === 'monthly' ? h(React.Fragment, null, h('span', { className: 'atm-note' }, t('form.on.day')),
-						h('input', { className: 'atm-input', type: 'number', min: 1, max: 31, style: { width: 64 }, value: rule.day, 'aria-label': t('form.on.day'), onChange: (e) => set({ day: Math.min(31, Math.max(1, Number(e.target.value) || 1)) }) })) : null,
-					rule.kind === 'hourly'
-						? h(React.Fragment, null, h('span', { className: 'atm-note' }, t('form.minute')),
-							h('input', { className: 'atm-input', type: 'number', min: 0, max: 59, style: { width: 64 }, value: rule.minute, 'aria-label': t('form.minute'), onChange: (e) => set({ minute: Math.min(59, Math.max(0, Number(e.target.value) || 0)) }) }))
-						: h(React.Fragment, null, h('span', { className: 'atm-note' }, t('form.at')),
-							h('input', { className: 'atm-input', type: 'time', value: rule.time, 'aria-label': 'Time', onChange: (e) => e.target.value && set({ time: e.target.value.slice(0, 5) }) }))),
-				h('div', { className: 'atm-sub-field' }, h('select', { className: 'atm-select atm-select--bare atm-zone', 'aria-label': t('form.zone'), title: t('form.zone'), value: rule.timeZone, onChange: (e) => set({ timeZone: e.target.value }) },
-					zones.map((z) => h('option', { key: z, value: z }, z)))),
-				rule.kind === 'weekly' ? h('div', { className: 'atm-days atm-sub-field' }, [1, 2, 3, 4, 5, 6, 7].map((d) => {
-					const on = rule.weekdays.includes(d);
-					return h('button', { key: d, type: 'button', className: 'atm-day', 'aria-pressed': on, onClick: () => {
-						const next = on ? rule.weekdays.filter((x) => x !== d) : [...rule.weekdays, d].sort();
-						if (next.length > 0) set({ weekdays: next });
-					} }, t(`wd.${d}`));
-				})) : null);
-		}
-
-		function Advanced({ form, set, options, t }) {
-			const [open, setOpen] = useState(Boolean(form.workspaceId || form.connectors || form.notify?.mode !== 'never'));
-			const [tab, setTab] = useState('general');
-			const connectors = options.connectors ?? [];
+		function Notifications({ form, set, t }) {
 			return h('div', { className: 'atm-box' },
-				h('button', { type: 'button', className: 'atm-adv-head', 'aria-expanded': open, onClick: () => setOpen((v) => !v) }, t('advanced'), h(Chevron, { open })),
-				open ? h(React.Fragment, null,
-					h('div', { className: 'atm-tabs', role: 'tablist' }, ['general', 'connectors', 'notifications'].map((k) => h('button', { key: k, type: 'button', role: 'tab', className: 'atm-chip', 'aria-pressed': tab === k, 'aria-selected': tab === k, onClick: () => setTab(k) }, t(`tab.${k}`)))),
-					tab === 'general' ? h('div', { className: 'atm-row' },
-						h('div', { className: 'atm-row-main' }, h('div', null, t('workspace')), h('div', { className: 'atm-row-sub' }, t('workspace.sub'))),
-						h('select', { className: 'atm-select', 'aria-label': t('workspace'), value: form.workspaceId ?? '', onChange: (e) => set({ workspaceId: e.target.value || null }), style: { maxWidth: 220 } },
-							h('option', { value: '' }, t('workspace.none')),
-							(options.workspaces ?? []).map((w) => h('option', { key: w.id, value: w.id, title: w.path }, w.title)))) : null,
-					tab === 'connectors' ? (connectors.length === 0 ? h('div', { className: 'atm-row-sub' }, t('connectors.none')) : h(React.Fragment, null,
-						h('div', { className: 'atm-row' },
-							h('div', { className: 'atm-row-main' }, h('div', null, t('connectors.all')), h('div', { className: 'atm-row-sub' }, form.connectors === null ? t('connectors.all.sub') : t('connectors.pick.sub'))),
-							h(Switch, { checked: form.connectors === null, label: t('connectors.all'), onChange: (all) => set({ connectors: all ? null : connectors.filter((c) => c.enabled).map((c) => c.name) }) })),
-						form.connectors === null ? null : connectors.map((c) => h('div', { key: c.name, className: 'atm-row' },
-							h('div', { className: 'atm-row-main' }, c.name, c.enabled ? null : h('span', { className: 'atm-row-sub' }, ` · ${t('connectors.disabled')}`)),
-							h(Switch, { checked: form.connectors.includes(c.name), label: c.name, onChange: (on) => set({ connectors: on ? [...form.connectors, c.name] : form.connectors.filter((n) => n !== c.name) }) }))))) : null,
-					tab === 'notifications' ? h(React.Fragment, null,
-						h('div', { className: 'atm-row' },
-							h('div', { className: 'atm-row-main' }, h('div', null, t('notify')), h('div', { className: 'atm-row-sub' }, t('notify.sub'))),
-							h('select', { className: 'atm-select', 'aria-label': t('notify'), value: form.notify?.mode ?? 'never', onChange: (e) => set({ notify: { ...form.notify, mode: e.target.value } }) },
-								['never', 'failure', 'always'].map((m) => h('option', { key: m, value: m }, t(`notify.${m}`))))),
-						form.notify?.mode && form.notify.mode !== 'never' ? h('div', { className: 'atm-field', style: { paddingTop: 8 } },
-							h('label', { className: 'atm-label' }, t('notify.url')),
-							h('input', { className: 'atm-input', type: 'url', placeholder: 'https://ntfy.sh/my-topic', value: form.notify.url ?? '', onChange: (e) => set({ notify: { ...form.notify, url: e.target.value } }) })) : null) : null) : null);
+				h('div', { className: 'atm-row' },
+					h('div', { className: 'atm-row-main' }, h('div', null, t('notify')), h('div', { className: 'atm-row-sub' }, t('notify.sub'))),
+					h('select', { className: 'atm-select', 'aria-label': t('notify'), value: form.notify?.mode ?? 'never', onChange: (e) => set({ notify: { ...form.notify, mode: e.target.value } }) },
+						['never', 'failure', 'always'].map((m) => h('option', { key: m, value: m }, t(`notify.${m}`))))),
+				form.notify?.mode && form.notify.mode !== 'never' ? h('div', { className: 'atm-field', style: { paddingTop: 8 } },
+					h('label', { className: 'atm-label' }, t('notify.url')),
+					h('input', { className: 'atm-input', type: 'url', placeholder: 'https://ntfy.sh/my-topic', value: form.notify.url ?? '', onChange: (e) => set({ notify: { ...form.notify, url: e.target.value } }) })) : null);
 		}
 
 		const PERMISSION_NAMES = { 'read-only': 'Read only', 'workspace-write': 'Workspace write', 'danger-full-access': 'Full access', auto: 'Auto' };
@@ -691,6 +504,7 @@ window.__ModuleLoader__.load({
 			return m ? `${m.provider}\u0000${m.model}` : '';
 		}
 
+		/** The addons of one task: everything else about it is set on dsh's Automation tasks page. */
 		function TaskForm({ initial, editing, options, t, onClose, onSaved }) {
 			const [form, setForm] = useState(initial);
 			const [busy, setBusy] = useState(false);
@@ -702,54 +516,45 @@ window.__ModuleLoader__.load({
 				setBusy(true);
 				setError(null);
 				try {
-					const task = { ...form, ...(form.workflow ? { model: null, permission: null, workspaceId: null, connectors: null, capabilityProfileId: null, checks: [] } : {}), github: form.github ? { ...form.github, actions: Array.isArray(form.github.actions) ? form.github.actions : String(form.github.actions ?? '').split(',').map((a) => a.trim()).filter(Boolean) } : null };
-					const answer = await act(editing ? { action: 'update', id: editing.id, task } : { action: 'create', task });
-					onSaved(answer.task, editing ? 'saved' : null);
+					const task = {
+						github: form.github ? { ...form.github, actions: Array.isArray(form.github.actions) ? form.github.actions : String(form.github.actions ?? '').split(',').map((a) => a.trim()).filter(Boolean) } : null,
+						api: form.api === true,
+						model: form.model ?? null,
+						permission: form.permission ?? null,
+						capabilityProfileId: form.capabilityProfileId ?? null,
+						checks: form.checks ?? [],
+						notify: form.notify ?? { mode: 'never', url: '' },
+					};
+					const answer = await act({ action: 'update', id: editing.id, task });
+					onSaved(answer.task, 'saved');
 				} catch (e) {
 					setError(e.message);
 					setBusy(false);
 				}
 			};
 			return h(Dialog, {
-				title: editing ? t('form.edit') : t('form.new'), onClose,
+				title: t('form.edit', { name: editing.name }), onClose, wide: true,
 				foot: h(React.Fragment, null,
 					h('span', { className: 'atm-error', role: error ? 'alert' : undefined }, error ?? ''),
 					h('button', { type: 'button', className: 'atm-btn', onClick: onClose }, t('cancel')),
-					h('button', { type: 'button', className: 'atm-btn atm-btn--primary', disabled: busy || !form.name.trim() || !form.prompt.trim() || !(form.schedule || form.github || form.api), onClick: save }, busy ? t('saving') : editing ? t('save') : t('create'))),
+					h('button', { type: 'button', className: 'atm-btn atm-btn--primary', disabled: busy, onClick: save }, busy ? t('saving') : t('save'))),
 			},
-			h('div', { className: 'atm-field' },
-				h('label', { className: 'atm-label', htmlFor: 'atm-name' }, t('form.name')),
-				h('input', { id: 'atm-name', className: 'atm-input', maxLength: 120, placeholder: t('form.name.ph'), value: form.name, onChange: (e) => set({ name: e.target.value }), autoFocus: !editing })),
-			h(WorkflowSelection, { value: form.workflow, onChange: (workflow) => set({ workflow, model: null, permission: null, workspaceId: null, connectors: null, capabilityProfileId: null, checks: [] }), options: options.workflows ?? [] }),
-			h('div', { className: 'atm-composer' },
-				h('textarea', { className: 'atm-area', 'aria-label': t('detail.instructions'), placeholder: t('form.prompt.ph'), value: form.prompt, onChange: (e) => set({ prompt: e.target.value }) }),
-				h('div', { className: 'atm-composer-bar' },
-					h('select', { className: 'atm-select atm-select--bare', 'aria-label': t('detail.permission'), disabled: Boolean(form.workflow), value: form.permission ?? '', onChange: (e) => set({ permission: e.target.value || null }) },
-						h('option', { value: '' }, t('form.permission.default')),
-						(options.permissions ?? []).map((p) => h('option', { key: p.value, value: p.value, title: p.description }, permissionName(p)))),
-					h('select', { className: 'atm-select atm-select--bare', 'aria-label': t('detail.model'), disabled: Boolean(form.workflow), value: modelKey(form.model), onChange: (e) => {
-						const m = models.find((x) => modelKey(x) === e.target.value);
-						set({ model: m ? { provider: m.provider, model: m.model } : null });
-					} },
-					h('option', { value: '' }, t('form.model.default')),
-					models.map((m) => h('option', { key: modelKey(m), value: modelKey(m) }, models.some((o) => o.provider !== m.provider) ? `${m.name} · ${m.providerName}` : m.name))))),
-			permission ? h('div', { className: 'atm-callout' }, permission.approval === 'never' ? t('form.never') : t('form.ask')) : null,
-			h('label', { className: 'atm-field' }, 'Capability profile', h('select', { className: 'atm-select', disabled: Boolean(form.workflow), value: form.capabilityProfileId ?? '', onChange: (e) => set({ capabilityProfileId: e.target.value || null }) }, h('option', { value: '' }, 'Session defaults'), (options.capabilityProfiles ?? []).map((p) => h('option', { key: p.id, value: p.id }, p.name ?? p.title ?? p.id)))),
-			form.workflow ? null : h(ChecksEditor, { checks: form.checks ?? [], onChange: (checks) => set({ checks }) }),
 			h(Triggers, { form, set, options, t }),
-			h(Advanced, { form, set, options, t }));
+			h('div', { className: 'atm-composer-bar', style: { borderRadius: 12 } },
+				h('select', { className: 'atm-select atm-select--bare', 'aria-label': t('detail.permission'), value: form.permission ?? '', onChange: (e) => set({ permission: e.target.value || null }) },
+					h('option', { value: '' }, t('form.permission.default')),
+					(options.permissions ?? []).map((p) => h('option', { key: p.value, value: p.value, title: p.description }, permissionName(p)))),
+				h('select', { className: 'atm-select atm-select--bare', 'aria-label': t('detail.model'), value: modelKey(form.model), onChange: (e) => {
+					const m = models.find((x) => modelKey(x) === e.target.value);
+					set({ model: m ? { provider: m.provider, model: m.model } : null });
+				} },
+				h('option', { value: '' }, t('form.model.default')),
+				models.map((m) => h('option', { key: modelKey(m), value: modelKey(m) }, models.some((o) => o.provider !== m.provider) ? `${m.name} · ${m.providerName}` : m.name)))),
+			permission ? h('div', { className: 'atm-callout' }, permission.approval === 'never' ? t('form.never') : t('form.ask')) : null,
+			(options.capabilityProfiles ?? []).length ? h('label', { className: 'atm-field' }, 'Capability profile', h('select', { className: 'atm-select', value: form.capabilityProfileId ?? '', onChange: (e) => set({ capabilityProfileId: e.target.value || null }) }, h('option', { value: '' }, 'Session defaults'), (options.capabilityProfiles ?? []).map((p) => h('option', { key: p.id, value: p.id }, p.name ?? p.title ?? p.id)))) : null,
+			h(ChecksEditor, { checks: form.checks ?? [], onChange: (checks) => set({ checks }) }),
+			h(Notifications, { form, set, t }));
 		}
-
-		function WorkflowSelection({ value, onChange, options }) {
-            const selected = options.find((w) => w.id === value?.id);
-            const version = selected?.versions.find((v) => v.number === value?.version);
-            return h('fieldset', { className: 'atm-field' }, h('legend', { className: 'atm-label' }, 'Reusable workflow'),
-                h('select', { className: 'atm-select', 'aria-label': 'Reusable workflow', value: value?.id ?? '', onChange: (e) => { const w = options.find((x) => x.id === e.target.value); onChange(w ? { id: w.id, version: w.versions.at(-1).number, inputs: {} } : null); } }, h('option', { value: '' }, 'Run the instructions below'), options.map((w) => h('option', { key: w.id, value: w.id }, w.name))),
-                selected ? h(React.Fragment, null,
-                    h('p', { className: 'atm-row-sub' }, 'This schedule runs the selected workflow version. Configure execution settings and acceptance checks in its steps; the instructions below describe the task.'),
-                    h('select', { className: 'atm-select', 'aria-label': 'Workflow version', value: value.version, onChange: (e) => onChange({ ...value, version: Number(e.target.value), inputs: {} }) }, selected.versions.map((v) => h('option', { key: v.number, value: v.number }, `Version ${v.number}`))),
-                    (version?.inputs ?? []).map((f) => h('label', { key: f.name, className: 'atm-field' }, f.label, f.type === 'boolean' ? h('select', { className: 'atm-select', value: value.inputs[f.name] === undefined ? '' : String(value.inputs[f.name]), onChange: (e) => onChange({ ...value, inputs: { ...value.inputs, [f.name]: e.target.value === 'true' } }) }, h('option', { value: '' }, 'Choose'), h('option', { value: 'true' }, 'Yes'), h('option', { value: 'false' }, 'No')) : h('input', { className: 'atm-input', type: f.type === 'number' ? 'number' : 'text', value: value.inputs[f.name] ?? '', onChange: (e) => onChange({ ...value, inputs: { ...value.inputs, [f.name]: f.type === 'number' ? Number(e.target.value) : e.target.value } }) })))) : null);
-        }
 
 		function ChecksEditor({ checks, onChange }) {
             const add = () => onChange([...checks, { id: `check-${Date.now()}`, kind: 'file_exists', label: 'Expected output', path: '' }]);
@@ -765,37 +570,6 @@ window.__ModuleLoader__.load({
                     h('button', { type: 'button', className: 'atm-link', onClick: () => onChange(checks.filter((_, n) => n !== i)) }, 'Remove check'))),
                 h('button', { type: 'button', className: 'atm-btn', onClick: add }, 'Add acceptance check'));
         }
-
-		function DraftDialog({ t, onClose, onDrafted }) {
-			const [text, setText] = useState('');
-			const [busy, setBusy] = useState(false);
-			const [error, setError] = useState(null);
-			const go = async () => {
-				setBusy(true);
-				setError(null);
-				try {
-					const { draft } = await postJson(DRAFT_PATH, { description: text, timeZone: browserZone() });
-					onDrafted(draft);
-				} catch (e) {
-					setError(e.message);
-					setBusy(false);
-				}
-			};
-			return h(Dialog, {
-				title: t('draft.title'), onClose,
-				foot: h(React.Fragment, null,
-					h('span', { className: 'atm-error', role: error ? 'alert' : undefined }, error ?? ''),
-					h('button', { type: 'button', className: 'atm-btn', onClick: onClose }, t('cancel')),
-					h('button', { type: 'button', className: 'atm-btn atm-btn--primary', disabled: busy || !text.trim(), onClick: go }, busy ? t('draft.busy') : t('draft.go'))),
-			},
-			h('div', { className: 'atm-composer' },
-				h('textarea', { className: 'atm-area', autoFocus: true, placeholder: t('draft.hint'), value: text, onChange: (e) => setText(e.target.value), onKeyDown: (e) => {
-					if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && text.trim() && !busy) go();
-				} })));
-		}
-
-		// ----------------------------------------------------------- detail
-
 
 		function Copy({ value, t }) {
 			const [done, setDone] = useState(false);
@@ -826,130 +600,145 @@ window.__ModuleLoader__.load({
 				task.api ? h('pre', { className: 'atm-pre' }, curl) : null);
 		}
 
-		function Detail({ task, options, t, onClose, onAction, onEdit, onOpenSession }) {
-			const ws = task.workspaceId ? (options.workspaces ?? []).find((w) => w.id === task.workspaceId) : null;
-			const model = task.model ? (options.models ?? []).find((m) => m.provider === task.model.provider && m.model === task.model.model) : null;
-			const permission = task.permission ? (options.permissions ?? []).find((p) => p.value === task.permission) : null;
-			const runs = task.runs ?? [];
-			return h(Dialog, {
-				title: task.name, onClose, wide: true,
-				foot: h(React.Fragment, null,
-					h('button', { type: 'button', className: 'atm-btn atm-btn--quiet atm-btn--danger', onClick: () => onAction('delete', task) }, t('delete')),
-					h('span', { className: 'atm-grow' }),
-					h('button', { type: 'button', className: 'atm-btn', onClick: () => onEdit(task) }, t('edit')),
-					task.status === 'active' ? h('button', { type: 'button', className: 'atm-btn', onClick: () => onAction('pause', task) }, t('pause')) : null,
-					task.status === 'paused' || task.status === 'disabled' ? h('button', { type: 'button', className: 'atm-btn', onClick: () => onAction('resume', task) }, t('resume')) : null,
-					h('button', { type: 'button', className: 'atm-btn atm-btn--primary', disabled: task.running || task.status === 'ended', onClick: () => onAction('run', task) }, task.running ? t('running') : t('run.now'))),
-			},
-			task.disabledReason ? h('div', { className: 'atm-notice atm-notice--err' }, task.disabledReason) : null,
-			h('dl', { className: 'atm-kv' },
-				h('dt', null, t('form.trigger')), h('dd', null, `${statusOf(task, t)} · ${triggerLabel(task, t, true)}`),
-				task.nextRunAt ? h('dt', null, t('detail.next')) : null, task.nextRunAt ? h('dd', null, `${fmtWhen(task.nextRunAt)} · ${untilLabel(task.nextRunAt, t)}`) : null,
-				h('dt', null, t('detail.model')), h('dd', null, model ? model.name : task.model ? task.model.model : t('form.model.default')),
-				h('dt', null, t('detail.permission')), h('dd', null, permission ? permissionName(permission) : task.permission ?? t('form.permission.default')),
-				h('dt', null, t('detail.workspace')), h('dd', null, ws ? `${ws.title} (${ws.path})` : t('workspace.none'))),
-			task.github || task.api ? h(HookInfo, { task, t, onRotate: () => onAction('rotate', task) }) : null,
-			h('h3', { className: 'atm-h3' }, t('detail.instructions')),
-			h('pre', { className: 'atm-pre' }, task.prompt),
-			h('h3', { className: 'atm-h3' }, t('detail.runs')),
-			runs.length === 0 ? h('div', { className: 'atm-row-sub' }, t('detail.runs.none')) : h('div', null, runs.map((run) => h('div', { key: run.id, className: 'atm-row' },
-				h('div', { className: 'atm-row-main' },
-					h('div', null, fmtWhen(run.startedAt), run.trigger !== 'schedule' ? h('span', { className: 'atm-row-sub' }, ` · ${t(`run.${run.trigger}`)}`) : null),
-					run.error ? h('div', { className: 'atm-run-error', title: run.error }, run.error) : null,
-					run.receipt ? h('details', null, h('summary', null, `Evidence · ${run.receipt.status}`), (run.receipt.checks ?? []).map((c) => h('p', { key: c.id }, `${c.label}: ${c.status}`, h('pre', { className: 'atm-pre' }, JSON.stringify(c.evidence, null, 2))))) : null),
-				h('span', { className: `atm-run-state atm-run-state--${run.status}` }, t(`run.${run.status}`)),
-				run.sessionId ? h('button', { type: 'button', className: 'atm-link', onClick: () => onOpenSession(run.sessionId) }, t('detail.open')) : null))));
+
+		// ------------------------------------------------- inside dsh's page
+
+		/**
+		 * dsh's task panel (the Automation tasks page and the right-sidebar task
+		 * tab render the same component): an <aside id=X> whose tab buttons are
+		 * X-rule-tab and X-records-tab, and whose Rule tab body is X-rule-panel.
+		 * On the page, the selected row names its task in aria-describedby
+		 * (X-metadata-<task id>); in the sidebar tab only the title is shown.
+		 * dsh has no extension point there, so the Addons section is appended to
+		 * the Rule tab body and rendered through a portal.
+		 */
+		const HOST_ATTR = 'data-vertex-addons';
+		function findPanels() {
+			const out = [];
+			for (const tab of document.querySelectorAll('[role="tab"][id$="-rule-tab"]')) {
+				const id = tab.id.slice(0, -'-rule-tab'.length);
+				const aside = document.getElementById(id);
+				const panel = document.getElementById(`${id}-rule-panel`);
+				if (!aside || aside.tagName !== 'ASIDE' || !panel || !document.getElementById(`${id}-records-tab`)) continue;
+				let key = null;
+				const row = document.querySelector(`[aria-controls="${window.CSS.escape(id)}"][aria-expanded="true"]`);
+				const described = row?.getAttribute('aria-describedby') ?? '';
+				if (described.startsWith(`${id}-metadata-`)) key = described.slice(`${id}-metadata-`.length);
+				const title = aside.querySelector('h2')?.textContent?.trim() ?? '';
+				let host = panel.querySelector(`:scope > [${HOST_ATTR}]`);
+				if (!host) {
+					host = document.createElement('div');
+					host.setAttribute(HOST_ATTR, '');
+					panel.appendChild(host);
+				} else if (host !== panel.lastElementChild) panel.appendChild(host);
+				out.push({ id, key, title, host });
+			}
+			return out;
+		}
+		const samePanels = (a, b) => a.length === b.length && a.every((p, i) => p.id === b[i].id && p.key === b[i].key && p.title === b[i].title && p.host === b[i].host);
+
+		function taskFor(panel, tasks) {
+			if (panel.key) return tasks.find((x) => x.id === panel.key) ?? null;
+			const named = tasks.filter((x) => x.name === panel.title);
+			return named.length === 1 ? named[0] : null;
 		}
 
-		// ------------------------------------------------------------- page
+		function Section({ task, options, t, onEdit, onRotate, onOpenSession }) {
+			const model = task.model ? (options.models ?? []).find((m) => m.provider === task.model.provider && m.model === task.model.model) : null;
+			const permission = task.permission ? (options.permissions ?? []).find((p) => p.value === task.permission) : null;
+			const triggers = [task.github ? t('label.github', { events: task.github.events.join(', ') }) : null, task.api ? t('label.api') : null].filter(Boolean);
+			const runs = (task.runs ?? []).slice(0, 5);
+			const notify = task.notify?.mode && task.notify.mode !== 'never' ? t(`notify.${task.notify.mode}`) : t('notify.never');
+			return h('section', { className: 'atm-addons', 'data-testid': 'automation-addons', 'aria-label': t('addons') },
+				h('div', { className: 'atm-addons-head' },
+					h('h3', { className: 'atm-h3' }, t('addons')),
+					h('button', { type: 'button', className: 'atm-btn', onClick: () => onEdit(task) }, t('edit'))),
+				task.disabledReason ? h('div', { className: 'atm-notice atm-notice--err' }, `${task.disabledReason} ${t('disabled.note')}`) : null,
+				h('dl', { className: 'atm-kv' },
+					h('dt', null, t('addons.triggers')), h('dd', null, triggers.length ? triggers.join(' · ') : t('trigger.none')),
+					h('dt', null, t('detail.model')), h('dd', null, model ? model.name : task.model ? task.model.model : t('form.model.default')),
+					h('dt', null, t('detail.permission')), h('dd', null, permission ? permissionName(permission) : task.permission ?? t('form.permission.default')),
+					h('dt', null, t('addons.checks')), h('dd', null, (task.checks ?? []).length ? task.checks.map((c) => c.label || c.kind).join(', ') : t('addons.checks.none')),
+					h('dt', null, t('notify')), h('dd', null, notify)),
+				task.github || task.api ? h(HookInfo, { task, t, onRotate: () => onRotate(task) }) : null,
+				h('h3', { className: 'atm-h3' }, t('detail.runs')),
+				runs.length === 0 ? h('div', { className: 'atm-row-sub' }, t('detail.runs.none')) : h('div', null, runs.map((run) => h('div', { key: run.id, className: 'atm-row' },
+					h('div', { className: 'atm-row-main' },
+						h('div', null, fmtWhen(run.startedAt), run.trigger !== 'schedule' ? h('span', { className: 'atm-row-sub' }, ` · ${t(`run.${run.trigger}`)}`) : null),
+						run.error ? h('div', { className: 'atm-run-error', title: run.error }, run.error) : null,
+						run.receipt ? h('details', null, h('summary', null, `${t('addons.evidence')} · ${run.receipt.status}`), (run.receipt.checks ?? []).map((c) => h('p', { key: c.id }, `${c.label}: ${c.status}`))) : null),
+					h('span', { className: `atm-run-state atm-run-state--${run.status}` }, t(`run.${run.status}`)),
+					run.sessionId ? h('button', { type: 'button', className: 'atm-link', onClick: () => onOpenSession(run.sessionId) }, t('detail.open')) : null))));
+		}
 
-		function Page({ t, openSession, openReminders }) {
-			const { data, error, reload } = useAutomations();
-			const [query, setQuery] = useState('');
-			const [filter, setFilter] = useState('all');
+		/** Always mounted (shell overlay): finds dsh's task panels and fills each with its Addons section. */
+		function Addons({ t, openSession }) {
+			const [panels, setPanels] = useState([]);
+			useEffect(() => {
+				let frame = 0;
+				const scan = () => {
+					frame = 0;
+					const next = findPanels();
+					setPanels((prev) => (samePanels(prev, next) ? prev : next));
+				};
+				const observer = new MutationObserver(() => {
+					if (!frame) frame = requestAnimationFrame(scan);
+				});
+				observer.observe(document.body, { childList: true, subtree: true });
+				scan();
+				return () => {
+					observer.disconnect();
+					if (frame) cancelAnimationFrame(frame);
+				};
+			}, []);
+			const { data, reload } = useAutomations(panels.length > 0);
 			const [form, setForm] = useState(null);
-			const [drafting, setDrafting] = useState(false);
-			const [detailId, setDetailId] = useState(null);
 			const [toast, setToast] = useState(null);
-			const toastTimer = useRef(null);
-			const say = (text, err = false) => {
-				clearTimeout(toastTimer.current);
-				setToast({ text, err });
-				toastTimer.current = setTimeout(() => setToast(null), 4000);
-			};
-			const options = data?.options ?? {};
 			const tasks = data?.tasks ?? [];
-			const detail = detailId ? tasks.find((x) => x.id === detailId) ?? null : null;
-
-			const onAction = async (action, task) => {
-				if (action === 'delete' && !window.confirm(t('delete.confirm', { name: task.name }))) return;
-				if (action === 'rotate' && !window.confirm(t('hook.rotate.confirm'))) return;
+			const options = data?.options ?? {};
+			const keys = panels.map((p) => p.key ?? p.title).join('\u0000');
+			const missing = data !== null && panels.some((p) => !taskFor(p, tasks));
+			// A task just created on dsh's page is not in the last state yet.
+			useEffect(() => {
+				if (missing) reload();
+			}, [keys, missing, reload]);
+			const say = (text, err = false) => {
+				setToast({ text, err });
+				setTimeout(() => setToast(null), 4000);
+			};
+			const onRotate = async (task) => {
+				if (!window.confirm(t('hook.rotate.confirm'))) return;
 				try {
-					await act({ action, id: task.id });
-					if (action === 'delete') setDetailId(null);
-					say(t({ run: 'started', pause: 'paused', resume: 'resumed', delete: 'deleted', rotate: 'hook.rotated' }[action], { name: task.name }));
+					await act({ action: 'rotate', id: task.id });
+					say(t('hook.rotated'));
 				} catch (e) {
 					say(e.message, true);
 				}
 				reload();
 			};
-			const onEdit = (task) => {
-				setDetailId(null);
-				setForm({ initial: { name: task.name, prompt: task.prompt, schedule: task.schedule ?? null, github: task.github ?? null, api: task.api === true, permission: task.permission ?? null, model: task.model ?? null, workspaceId: task.workspaceId ?? null, connectors: task.connectors ?? null, checks: task.checks ?? [], capabilityProfileId: task.capabilityProfileId ?? null, workflow: task.workflow ?? null, notify: task.notify ?? { mode: 'never', url: '' } }, editing: task });
-			};
-			const q = query.trim().toLowerCase();
-			const shown = tasks.filter((task) => {
-				if (filter === 'active' && task.status !== 'active') return false;
-				if (filter === 'paused' && task.status !== 'paused') return false;
-				if (filter === 'off' && task.status !== 'disabled' && task.status !== 'ended') return false;
-				return q === '' || task.name.toLowerCase().includes(q) || task.prompt.toLowerCase().includes(q);
-			}).sort((a, b) => (a.status === 'active') === (b.status === 'active') ? a.name.localeCompare(b.name) : a.status === 'active' ? -1 : 1);
-
-			let body;
-			if (data === null) body = error ? h('div', { className: 'atm-notice atm-notice--err' }, t('error.load', { error })) : h('div', { className: 'atm-notice' }, '…');
-			else if (tasks.length === 0) {
-				body = h('div', { className: 'atm-empty' }, h('div', null, t('empty')), h('p', null, t('empty.sub')),
-					h('div', { style: { display: 'flex', gap: 8, justifyContent: 'center', flexWrap: 'wrap' } },
-						h('button', { type: 'button', className: 'atm-btn', onClick: () => setDrafting(true) }, t('new.draft')),
-						h('button', { type: 'button', className: 'atm-btn atm-btn--primary', onClick: () => setForm({ initial: blankTask(options) }) }, t('new.manual'))));
-			} else if (shown.length === 0) body = h('div', { className: 'atm-notice' }, t('nomatch'));
-			else body = h('div', { className: 'atm-grid' }, shown.map((task) => h(TaskCard, { key: task.id, task, t, workspaces: options.workspaces ?? [], onOpen: (x) => setDetailId(x.id), onAction, onEdit })));
-
-			const reminders = options.reminders ?? 0;
-			return h('div', { className: 'atm-page', 'data-testid': 'automations' },
+			const onEdit = (task) => setForm({ initial: { schedule: task.schedule ?? null, custom: task.custom === true, github: task.github ?? null, api: task.api === true, permission: task.permission ?? null, model: task.model ?? null, checks: task.checks ?? [], capabilityProfileId: task.capabilityProfileId ?? null, notify: task.notify ?? { mode: 'never', url: '' } }, editing: task });
+			if (panels.length === 0 && !form && !toast) return null;
+			return h(React.Fragment, null,
 				h('style', null, CSS),
-				h('div', { className: 'atm-scroll' },
-					h('div', { className: 'atm-content' },
-						h('div', { className: 'atm-head' },
-							h('div', null, h('h1', null, t('title')), h('div', { className: 'atm-sub' }, t('subtitle'))),
-							h(NewMenu, { t, onDraft: () => setDrafting(true), onManual: () => setForm({ initial: blankTask(options) }) })),
-						h('div', { className: 'atm-bar' },
-							['all', 'active', 'paused', 'off'].map((k) => h('button', { key: k, type: 'button', className: 'atm-chip', 'aria-pressed': filter === k, onClick: () => setFilter(k) }, t(`filter.${k}`))),
-							reminders > 0 && openReminders ? h('span', { className: 'atm-note' }, reminders === 1 ? t('reminders.one') : t('reminders', { n: reminders }), ' · ', h('button', { type: 'button', onClick: openReminders }, t('reminders.show'))) : null,
-							h('span', { className: 'atm-grow' }),
-							h('input', { className: 'atm-input atm-search', type: 'search', placeholder: t('search'), 'aria-label': t('search'), value: query, onChange: (e) => setQuery(e.target.value) })),
-						data !== null && error ? h('div', { className: 'atm-notice atm-notice--err' }, t('error.load', { error })) : null,
-						body)),
-				detail ? h(Detail, { task: detail, options, t, onClose: () => setDetailId(null), onAction, onEdit, onOpenSession: (id) => {
-					setDetailId(null);
-					openSession(id);
-				} }) : null,
-				drafting ? h(DraftDialog, { t, onClose: () => setDrafting(false), onDrafted: (draft) => {
-					setDrafting(false);
-					setForm({ initial: { ...blankTask(options), name: draft.name, prompt: draft.prompt, schedule: draft.schedule ?? blankTask(options).schedule } });
-				} }) : null,
-				form ? h(TaskForm, { initial: form.initial, editing: form.editing ?? null, options, t, onClose: () => setForm(null), onSaved: (task, how) => {
+				panels.map((panel) => {
+					const task = taskFor(panel, tasks);
+					return ReactDOM.createPortal(task
+						? h(Section, { task, options, t, onEdit, onRotate, onOpenSession: openSession })
+						: h('section', { className: 'atm-addons' }, h('h3', { className: 'atm-h3' }, t('addons')), h('div', { className: 'atm-row-sub' }, data === null ? '…' : t('addons.missing'))),
+					panel.host, panel.id);
+				}),
+				form ? h(TaskForm, { initial: form.initial, editing: form.editing, options, t, onClose: () => setForm(null), onSaved: (task) => {
 					setForm(null);
-					if (how === 'saved') say(t('saved', { name: task.name }));
-					else if (task) setDetailId(task.id);
+					say(t('saved', { name: task.name }));
 					reload();
 				} }) : null,
 				toast ? h('div', { className: `atm-toast${toast.err ? ' atm-toast--err' : ''}`, role: 'status' }, toast.text) : null);
 		}
 
 		/**
-		 * Client plugin body: dictionaries, the sidebar row and its page.
-		 * `slots.inject` waits for each slot's declaration, so load order does not matter.
+		 * Client plugin body: dictionaries and the Addons section inside dsh's
+		 * Automation tasks page. `slots.inject` waits for the slot's declaration,
+		 * so load order does not matter.
 		 */
 		function apply(ctx) {
 			ctx.effect(() => {
@@ -973,27 +762,13 @@ window.__ModuleLoader__.load({
 					console.error('[automations] open session failed', error);
 				}
 			};
-			const openReminders = () => {
-				try {
-					ctx.layout.selectPanel(REMINDERS_PANEL);
-				} catch (error) {
-					console.error('[automations] open reminders failed', error);
-				}
-			};
-
-			ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({
-				name: 'sidebar.panellist',
-				id: PANEL_ID,
-				order: 11.5,
-				label: () => t('nav'),
-			}, Icon));
-			ctx.slots.inject('main', () => ctx.slots.register({
-				name: 'main',
-				key: PANEL_ID,
-				inject: () => ({ t, openSession, openReminders }),
-			}, Page));
+			ctx.slots.inject('shell.overlay', () => ctx.slots.register({
+				name: 'shell.overlay',
+				id: 'automations.addons',
+				inject: () => ({ t, openSession }),
+			}, Addons));
 		}
 
-		return { inject: ['slots', 'locale', 'uiWorkspace', 'layout'], apply };
+		return { inject: ['slots', 'locale', 'uiWorkspace'], apply };
 	},
 });

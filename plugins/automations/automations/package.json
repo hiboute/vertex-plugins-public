@@ -1,9 +1,9 @@
 {
   "name": "@local/automations",
-  "version": "1.0.1",
+  "version": "2.0.0",
   "private": true,
   "type": "module",
-  "description": "Automation tasks page: prompts that run on a schedule, each run in a new session, with a form, pause, run now and run history.",
+  "description": "Automation tasks addons: GitHub and API triggers, a model and permission mode per task, acceptance checks, a result webhook and auto-pause, on top of dsh's own Automation tasks.",
   "keywords": [
     "dsh-plugin",
     "dsh",
@@ -19,7 +19,7 @@
     "directory": "plugins/automations/automations"
   },
   "engines": {
-    "dsh": ">=0.2.2-rc.5 <0.2.3-beta.0"
+    "dsh": ">=0.2.3-alpha.4 <0.2.3-beta.0"
   },
   "exports": {
     ".": "./index.js",
@@ -30,6 +30,7 @@
   },
   "files": [
     "index.js",
+    "timing.js",
     "client.js",
     "cordis.patch.yml",
     "locale/*.json",

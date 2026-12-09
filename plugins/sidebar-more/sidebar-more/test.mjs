@@ -129,12 +129,12 @@ async function client({ stored = null } = {}) {
 const actionEntries = (c) => c.slots.entriesOfSlot('sidebar.panellist').filter((e) => e.options.id !== 'plugins')
   .map((e) => ({ id: e.options.id, label: e.options.label, pinned: !c.unpinned.has(e.options.id), active: false }));
 
-test('the client unpins every page but the chosen ones, and always Automation tasks and Shortcut Extensions', async () => {
+test('the client unpins every page but the chosen ones, and always Shortcut Extensions', async () => {
   const c = await client();
-  assert.deepEqual([...c.unpinned].sort(), ['schedules', 'shortcut-ext', 'studio']);
+  assert.deepEqual([...c.unpinned].sort(), ['shortcut-ext', 'studio']);
   c.dispose();
   const chosen = await client({ stored: ['studio', 'schedules'] });
-  assert.deepEqual([...chosen.unpinned].sort(), ['automations', 'schedules', 'shortcut-ext', 'workbench']);
+  assert.deepEqual([...chosen.unpinned].sort(), ['automations', 'shortcut-ext', 'workbench']);
   chosen.dispose();
 });
 

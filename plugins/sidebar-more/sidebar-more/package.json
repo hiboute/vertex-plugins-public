@@ -1,6 +1,6 @@
 {
   "name": "@local/sidebar-more",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "private": true,
   "type": "module",
   "description": "A short left sidebar: the pages you choose stay in the list, every other page waits under More, grouped as Work, Build and Lab. Customize sidebar sets which is which, saved to your account.",

@@ -1,9 +1,7 @@
-# automations: the Automation tasks page (scheduled prompts, each run in a new
-# session). The Client half fills `sidebar.panellist` and `main`; the Host half
-# answers /api/automations/* and runs the timer. See README.md.
-#
-# No config keys. Drafting reads LITELLM_BASE_URL, LITELLM_API_KEY and
-# AUTOMATIONS_DRAFT_MODEL (default: LITELLM_MODEL, then `spark`).
+# automations: "Automation tasks addons", extras on top of dsh's own Automation
+# tasks (@deepseek-ai/dsh-schedule). The Client half fills `sidebar.panellist`
+# and `main`; the Host half answers /api/automations/* and follows the runs of
+# dsh's tasks. See README.md. No config keys.
 - insert:
     - id: automations
       name: '@local/automations'

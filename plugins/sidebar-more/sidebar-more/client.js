@@ -17,8 +17,8 @@
  * - A page an admin switched off (gate/switches.mjs, the `harness-switched-off`
  *   meta tag) is left out of More and of the dialog.
  * - dsh's Plugins row is left out (More -> Browse other plugins opens the same
- *   page), and so is dsh's Automation tasks row (@local/automations has its
- *   own); Shortcut Extensions moves into More.
+ *   page); Shortcut Extensions moves into More. dsh's Automation tasks row is
+ *   a page like the others (Automation tasks addons only adds to it).
  *
  * Everything goes through public seams of dsh 0.2.2, no installed file is
  * edited:
@@ -53,21 +53,19 @@ window.__ModuleLoader__.load({
 		const CACHE = 'vx.sidebar-more';
 		const PHONE = '(max-width:700px)';
 		/** Pages that stay in the list until the person chooses. */
-		const DEFAULT = ['workbench', 'missions', 'automations'];
+		const DEFAULT = ['workbench', 'missions', 'schedules', 'automations'];
 		/** The groups of More and of the dialog, by panel id; a page in none of them is under Other. */
 		const GROUPS = [
-			['Work', ['workbench', 'missions', 'automations', 'project-memory']],
+			['Work', ['workbench', 'missions', 'schedules', 'automations', 'project-memory']],
 			['Build', ['runtime-tools', 'capability-profiles', 'compute-lab', 'spark-console', 'studio']],
 			['Lab', ['redteam', 'investigation-lab', 'voice-studio']],
 		];
 		/** dsh's Plugins page: never unpinned by dsh; its row is hidden (shadowed below). */
 		const PLUGINS = 'plugins';
-		/** dsh's Automation tasks: @local/automations has its own row and page. */
-		const SCHEDULES = 'schedules';
 		/** The catalog's Shortcut Extensions: a row of its own in More. */
 		const SHORTCUTS = 'shortcut-ext';
 		/** Pages this bundle places itself: never in the list, the dialog or the page groups of More. */
-		const SKIP = new Set([PLUGINS, SCHEDULES, SHORTCUTS]);
+		const SKIP = new Set([PLUGINS, SHORTCUTS]);
 		/** dsh's own More rows (dsh-client-ui-entry-customization), shadowed to leave out SKIP. */
 		const ENTRY_MENU = 'entry-customization';
 		/** Marks the shadowed Plugins icon; the rule in CSS hides the sidebar row holding it. */

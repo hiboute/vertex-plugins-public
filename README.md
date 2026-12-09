@@ -12,7 +12,7 @@ each person picks the ones they want.
 | --- | --- | --- | --- |
 | Projects | Projects like in the Claude app, in five bundles: knowledge, the project chat and its threads, settings, tool profiles, and a Lean mode | a Vertex server (Lean mode: nothing) | `plugins/projects` |
 | Artifacts | Pages, documents, slides, sheets, diagrams and files the assistant publishes, with versions and a viewer | a Vertex server, Projects | `plugins/artifacts` |
-| Automation tasks | Prompts that run on a schedule, a GitHub event or an API call, each in a new session | a Vertex server | `plugins/automations` |
+| Automation tasks addons | Adds to dsh's own Automation tasks: GitHub and API triggers, a model and permission mode per task, checks after each run, a result webhook | a Vertex server | `plugins/automations` |
 | Chat mode | A Chat / Code switcher for plain conversations with web search | a Vertex server | `plugins/chat` |
 | Pull request status | A branch per session and its pull request above the message box | a GitHub sign-in | `plugins/git-pr-status` |
 | Model stream retry | Retries an answer when the model's stream drops halfway | nothing | `plugins/llm-stream-retry` |

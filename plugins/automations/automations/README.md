@@ -1,146 +1,104 @@
-# Automation tasks
+# Automation tasks addons
 
-The **Automation tasks** page of Vertex: prompts that run on a schedule,
-a GitHub event or an API call, each run in a new session of its own, like
-scheduled tasks in the Claude app. Installed as `@local/automations` in the
-dsh Web profile; not part of the shipped dsh packages.
+Extras for dsh's own **Automation tasks** (`@deepseek-ai/dsh-schedule` and its
+page, `@deepseek-ai/dsh-client-ui-schedule`). dsh's page stays the place
+where a task is created, scheduled, paused, run now and deleted, and where
+its deliveries are listed. This bundle adds, on those same tasks:
 
-dsh 0.2 has its own "Automation tasks" row (`dsh-client-ui-schedule`), but it
-only lists reminders the agent set up from a chat with `schedule_create`:
-they are delivered back into that chat, with no form, no pause and no run
-now, and its New button just opens a new chat. `sidebar-more` hides that
-row (it is in neither the list nor More) and this bundle registers its own under the same name.
-dsh's reminders keep working; the page links to their list ("N reminders set
-up from chats · Show") when there are any.
+| Addon | What it does |
+| --- | --- |
+| GitHub event trigger | A signed GitHub webhook (push, pull request, review, issue, comment, release, workflow run, check suite, create, delete), filtered by `owner/repo` and actions, starts a run with the event summary and payload. |
+| API trigger | A `POST` with `Authorization: Bearer <secret>` starts a run; a JSON `{"input": "..."}` (or a text body) is handed to it. |
+| Model and permission mode | Each run's new session uses the task's model and permission mode (only that session; the person's default model does not change), plus a capability profile and the background lane of the model queue when those plugins are there. |
+| Acceptance checks | After the run's turn ends, the task's checks (`@local/vertex-kit/acceptance`: files, Git state, HTTP, PR and CI) run in the session's folder: `verified`, `unverified` (no checks) or `failed`, with the evidence. |
+| Result webhook | After every run, or only after failures: `{title, message, task, run}` in JSON, with ntfy `title` and `tags` headers. |
+| Auto-pause | Three failed runs in a row pause the task; resuming it on dsh's page clears the note. |
 
-## What it does
+There is no separate page. Open a task on dsh's Automation tasks page (or in
+its right-sidebar tab) and its **Rule** tab ends with an **Addons** section:
+the triggers, model, permission mode, checks and result webhook of the task,
+the webhook address and secret, its last runs with their check evidence, and
+an *Edit addons* button. AI drafting of a task is dsh's own: *New* on its page
+opens a chat where the agent writes the task.
 
-- **List**: a card per task with its name, the start of its instructions,
-  status (Active, Paused, Auto-disabled, Ended), triggers and next run; a dot
-  while a run is going. Filter by status, search by name or instructions.
-- **New task**: *Describe it* (one sentence; the default LiteLLM model drafts
-  the name, instructions and schedule, and the form opens with the draft to
-  review) or *Set up manually*.
-- **Form**: name, instructions, permission mode and model (under the
-  instructions, as in the composer), one or more **triggers**, and advanced
-  settings: workspace, connectors, notifications.
-- **Detail**: triggers, next run, model, permissions, workspace, webhook URL
-  and secret, instructions, the last 20 runs with their outcome and an *Open
-  session* link. Actions: Run now, Pause / Resume, Edit, Delete, New secret.
+dsh's task panel has no extension point, so the client finds it in the page
+(the `<aside id=X>` whose tabs are `X-rule-tab` and `X-records-tab`, the
+selected row naming the task in `aria-describedby`, the sidebar tab matched by
+title) and renders the section into the Rule tab through a portal from a
+`shell.overlay` entry. A dsh release that changes that markup needs a check
+here before `engines.dsh` is widened.
 
-### Triggers
+## How it sits on dsh
 
-| Trigger | Fields | Starts a run when |
-| --- | --- | --- |
-| Schedule | `hourly` (minute), `daily`, `weekdays`, `weekly` (ISO weekdays), `monthly` (day, the last day when shorter), `once` (date), each with a time and an IANA zone | the time comes. A run missed while Vertex was down runs once on restart if it is under 12 h late. |
-| GitHub event | events (`push`, `pull_request`, `issues`, ...), optional `owner/repo`, optional actions (`opened, synchronize`) | GitHub posts a signed webhook that passes the filters. The event summary and payload (capped) are added to the instructions. |
-| API | none | something POSTs to the task URL with `Authorization: Bearer <secret>`. A JSON `{"input": "..."}` (or a text body) is added to the instructions. |
+Only public seams of dsh 0.2.3, no dsh file is changed:
 
-A task needs at least one trigger. Webhooks reach Vertex through the gate
-at `POST /__hooks/<login>/<task id>` (`gate/hooks.mjs`): the one route that
-needs no Vertex sign-in, since GitHub cannot sign in. The gate passes it to
-that person's dsh, and this bundle checks the task's own secret (HMAC for
-GitHub, Bearer token for API) before anything runs; anything wrong answers
-404. *New secret* replaces it.
+- Triggers call `schedule.submit(id, {text})` (dsh's source delivery): the
+  run is one more delivery of the task, with dsh's own admission (a task
+  delivers at most once a minute; a busy task answers `202 {ignored}`). A task
+  with only GitHub or API triggers holds a single dsh run on 1 January 9999,
+  which the addons read as "no schedule".
+- The run's settings are applied in the `schedule/resolve-agent` waterfall,
+  when dsh creates the run's session and before it sends the instructions.
+  For a task that creates a session at every run, the session id dsh reserved
+  is read from the Schedule domain the service opened (`schedule.ready`).
+- Outcomes: on `schedule/changed`, a new `lastDelivery` of a task becomes a
+  run, followed in its session until the turn that answers the delivered
+  message ends (at most 6 hours, then `uncertain`).
 
-### A run
+Not carried over from the older Automation tasks plugin: multi-step workflow
+tasks (dsh always sends a prompt to a session; they stay in `tasks.json`),
+the connector subset note (dsh sends the task's prompt as it is), and drafting
+from a sentence (dsh's *New* does it with the agent).
 
-1. Create a session in the task's workspace (or `~/workspace`).
-2. Select the task's model, if set; set its permission mode, if set.
-3. Title the session `<task name> · <date time>`.
-4. Send the instructions (plus the trigger input and the connector note) as
-   the first message.
-5. Follow the admitted turn, then run its acceptance checks after a newly
-   observed completed turn. Record `verified`, `unverified` or `failed` with an
-   evidence receipt. A failed/stopped turn records its error; a blocked or truncated
-   turn never becomes verified. A run that
-   waits on an approval stays `running` until someone answers it in its
-   session; after 6 hours it is no longer followed.
+## Tasks of the older plugin
 
-A task whose scheduled run fails to start three times in a row is
-auto-disabled (Resume turns it back on). A trigger that fires while a run of
-the same task is still going is skipped and recorded.
-
-Connectors: *All connectors* by default. Ticking a subset adds a line to the
-first message asking the agent to use only those; MCP tools stay registered
-for every session, so this is an instruction, not a lock (the form says so).
-
-Notifications: the sidebar already marks a finished session. A webhook URL
-(ntfy, Slack-compatible, Home Assistant...) can also be POSTed after every run
-or only after failures, with `{title, message, task, run}` in JSON and ntfy
-`title` / `tags` headers.
+At its first start, the bundle moves the tasks of the older Automation tasks
+plugin (`$DSH_HOME/automations/tasks.json`) into dsh's list: same name,
+instructions and schedule, a new session at every run in the same workspace,
+paused when they were paused or disabled, with their triggers, model,
+permission mode, checks, webhook, secret and run history as addons. Their
+webhook address stays the same. The file is renamed
+`tasks.moved-to-dsh.json`; workflow tasks stay in `tasks.json`.
 
 ## HTTP API
 
-Everything is behind dsh's own auth (the dsh cookie the gate sets), except
-the hook route reached through the gate's `/__hooks/` door.
+Kept for the iPhone and Mac apps, the project settings and the gate. Behind
+dsh's own auth, except the hook route, reached through the gate's
+`POST /__hooks/<login>/<task>` door (`gate/hooks.mjs`).
 
 | Route | Body | Answer |
 | --- | --- | --- |
 | `GET /api/automations/state` | | `{tasks: Task[], options}` |
-| `POST /api/automations/act` | `{action: 'create', task}` | `{task}` |
+| `POST /api/automations/act` | `{action: 'create', task}` | `{task}` (a dsh task, its addons) |
 | | `{action: 'update', id, task}` (partial) | `{task}` |
 | | `{action: 'pause' \| 'resume' \| 'rotate', id}` | `{task}` |
 | | `{action: 'run', id, input?}` | `{run, task}` |
+| | `{action: 'verify', id, runId}` | `{run, task}` |
 | | `{action: 'delete', id}` | `{deleted}` |
-| `POST /api/automations/draft` | `{description, timeZone?}` | `{draft: {name, prompt, schedule}}` |
 | `POST /api/automations/hook?task=<id>` | GitHub webhook or API call | `202 {ok, run}`, `202 {ok, ignored}`, `200 {pong}` or `404` |
 
-Errors answer `{error}` with 400 (bad input) or 500.
+`Task`: `id` (dsh's), `name`, `prompt`, `status` (`active | paused | disabled
+| ended`; `disabled` = paused by the addons), `schedule` (the kit's rule:
+hourly, daily, weekdays, weekly, monthly, once; or null), `custom` (true when
+dsh's timing is one the rules cannot say), `github`, `api`, `secret`,
+`permission`, `model`, `workspaceId`, `cwd`, `target`, `checks`, `notify`,
+`projectId`, `capabilityProfileId`, `nextRunAt`, `runs` (newest first: `{id,
+trigger: schedule | manual | github | api, startedAt, finishedAt, status:
+running | verified | unverified | failed | uncertain | interrupted, sessionId,
+error, receipt}`), `running`, `label`, `hookPath`, `disabledReason`,
+`createdAt`, `updatedAt`.
 
-`Task`: `id`, `name`, `prompt`, `status` (`active | paused | disabled |
-ended`), `schedule` (rule above, or null), `github` (`{events, repo,
-actions}` or null), `api` (bool), `secret`, `permission` (preset or null for
-the default), `model` (`{provider, model}` or null), `workspaceId`,
-`connectors` (null = all, or names), `notify` (`{mode: never | failure |
-always, url}`), `nextRunAt`, `runs` (newest first: `{id, trigger: schedule |
-manual | github | api, startedAt, finishedAt, status: starting | running |
-verified | unverified | failed | skipped | interrupted | uncertain, sessionId, error}`), `running`,
-`label`, `hookPath`, `disabledReason`, `createdAt`, `updatedAt`.
-
-`options`: `timeZone` (Host), `githubEvents`, `models` (`{provider,
-providerName, model, name}`), `defaultModel`, `permissions` (`{value, name,
-approval: ask | never}`), `defaultPermission`, `workspaces` (`{id, title,
-path}`), `connectors` (`{name, enabled}`), `reminders` (active dsh reminder
-count).
+A rule becomes dsh's `daily`, `weekly` (weekdays), `cron` (hourly, monthly),
+`rrule` (the 31st: the last day of the month) or `at` (once). dsh's own
+guided rules read back as rules.
 
 ## Storage
 
-`$DSH_HOME/automations/tasks.json` (file 0600, directory 0700, atomic
-writes): one per person, like the rest of their dsh. One timer for the
-earliest next run, re-armed at least hourly.
+`$DSH_HOME/automations/addons.json` (file 0600, directory 0700, atomic
+writes): the addons by dsh task id. The addons of a task deleted on dsh's page
+go with it.
 
 ## Tests
 
-`node plugins/automations/automations/test.mjs`: schedule math (zones, DST gap and overlap,
-short months), task checks, hook verification.
-
-## Verified outcomes and capability profiles
-
-Tasks can carry `checks`, a list of independent acceptance checks implemented by
-the kit (`@local/vertex-kit/acceptance`). The form offers file presence/content, clean Git state and HTTP
-status checks; the API additionally accepts JSON equality, SHA-256, Git commit,
-HTTP JSON and PR/CI checks. The kit (`@local/vertex-kit/acceptance`, in hiboute/vertex) defines their contract.
-
-A run copies its checks at admission. When its turn finishes normally, the Host
-runs those checks in the session's resolved worktree. `verified` means every
-configured check passed; `failed` means a check failed; `unverified` means there
-were no checks or evidence was unavailable. Agent idleness alone is not proof of
-completion. Existing historical `done` records are preserved. Each new run keeps
-its structured receipt, displayed in run history. A six-hour observation timeout
-is `uncertain`, because the agent may still be running.
-
-`capabilityProfileId` optionally binds an enforced capability profile before the
-first prompt. If enforcement is unavailable, the run fails before dispatch. The
-existing `connectors` note remains an instruction, not an enforcement mechanism.
-When the Compute lab plugin is active, automation sessions enter its background lane.
-
-`POST /api/automations/act {action:'verify',id,runId}` independently checks a past
-run again. `node automations/verification.test.mjs` tests the complete run lifecycle,
-immutable admitted checks, actual filesystem evidence and capability binding.
-
-A task may instead select `workflow: {id,version,inputs}`. Schedule, GitHub and API
-triggers then run that immutable Missions workflow version and mirror its receipt
-and `workflowRunId`. Its fixed typed inputs are used; trigger payload text is not
-automatically mapped into workflow inputs. Execution settings and checks belong
-to the workflow steps; conflicting task-level settings are rejected.
+`node plugins/automations/automations/test.mjs`: rules to dsh timings and
+back, task checks, hook verification, the move of older tasks.
