@@ -47,6 +47,11 @@ picked next to the chip, as before.
 3. The last pick is remembered per browser: a new blank session in the same
    first folder gets the same environment again.
 
+A project chat (the `coordinator` preset of `@local/project-threads`) is a
+blank session until its first message, but not a new session of the person's:
+the picker shows no chips there and applies no remembered environment,
+repository or sandbox to it, so it stays in its project's folder.
+
 A session's environment is fixed once its first turn has started (409); only a move (below) changes it later.
 SSH destination, variables and setup are snapshotted at bind time. Editing or deleting
 the environment never retargets an existing remote session. Starting SSH preflights

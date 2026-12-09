@@ -29,7 +29,7 @@ slots:{inject(name,fn){return fn()},register(slot,C){if(slot.name==='conversatio
 uiWorkspace:{openWorkspace:async(id)=>{window.opened.push(id)}}};
 window.opened=[];
 window.__ModuleLoader__={load(def){def.factory((n)=>{if(n==='react')return React;if(n==='react-dom')return ReactDOM;throw Error(n)}).apply(ctx)}};
-window.__mount=()=>{const sessions={byId:{s1:{blank:true,cwd:'/data/home/GIT/infra'}}};const useSessions=(sel)=>sel(sessions);
+window.__mount=()=>{const sessions={byId:{s1:{blank:true,cwd:'/data/home/GIT/infra',projectionValues:{agentPreset:'standard'}}}};const useSessions=(sel)=>sel(sessions);
 createRoot(document.getElementById('slot')).render(React.createElement(Picker,{sessionId:'s1',useSessions,...inject()}))};
 window.__mountDock=()=>{const sessions={byId:{s2:{blank:false}}};const useSessions=(sel)=>sel(sessions);const el=document.createElement('div');el.style.cssText='position:fixed;left:40px;top:520px;width:720px';document.body.appendChild(el);
 createRoot(el).render(React.createElement(Dock,{sessionId:'s2',useSessions,...dockInject()}))};
