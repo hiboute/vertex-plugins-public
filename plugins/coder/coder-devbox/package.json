@@ -1,6 +1,6 @@
 {
   "name": "@local/coder-devbox",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "private": true,
   "type": "module",
   "description": "The Coder dev box in the new-session environment picker (a harness-devbox workspace with Docker, reached over SSH), and the Coder workspace card of each project. Runs in each person's dsh with their own Coder token.",

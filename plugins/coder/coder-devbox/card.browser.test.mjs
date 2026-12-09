@@ -67,6 +67,14 @@ test('Coder workspace card: create, the steps of a start, ready with its buttons
   const git = async (args) => args[0] === '-C' ? { stdout: 'git@github.com:acme/webshop.git\n' } : { stdout: 'abc HEAD' }
   registerProjectRoutes(ctx, createProjectCard({ knowledge: provided.projectKnowledge, url: 'http://door/coder', token: 'k', env: { DSH_HOME: join(temp, 'dsh'), HARNESS_USER: 'ada' }, fetch: door, git }))
 
+  // The core's git-workspace routes, as a person signed in through the server's GitHub App sees them: two pages.
+  const repoPage = (n) => n === 1
+    ? { repos: [{ fullName: 'acme/webshop', private: true, description: 'The shop' }, { fullName: 'acme/infra', private: true, description: 'Servers, DNS and backups' }], hasMore: true, page: 1 }
+    : { repos: [{ fullName: 'ada/dotfiles', private: false, description: 'My shell setup' }, { fullName: 'ada/notes', private: false, description: '' }], hasMore: false, page: 2 }
+  const repoPages = []
+  routes.set('/api/git-workspace/repos', { fetch: async (request) => { const n = Number(new URL(request.url).searchParams.get('page')); repoPages.push(n); return Response.json(repoPage(n)) } })
+  routes.set('/api/git-workspace/auth', { fetch: async () => Response.json({ signedIn: true, login: 'ada', source: 'stored', via: 'harness-sign-in', scopes: '' }) })
+
   const loader = 'window.started=[];window.__ModuleLoader__={load(entry){const plugin=entry.factory((name)=>{if(name==="react")return React;throw new Error(name)});plugin.apply({uiWorkspace:{openSession(){},startSession(){}},layout:{selectPanel(){}},slots:{inject(name,fn){fn()},register(meta,component){if(meta.name==="main"&&meta.key==="projects"){ReactDOM.createRoot(document.getElementById("root")).render(React.createElement(component,meta.inject()))}return ()=>{}}}})}}'
   const html = `<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"></head><body style="margin:0;font-family:system-ui,sans-serif"><div id="root" style="height:100vh"></div><script src="/react.js"></script><script src="/react-dom.js"></script><script>${loader}</script><script src="/client.js"></script><script src="/card.js"></script></body></html>`
   const server = createServer(async (req, res) => {
@@ -110,6 +118,41 @@ test('Coder workspace card: create, the steps of a start, ready with its buttons
     await card.getByRole('button', { name: 'Change' }).click()
     await card.getByRole('group', { name: 'Template' }).getByRole('button', { name: 'Node' }).waitFor()
     if (shots) await page.screenshot({ path: join(shots, 'card-change-desktop.png') })
+
+    // The repository: the person's own repositories listed (both pages), filtered as they type, picked with a click.
+    const repo = card.getByRole('combobox', { name: /^Repository/ })
+    await repo.click()
+    const list = card.getByRole('listbox', { name: 'Your GitHub repositories' })
+    await list.getByRole('option', { name: /ada\/notes/ }).waitFor()
+    assert.deepEqual(repoPages, [1, 2])
+    await list.getByText(/GitHub app you signed in with/).waitFor()
+    if (shots) await page.screenshot({ path: join(shots, 'card-repo-list-desktop.png') })
+    await repo.fill('infra')
+    assert.equal(await list.getByRole('option').count(), 2)
+    if (shots) await page.screenshot({ path: join(shots, 'card-repo-filter-desktop.png') })
+    await list.getByRole('option', { name: /acme\/infra/ }).click()
+    assert.equal(await repo.inputValue(), 'https://github.com/acme/infra.git')
+    assert.equal(await list.count(), 0)
+    // Any other address can still be typed; Escape closes the list and keeps it.
+    await repo.fill('git@gitlab.com:ada/other.git')
+    await card.getByText(/None of your repositories matches/).waitFor()
+    await repo.press('Escape')
+    assert.equal(await repo.inputValue(), 'git@gitlab.com:ada/other.git')
+    // The keyboard: down to the first match, Enter picks it; the empty row empties it.
+    await repo.fill('acme/web')
+    await repo.press('Enter')
+    assert.equal(await repo.inputValue(), 'https://github.com/acme/webshop.git')
+    await repo.click()
+    await list.getByRole('option', { name: 'Empty workspace (no repository)' }).click()
+    assert.equal(await repo.inputValue(), '')
+    await repo.click()
+    await list.getByRole('option', { name: /acme\/webshop/ }).click()
+    // The dotfiles field lists the same repositories, without .git.
+    const dot = card.getByRole('combobox', { name: 'Dotfiles repository (optional)' })
+    await dot.fill('dotf')
+    await card.getByRole('option', { name: /ada\/dotfiles/ }).click()
+    assert.equal(await dot.inputValue(), 'https://github.com/ada/dotfiles')
+    assert.deepEqual(repoPages, [1, 2])
     await card.getByRole('button', { name: 'Done' }).click()
     await card.getByRole('button', { name: 'Create workspace' }).click()
     assert.equal(coder.w.repoUrl, 'https://github.com/acme/webshop.git')
@@ -131,7 +174,7 @@ test('Coder workspace card: create, the steps of a start, ready with its buttons
     await page.getByRole('textbox', { name: 'Instructions' }).fill('Answer in French.')
     await page.getByRole('button', { name: 'Save', exact: true }).click()
     await page.reload()
-    await page.getByRole('button', { name: /Webshop/ }).click()
+    await page.getByRole('button', { name: /^Webshop Last active/ }).click()
     await card.getByRole('button', { name: 'Apply (restart)' }).waitFor()
     if (shots) await page.screenshot({ path: join(shots, 'card-changed-desktop.png') })
     await card.getByRole('button', { name: 'Apply (restart)' }).click()
