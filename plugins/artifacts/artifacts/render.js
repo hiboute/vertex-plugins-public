@@ -105,11 +105,18 @@ export function markdownHtml(source) {
   return out.join('\n');
 }
 
-const STYLE = ':root{color-scheme:light dark}body{margin:0;padding:32px clamp(16px,5vw,56px) 64px;font:16px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;color:#1f1f1f;background:#fff;max-width:820px;margin-inline:auto}'
-  + 'h1,h2,h3,h4{font-family:ui-serif,Georgia,"Times New Roman",serif;font-weight:600;line-height:1.25;margin:1.6em 0 .6em}h1{font-size:2em;margin-top:.4em}h2{font-size:1.5em}h3{font-size:1.2em}'
-  + 'a{color:#2a62d1}code{font:13.5px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;background:#f2f1ee;border-radius:4px;padding:.1em .35em}pre{background:#f6f5f2;border-radius:8px;padding:14px 16px;overflow:auto}pre code{background:none;padding:0}'
-  + 'blockquote{margin:1em 0;padding:.2em 1em;border-left:3px solid #d8d6cf;color:#555}table{border-collapse:collapse;margin:1em 0;display:block;overflow:auto}th,td{border:1px solid #e2e0da;padding:6px 10px}th{background:#f6f5f2}img{max-width:100%}hr{border:0;border-top:1px solid #e2e0da;margin:2em 0}li.task{list-style:none;margin-left:-1.3em}'
-  + '@media (prefers-color-scheme:dark){body{color:#e6e6e6;background:#1e1e1e}a{color:#8ab4ff}code,pre,th{background:#2a2a2a}blockquote{border-color:#444;color:#bbb}th,td,hr{border-color:#3a3a3a}}';
+/**
+ * The style of a rendered Markdown or text page. Its colours and fonts are --vx-* properties with
+ * light and dark defaults; the web viewer appends THEME_MARK's rule with the app's theme tokens
+ * (client.js themedPage), so the page follows dark mode and themes such as L'Oréal's.
+ */
+export const THEME_MARK = '/*vx-theme*/';
+const STYLE = THEME_MARK + ':root{color-scheme:light dark;--vx-bg:#fff;--vx-fg:#1f1f1f;--vx-muted:#555;--vx-border:#e2e0da;--vx-soft:#f6f5f2;--vx-code:#f2f1ee;--vx-link:#2a62d1;--vx-font:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;--vx-head:ui-serif,Georgia,"Times New Roman",serif}'
+  + '@media (prefers-color-scheme:dark){:root{--vx-bg:#1e1e1e;--vx-fg:#e6e6e6;--vx-muted:#bbb;--vx-border:#3a3a3a;--vx-soft:#2a2a2a;--vx-code:#2a2a2a;--vx-link:#8ab4ff}}'
+  + 'html{background:var(--vx-bg)}body{margin:0;padding:32px clamp(16px,5vw,56px) 64px;font:16px/1.65 var(--vx-font);color:var(--vx-fg);background:var(--vx-bg);max-width:820px;margin-inline:auto}'
+  + 'h1,h2,h3,h4{font-family:var(--vx-head);font-weight:600;line-height:1.25;margin:1.6em 0 .6em}h1{font-size:2em;margin-top:.4em}h2{font-size:1.5em}h3{font-size:1.2em}'
+  + 'a{color:var(--vx-link)}code{font:13.5px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--vx-code);border-radius:4px;padding:.1em .35em}pre{background:var(--vx-soft);border-radius:8px;padding:14px 16px;overflow:auto}pre code{background:none;padding:0}'
+  + 'blockquote{margin:1em 0;padding:.2em 1em;border-left:3px solid var(--vx-border);color:var(--vx-muted)}table{border-collapse:collapse;margin:1em 0;display:block;overflow:auto}th,td{border:1px solid var(--vx-border);padding:6px 10px}th{background:var(--vx-soft)}img{max-width:100%}hr{border:0;border-top:1px solid var(--vx-border);margin:2em 0}li.task{list-style:none;margin-left:-1.3em}';
 const CODE_STYLE = 'body{margin:0;background:#1b1b1d;color:#e4e4e7}pre{margin:0;padding:18px 20px;font:13px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace;white-space:pre;tab-size:2}.n{display:inline-block;width:3.2em;color:#6b6b73;user-select:none;text-align:right;margin-right:1.2em}';
 
 const page = (title, style, body) => '<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' + esc(title) + '</title><style>' + style + '</style></head><body>' + body + '</body></html>';

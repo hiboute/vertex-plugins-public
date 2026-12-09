@@ -44,6 +44,15 @@
     const SHEET_CHARTS = [['bar', 'Bar chart'], ['line', 'Line chart'], ['pie', 'Pie chart']];
     const SHEET_MAX_IMPORT = 20 * 1024 * 1024;
     const sToday = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+    // A filled cell with no text colour of its own: dark text on a light fill, white on a dark one,
+    // whatever the theme's text colour (a light header fill in dark mode was unreadable).
+    function inkOn(fill) {
+      const m = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(String(fill ?? '').trim());
+      if (!m) return undefined;
+      const hex = m[1].length === 3 ? m[1].replace(/./g, '$&$&') : m[1];
+      const [r, g, b] = [0, 2, 4].map((i) => parseInt(hex.slice(i, i + 2), 16));
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b > 140 ? '#1f1f1f' : '#ffffff';
+    }
     const sIcon = (d, extra) => h('svg', {width: 16, height: 16, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': 'true'}, h('path', {d}), extra || null);
     const SIDE_CSS = {t: 'borderTop', r: 'borderRight', b: 'borderBottom', l: 'borderLeft'};
     // A file as base64 (the import route takes JSON).
@@ -464,7 +473,7 @@
           const inBox = r >= box.r1 && r <= box.r2 && c >= box.c1 && c <= box.c2;
           const isAct = r === sel.r && c === sel.c;
           const cls = [shown && shown.k !== 's' && !cell?.a ? shown.k : '', inBox && (box.r1 !== box.r2 || box.c1 !== box.c2) ? 'in' : '', isAct ? 'act' : '', marked.has(key) ? 'cm' : ''].filter(Boolean).join(' ');
-          const style = cell ? {fontWeight: cell.b ? 600 : undefined, fontStyle: cell.i ? 'italic' : undefined, textDecoration: cell.u ? 'underline' : undefined, color: cell.c, background: cell.f, textAlign: cell.a} : null;
+          const style = cell ? {fontWeight: cell.b ? 600 : undefined, fontStyle: cell.i ? 'italic' : undefined, textDecoration: cell.u ? 'underline' : undefined, color: cell.c || inkOn(cell.f), background: cell.f, textAlign: cell.a} : null;
           if (cell?.bd) for (const k of cell.bd) style[SIDE_CSS[k]] = '1px solid #1f1f1f';
           const editing = edit && !edit.bar && edit.c === c && edit.r === r;
           const isDate = cell?.ty === 'date';
@@ -724,7 +733,7 @@
       if (!p?.rows) return h('div', {className: 'vxa-thumb page'}, item.title);
       return h('div', {style: {position: 'absolute', inset: '14px 10px 0', background: '#fff', borderRadius: '4px 4px 0 0', boxShadow: '0 1px 6px rgba(0,0,0,.12)', overflow: 'hidden'}},
         h('table', {style: {borderCollapse: 'collapse', width: '100%', tableLayout: 'fixed', font: '8px/1.2 -apple-system,sans-serif', color: '#1f1f1f'}},
-          h('tbody', null, p.rows.map((row, r) => h('tr', {key: r}, row.map((c, k) => h('td', {key: k, style: {border: '1px solid #e2e0da', padding: '3px 4px', height: 14, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', fontWeight: c.b ? 600 : 400, background: c.f || (r === 0 ? '#f6f5f2' : undefined), textAlign: c.k === 'n' ? 'right' : 'left', color: c.k === 'e' ? '#c0392b' : undefined}}, c.t)))))),
+          h('tbody', null, p.rows.map((row, r) => h('tr', {key: r}, row.map((c, k) => h('td', {key: k, style: {border: '1px solid #e2e0da', padding: '3px 4px', height: 14, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', fontWeight: c.b ? 600 : 400, background: c.f || (r === 0 ? '#f6f5f2' : undefined), textAlign: c.k === 'n' ? 'right' : 'left', color: c.k === 'e' ? '#c0392b' : inkOn(c.f || (r === 0 ? '#f6f5f2' : undefined))}}, c.t)))))),
         p.tabs > 1 ? h('div', {style: {position: 'absolute', left: 6, bottom: 4, font: '8px sans-serif', color: '#1e8449'}}, p.tab + ' +' + (p.tabs - 1)) : null);
     }
     KINDS.sheet = {label: 'Sheets', order: 3, beta: true, Editor: ({id, onClose, embedded}) => h(SheetEditor, {id, onClose, embedded}), Thumb: SheetThumb};

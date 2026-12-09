@@ -58,8 +58,24 @@ const shown = new Map();
 export function openHereText(a) {
   const tool = OPEN_TOOLS[a.type];
   const name = OPEN_NAMES[a.type] ?? 'artifact';
-  return 'This chat is open beside the ' + name + ' ' + JSON.stringify(String(a.title ?? '').slice(0, 120)) + ' (id ' + a.id + '), which the person sees and edits next to you. '
-    + 'Unless they ask for something new, work in it: read it, then change it with the ' + (tool ?? 'artifact') + ' tool' + (tool ? ' (id ' + a.id + ')' : '') + '; do not create another ' + name + '.';
+  const using = 'the ' + (tool ?? 'artifact') + ' tool' + (tool ? ' (id ' + a.id + ')' : '');
+  return 'This chat is open beside the ' + name + ' ' + JSON.stringify(String(a.title ?? '').slice(0, 120)) + ' (id ' + a.id + '), which the person sees and edits next to you; it may still be empty. '
+    + 'Whatever they ask you to write, draft, make or change here (a draft, a poem, a table, slides...), put it in this ' + name + ': read it, then change it with ' + using + '. '
+    + 'Do not answer with the content in the chat, and do not create another ' + name + ' or publish an artifact, unless they ask for a separate new one; reply in a sentence with what you put in it.';
+}
+
+/**
+ * The `new` parameter every creating tool gets, and the refusal a creation meets in a chat opened
+ * beside an artifact of the same kind (or, for `artifact` publish, beside any editable artifact):
+ * the model learns to write into the open one, and can still make a new one when asked to.
+ */
+export const NEW_PARAM = {type: 'boolean', description: 'create, publish: true only when the person asked for a separate new one although this chat is open beside another.'};
+export function openRefusal(open, action) {
+  const tool = OPEN_TOOLS[open.type] ?? TOOL;
+  const name = OPEN_NAMES[open.type] ?? 'artifact';
+  return 'This chat is open beside the ' + name + ' ' + JSON.stringify(String(open.title ?? '').slice(0, 120)) + ' (id ' + open.id + '), which the person is looking at. '
+    + 'Write into it instead of making a new one: call ' + tool + ' with action read and id ' + open.id + ', then action edit' + (tool === TOOL ? ' (update)' : '') + '. '
+    + 'Only if the person asked for a separate new one, call ' + action + ' again with new: true.';
 }
 
 export function artifactTool(service, where, docs = null) {
@@ -203,14 +219,37 @@ export function apply(ctx) {
       name: 'artifacts:open-here',
       order: 9600,
       interpolate: false,
+      // A chat (chat-mode's preset) turns optional runtime context off; this one must stay.
+      required: true,
       text: (context) => {
-        const sessionId = context?.agent?.session?.header?.id;
+        const sessionId = context?.agent?.session?.header?.id ?? context?.session?.header?.id;
         if (Date.now() - openStamp > 30_000) void refreshOpen();
         const a = sessionId ? openHere.get(sessionId) : null;
         return a ? openHereText(a) : '';
       },
     });
   });
+  // A creating call in a chat opened beside an artifact of that kind (type null: the artifact
+  // tool's publish, beside any editable artifact) is refused once with what to do instead.
+  // Only a chat the viewer opened beside an artifact (POST /api/artifacts/chat) is guarded, not
+  // every chat that once made one.
+  const openOf = async (sessionId) => {
+    if (!sessionId || !shown.has(sessionId)) return null;
+    if (!openHere.has(sessionId) || Date.now() - openStamp > 30_000) await refreshOpen();
+    const open = openHere.get(sessionId);
+    return open?.id === shown.get(sessionId) ? open : null;
+  };
+  function guardOpen(spec, type) {
+    const action = type === null ? 'publish' : 'create';
+    return {...spec, parameters: {...spec.parameters, new: NEW_PARAM}, execute: async (args, exec) => {
+      if (args?.action === action && args.new !== true) {
+        const open = await openOf(exec?.agent?.session?.header?.id);
+        if (open && (type === null ? Object.hasOwn(OPEN_TOOLS, open.type) : open.type === type)) throw new Error(openRefusal(open, spec.name + ' ' + action));
+      }
+      const {new: _new, ...rest} = args ?? {};
+      return spec.execute(rest, exec);
+    }};
+  }
   // The other editable kinds (kinds/): Slides, Sheets, Design, Data, Whiteboard.
   const workspace = createWorkspace({service, optional, docs});
   workspace.routes(route, body);
@@ -291,9 +330,9 @@ export function apply(ctx) {
     registry = child.tools;
     child.effect?.(() => () => { if (registry === child.tools) registry = null; });
     const {defineTool} = await import('@deepseek-ai/dsh-tools');
-    child.tools.register(defineTool(artifactTool(service, where, docs)));
-    child.tools.register(defineTool(docs.tool()));
-    for (const k of kinds) { const spec = k.tool(); if (spec) child.tools.register(defineTool(spec)); }
+    child.tools.register(defineTool(guardOpen(artifactTool(service, where, docs), null)));
+    child.tools.register(defineTool(guardOpen(docs.tool(), 'doc')));
+    for (const k of kinds) { const spec = k.tool(); if (spec) child.tools.register(defineTool(guardOpen(spec, k.type))); }
     child.tools.register(defineTool(workspace.tool()));
   });
 }

@@ -47,6 +47,17 @@ open, go back through and share.
   line numbers, images and PDF shown as they are. The viewer puts the document in
   an iframe `srcdoc` sandboxed without `allow-same-origin` (iOS: a WKWebView with
   no base URL). The gate does not add its account bar to `/api/artifacts/` pages.
+  A Markdown or text page takes its colours and fonts from `--vx-*` properties;
+  the web viewer writes the app's theme tokens into them (`themedPage`), so the
+  page follows dark mode and themes.
+- The chat beside an editable artifact (a doc, sheet, deck, design, dashboard or
+  whiteboard, opened with `POST /api/artifacts/chat`) is a Chat. Every turn tells
+  the agent which artifact is open (`artifacts:open-here`, a required prompt
+  context: the chat preset turns optional context off), and a `create` of that
+  kind, or an `artifact` publish, is refused once with the id to write into; the
+  agent passes `new: true` only when the person asked for a separate new one.
+  In the chat, a tool call is a line ("Made", "Updated", "Writing into the open
+  doc"); the card is under the answer.
 
 ## Connectors in a page (connectors.js)
 

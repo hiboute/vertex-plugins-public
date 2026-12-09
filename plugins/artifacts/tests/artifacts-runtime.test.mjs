@@ -27,7 +27,7 @@ async function createProfile(home) {
   const profile = join(home, 'profiles/web');
   await mkdir(join(profile, 'node_modules/@local'), { recursive: true });
   const pkg = { name: 'dsh-profile-web', private: true, dependencies: {}, dsh: { profile: { bundles: ['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app'] } } };
-  for (const [name, target] of [['@local/project-memory', join(ROOT, 'projects/project-memory')], ['@local/project-threads', join(ROOT, 'projects/project-threads')], ['@local/artifacts', join(ROOT, 'artifacts/artifacts')], ['@local/artifacts-test', join(HERE, 'artifacts-fixture')]]) {
+  for (const [name, target] of [['@local/project-memory', join(ROOT, 'projects/project-memory')], ['@local/project-threads', join(ROOT, 'projects/project-threads')], ['@local/artifacts', join(ROOT, 'artifacts/artifacts')], ['@local/chat-mode', join(ROOT, 'chat/chat-mode')], ['@local/artifacts-test', join(HERE, 'artifacts-fixture')]]) {
     assert.equal(JSON.parse(await readFile(join(target, 'package.json'), 'utf8')).name, name);
     await symlink(target, join(profile, 'node_modules', name));
     pkg.dependencies[name] = 'link:' + target;
@@ -253,6 +253,77 @@ test('artifacts in pinned dsh: publish, edit, card, viewer, project and Artifact
       assert.match(call.openHere ?? '', new RegExp('whiteboard "Open board" \\(id ' + boardId + '\\)'));
       // Another chat gets no such context.
       assert.equal((await fixture({ action: 'calls' })).calls.slice(0, before).some((c) => c.openHere), false);
+    });
+
+    // The editor's chat is a Chat (chat-mode's preset, which turns optional context off). For every
+    // kind, a new blank one opened with its chat: the model is told it is open, and a creating call
+    // is refused with the id to write into, so nothing new is made.
+    for (const [kind, tool, route] of [['doc', 'doc', 'doc'], ['sheet', 'sheet', 'sheet'], ['slides', 'slides', 'slides'], ['design', 'design', 'design'], ['data', 'dashboard', 'data'], ['whiteboard', 'whiteboard', 'whiteboard'], ['doc', 'artifact', 'doc']]) {
+      await t.test(`a chat opened beside a blank ${kind} writes into it (${tool})`, async () => {
+        const made = await api(page, `/api/artifacts/${route}/create`, {});
+        const id = made.artifact?.id ?? made.id;
+        assert.ok(id, 'a blank one is made');
+        const { sessionId: chat } = await api(page, '/api/artifacts/chat', { id });
+        const before = (await fixture({ action: 'calls' })).calls.length;
+        const count = (await api(page, '/api/artifacts/list')).artifacts.length;
+        await fixture({ action: 'session.prompt', sessionId: chat, text: `FILL ${tool}` });
+        const first = await until('the chat turn', async () => (await fixture({ action: 'calls' })).calls.slice(before).find((c) => c.lastText.includes(`FILL ${tool}`)));
+        assert.ok(first.tools.includes(tool), `the chat has the ${tool} tool: ${first.tools.join(', ')}`);
+        assert.match(first.openHere ?? '', new RegExp('\\(id ' + id + '\\)'));
+        const refused = await until('the refusal', async () => (await fixture({ action: 'calls' })).calls.slice(before).find((c) => c.last === 'tool' && c.lastText.includes('Write into it instead')));
+        assert.match(refused.lastText, new RegExp('id ' + id + ', then action edit'));
+        if (tool === 'doc' || tool === 'artifact') {
+          await until('the poem in the open doc', async () => (await api(page, `/api/artifacts/doc?id=${id}`)).doc.blocks.some((b) => /lamp you left on/.test(JSON.stringify(b))));
+        }
+        await until('the turn ended', async () => (await fixture({ action: 'calls' })).calls.slice(before).some((c) => c.last === 'tool' && !c.lastText.includes('Write into it instead')) || tool !== 'doc');
+        assert.equal((await api(page, '/api/artifacts/list')).artifacts.length, count, 'no new artifact');
+      });
+    }
+
+    await t.test('web: the editor chat shows one card, no error, and the doc filled in', async () => {
+      const made = await api(page, '/api/artifacts/doc/create', {});
+      const id = made.artifact.id;
+      await page.evaluate((id) => window.__vxOpenArtifact({ id }), id);
+      const { sessionId: chat } = await api(page, '/api/artifacts/chat', { id });
+      await fixture({ action: 'session.prompt', sessionId: chat, text: 'FILL artifact' });
+      await until('the poem in the open doc', async () => (await api(page, `/api/artifacts/doc?id=${id}`)).doc.blocks.some((b) => /lamp you left on/.test(JSON.stringify(b))));
+      // The open editor shows what the agent wrote, without a reload.
+      await page.locator('[data-testid="artifact-pane"], body').getByText('All winter the lamp you left on.').first().waitFor({ timeout: 20_000 });
+      // The work folds under "Completed in"; opened, the refused creation reads as a step, not an error.
+      await page.getByText(/^Completed in/).last().click();
+      await page.getByText('Called tools').last().click();
+      await page.locator('[data-testid="artifact-tool-redirect"]').first().waitFor({ timeout: 20_000 });
+      assert.match(await page.locator('[data-testid="artifact-tool-redirect"]').first().innerText(), /Writing into the open doc/);
+      assert.equal(await page.getByText('Artifact not saved').count(), 0);
+      await page.locator('[data-testid="artifact-turn"] [data-testid="artifact-card"]').first().waitFor({ timeout: 20_000 });
+      const turn = page.locator('[data-testid="artifact-turn"]').last();
+      assert.equal(await turn.locator('[data-testid="artifact-card"]').count(), 1);
+      assert.equal(await page.locator('.vxa-card[data-testid="artifact-tool-card"]').count(), 0, 'the tool row is a line, not a second card');
+      await until('the chat is idle', async () => (await api(page, `/api/artifacts/chat-status?id=${id}`)).running === false);
+      if (shots) await page.screenshot({ path: join(shots, 'web-doc-chat.png') });
+    });
+
+    await t.test('web: a Markdown artifact and a filled sheet cell follow the theme', async () => {
+      // A theme (as the L'Oréal one or dark mode) sets dsh's tokens on the page.
+      await page.evaluate(() => { for (const [k, v] of [['--dsw-alias-bg-base', 'rgb(12, 20, 40)'], ['--dsw-alias-label-primary', 'rgb(240, 230, 250)'], ['--dsw-font-family', 'Courier New']]) document.body.style.setProperty(k, v); document.body.style.color = 'rgb(240, 230, 250)'; });
+      await page.evaluate((id) => window.__vxOpenArtifact({ id }), artifact.id);
+      const frame = page.frameLocator('[data-testid="artifact-frame"]');
+      await frame.locator('h1').waitFor({ timeout: 20_000 });
+      const look = await frame.locator('body').evaluate((b) => { const s = getComputedStyle(b); return { bg: s.backgroundColor, fg: s.color, font: s.fontFamily, head: getComputedStyle(document.querySelector('h1')).fontFamily }; });
+      assert.equal(look.bg, 'rgb(12, 20, 40)');
+      assert.equal(look.fg, 'rgb(240, 230, 250)');
+      assert.match(look.head, /Courier New/);
+      if (shots) await page.screenshot({ path: join(shots, 'web-viewer-themed.png') });
+      const sheet = await api(page, '/api/artifacts/sheet/create', { title: 'Header fill' });
+      const tab = sheet.sheet.tabs[0].id;
+      await api(page, '/api/artifacts/sheet/ops', { id: sheet.artifact.id, ops: [{ op: 'set', tab, cells: { A1: 'Name' } }, { op: 'style', tab, range: 'A1', s: { f: '#f2f1ee', b: true } }] });
+      await page.evaluate((id) => window.__vxOpenArtifact({ id }), sheet.artifact.id);
+      const cell = page.locator('[data-testid="sheet-grid"]').getByText('Name', { exact: true }).first();
+      await cell.waitFor({ timeout: 20_000 });
+      const ink = await cell.evaluate((el) => { let e = el; while (e && !e.style.background) e = e.parentElement; return getComputedStyle(e ?? el).color; });
+      assert.equal(ink, 'rgb(31, 31, 31)', 'dark text on the light fill');
+      if (shots) await page.screenshot({ path: join(shots, 'web-sheet-header.png') });
+      await page.evaluate(() => document.body.removeAttribute('style'));
     });
   } catch (error) {
     if (host) console.error(host.diagnostics());

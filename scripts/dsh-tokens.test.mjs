@@ -22,7 +22,7 @@ const files = [];
 test('plugins read only theme tokens that dsh defines', () => {
   const unknown = [];
   for (const file of files) {
-    for (const [, name] of readFileSync(file, 'utf8').matchAll(/var\(\s*(--dsw-(?:alias|specific|font)-[a-zA-Z0-9-]+)/g)) {
+    for (const [, name] of readFileSync(file, 'utf8').matchAll(/(?:var\(\s*|['"])(--dsw-(?:alias|specific|font)-[a-zA-Z0-9-]+)/g)) {
       if (!known.has(name)) unknown.push(`${relative(root, file)}: ${name}`);
     }
   }
