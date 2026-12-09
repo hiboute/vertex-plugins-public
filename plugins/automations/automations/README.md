@@ -14,11 +14,19 @@ its deliveries are listed. This bundle adds, on those same tasks:
 | Result webhook | After every run, or only after failures: `{title, message, task, run}` in JSON, with ntfy `title` and `tags` headers. |
 | Auto-pause | Three failed runs in a row pause the task; resuming it on dsh's page clears the note. |
 
-The **Automation tasks addons** page (sidebar, right below Automation tasks)
-lists the tasks with their addons and the outcome of their last 20 runs, the
-webhook address and secret, and an *Edit addons* form. *Open Automation
-tasks* goes to dsh's page. AI drafting of a task is dsh's own: *New* on its
-page opens a chat where the agent writes the task.
+There is no separate page. Open a task on dsh's Automation tasks page (or in
+its right-sidebar tab) and its **Rule** tab ends with an **Addons** section:
+the triggers, model, permission mode, checks and result webhook of the task,
+the webhook address and secret, its last runs with their check evidence, and
+an *Edit addons* button. AI drafting of a task is dsh's own: *New* on its page
+opens a chat where the agent writes the task.
+
+dsh's task panel has no extension point, so the client finds it in the page
+(the `<aside id=X>` whose tabs are `X-rule-tab` and `X-records-tab`, the
+selected row naming the task in `aria-describedby`, the sidebar tab matched by
+title) and renders the section into the Rule tab through a portal from a
+`shell.overlay` entry. A dsh release that changes that markup needs a check
+here before `engines.dsh` is widened.
 
 ## How it sits on dsh
 
