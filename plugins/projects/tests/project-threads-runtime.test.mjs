@@ -175,7 +175,7 @@ test('project-threads in pinned dsh: project chat, a thread, its report', { time
       await title.click();
       const pmenu = page.locator('[data-testid="vpt-project-menu"]');
       await pmenu.waitFor({ timeout: 10_000 });
-      assert.match(await pmenu.innerText(), /Instructions and files[\s\S]*Show activity and stats/);
+      assert.match(await pmenu.innerText(), /Project settings[\s\S]*Show activity and stats/);
       if (shots) await page.screenshot({ path: join(shots, 'web-project-menu.png') });
       await page.keyboard.press('Escape');
       await page.mouse.move(5, 5);

@@ -1,8 +1,9 @@
 # project-settings
 
-The Claude app's Project settings dialog for a Vertex project, opened from the gear in the
-project chat's header (web), the gear of the project screen (iPhone, iPad, Mac), or
-`window.__vxProjectSettings(projectId, tab)`.
+The Claude app's Project settings dialog for a Vertex project, opened from **More settings** in
+the project page's menu (web; the gear in the project chat's header opens the project page when
+project-memory is installed, the dialog otherwise), the gear of the project screen (iPhone, iPad,
+Mac), or `window.__vxProjectSettings(projectId, tab)`.
 
 - **General**: name and icon, "What do you want to work on?" (the project description, 8,000
   characters), the coordinator's model ("Use default"), the threads' model and effort, continue

@@ -136,8 +136,21 @@ test('Projects page: new project, instructions, a file, a chat, list and phone',
     const infra = page.locator('.vpj-cardbox', {hasText: 'Infra'});
     await infra.hover();
     await infra.getByRole('button', {name: 'Project actions for Infra'}).click();
-    for (const name of ['Unpin from the sidebar', 'Edit details', 'Archive', 'Delete project']) await page.getByRole('menuitem', {name, exact: true}).waitFor();
+    for (const name of ['Unpin from the sidebar', 'Edit details', 'Project settings', 'Archive', 'Delete project']) await page.getByRole('menuitem', {name, exact: true}).waitFor();
     if (shots) await page.screenshot({path: join(shots, 'card-menu-desktop.png')});
+    // Project settings opens the project page (the screen shown after creating it), even where a card click opens the project chat.
+    await page.evaluate(() => { window.__vxProjectChat = () => true; });
+    await page.getByRole('menuitem', {name: 'Project settings', exact: true}).click();
+    await page.getByRole('heading', {name: 'Infra', level: 1}).waitFor();
+    for (const name of ['Instructions', 'Files', 'Memories']) await page.getByRole('region', {name}).waitFor();
+    await page.getByLabel('First message').waitFor();
+    await page.getByRole('button', {name: 'Project actions'}).click();
+    for (const name of ['Edit details', 'Unpin from the sidebar', 'Archive', 'Delete project']) await page.getByRole('menuitem', {name, exact: true}).waitFor();
+    await page.getByRole('button', {name: 'Project actions'}).click();
+    await page.getByRole('button', {name: '← All projects'}).click();
+    await page.evaluate(() => { delete window.__vxProjectChat; });
+    await infra.hover();
+    await infra.getByRole('button', {name: 'Project actions for Infra'}).click();
     await page.getByRole('menuitem', {name: 'Delete project'}).click();
     const dialog = page.getByRole('alertdialog', {name: 'Delete project'});
     await dialog.getByText('Its instructions, 1 file and 0 memories').waitFor();

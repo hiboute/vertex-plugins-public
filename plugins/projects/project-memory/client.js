@@ -403,9 +403,11 @@ window.__ModuleLoader__.load({
           h('div', {style: {display: 'flex', gap: 14, alignItems: 'center', minWidth: 0}}, h(Tile, {project, big: true}), h('div', {style: {minWidth: 0}}, h('h1', null, project.name), project.description ? h('p', {className: 'vpj-sub'}, project.description) : null)),
           h('div', {className: 'vpj-menu'}, h('button', {'aria-label': 'Project actions', 'aria-expanded': menu, onClick: () => setMenu(!menu)}, '\u22ef'),
             menu ? h('div', {className: 'vpj-menu-list', role: 'menu'},
-              h('button', {role: 'menuitem', onClick: () => { setMenu(false); onEdit(); }}, 'Edit name, icon and instructions'),
+              h('button', {role: 'menuitem', onClick: () => { setMenu(false); onEdit(); }}, 'Edit details'),
               h('button', {role: 'menuitem', onClick: () => { setMenu(false); void onAct({action: 'project.pin', projectId: project.id, pinned: !project.pinnedAt}).then(() => window.dispatchEvent(new Event('vx-projects-changed'))); }}, project.pinnedAt ? 'Unpin from the sidebar' : 'Pin to the sidebar'),
+              typeof window.__vxProjectSettings === 'function' ? h('button', {role: 'menuitem', 'data-testid': 'project-more-settings', title: 'Model, memory files, environment, usage and advanced options', onClick: () => { setMenu(false); window.__vxProjectSettings(project.id, 'general'); }}, 'More settings') : null,
               h('button', {role: 'menuitem', onClick: () => { setMenu(false); openKnowledge(project.id); }}, 'Memories and evidence in Knowledge'),
+              h('button', {role: 'menuitem', onClick: () => { setMenu(false); void onAct({action: 'project.archive', projectId: project.id, archived: !project.archivedAt}).then(() => window.dispatchEvent(new Event('vx-projects-changed'))); }}, project.archivedAt ? 'Unarchive' : 'Archive'),
               h('button', {role: 'menuitem', className: 'vpj-danger', onClick: () => { setMenu(false); openDeleteProject(project.id, {onDone: () => { reloadList(); onBack(); }}); }}, 'Delete project')) : null)),
         error ? h('div', {className: 'vpj-notice error', role: 'alert'}, error) : null,
         h('div', {className: 'vpj-two'},
@@ -520,7 +522,7 @@ window.__ModuleLoader__.load({
     }
     function MoreIcon() { return h('svg', {width: 18, height: 18, viewBox: '0 0 24 24', fill: 'currentColor', 'aria-hidden': true}, h('circle', {cx: 5, cy: 12, r: 1.8}), h('circle', {cx: 12, cy: 12, r: 1.8}), h('circle', {cx: 19, cy: 12, r: 1.8})); }
     // A card's menu, as the Claude app's project cards: pin, edit, settings, archive, delete.
-    function CardMenu({project, busy, act, onEdit, onDeleted}) {
+    function CardMenu({project, busy, act, onEdit, onSettings, onDeleted}) {
       const [open, setOpen] = useState(false);
       useEffect(() => {
         if (!open) return undefined;
@@ -536,7 +538,7 @@ window.__ModuleLoader__.load({
         open ? h('div', {className: 'vpj-menu-list vpj-cardmenu', role: 'menu'},
           item(project.pinnedAt ? 'Unpin from the sidebar' : 'Pin to the sidebar', () => void act({action: 'project.pin', projectId: project.id, pinned: !project.pinnedAt}).then(changed)),
           item('Edit details', onEdit),
-          typeof window.__vxProjectSettings === 'function' ? item('Project settings', () => window.__vxProjectSettings(project.id, 'general')) : null,
+          item('Project settings', onSettings, {'data-testid': 'project-card-settings'}),
           item(project.archivedAt ? 'Unarchive' : 'Archive', () => void act({action: 'project.archive', projectId: project.id, archived: !project.archivedAt}).then(changed)),
           h('div', {className: 'vpj-menu-sep', role: 'separator'}),
           item('Delete project', () => { if (!openDeleteProject(project.id, {onDone: onDeleted})) window.alert('Deleting needs a newer page: reload it.'); }, {className: 'vpj-danger', 'data-testid': 'project-card-delete'})) : null);
@@ -578,7 +580,7 @@ window.__ModuleLoader__.load({
                 h('div', {className: 'vpj-desc'}, p.description || (p.git ? 'Repository \u00b7 ' + p.root : '')),
                 h('div', {className: 'vpj-meta'}, [((n) => n + (n === 1 ? ' chat' : ' chats'))(chatsOnly ? p.chatCount : (p.sessionCount ?? p.chatCount)), p.fileCount + (p.fileCount === 1 ? ' file' : ' files'), p.memoryCount ? p.memoryCount + (p.memoryCount === 1 ? ' memory' : ' memories') : ''].filter(Boolean).join(' \u00b7 '))),
                 h('button', {className: 'vpj-pin', 'aria-label': p.pinnedAt ? 'Unpin from the sidebar' : 'Pin to the sidebar', 'aria-pressed': !!p.pinnedAt, title: p.pinnedAt ? 'Unpin from the sidebar' : 'Pin to the sidebar', disabled: busy, onClick: () => void act({action: 'project.pin', projectId: p.id, pinned: !p.pinnedAt}).then(() => window.dispatchEvent(new Event('vx-projects-changed')))}, h(PinIcon, {on: !!p.pinnedAt})),
-                h(CardMenu, {project: p, busy, act, onEdit: () => setDialog({initial: p}), onDeleted: () => void reload()})))),
+                h(CardMenu, {project: p, busy, act, onEdit: () => setDialog({initial: p}), onSettings: () => setOpenId(p.id), onDeleted: () => void reload()})))),
             archivedCount || archived ? h('div', {style: {marginTop: 18}}, h('button', {className: 'vpj-link', 'data-testid': 'projects-archived', onClick: () => setArchived(!archived)}, archived ? 'Back to projects' : 'Archived (' + archivedCount + ')')) : null),
         dialog ? h(ProjectDialog, {initial: dialog.initial, busy, onClose: () => setDialog(null), onSave: async (v) => {
           const result = dialog.initial ? await act({action: 'project.update', projectId: dialog.initial.id, revision: dialog.initial.revision, ...v}) : await act({action: 'project.new', ...v});
@@ -685,6 +687,9 @@ window.__ModuleLoader__.load({
     function apply(ctx) {
       const openSession = (id) => ctx.uiWorkspace.openSession(id);
       // Project settings (Advanced) opens the same dialog; a deleted project leaves for the Projects page.
+      // The project page is the project's settings: title, composer, Instructions, Files, Memories.
+      // A project otherwise opens on its project chat, so other bundles reach the page with this.
+      window.__vxProjectHome = (projectId) => { window.__vxProjectPage = projectId; window.__vxProjectOpen = projectId; ctx.layout.selectPanel('projects'); setTimeout(() => window.dispatchEvent(new Event('vx-project-open')), 50); return true; };
       window.__vxDeleteProject = (projectId, options = {}) => openDeleteProject(projectId, {onDone: (r) => { if (r?.deleted) { try { ctx.layout.selectPanel('projects'); } catch { /* stays */ } } options.onDone?.(r); }});
       const chatModeOff = () => { try { return JSON.parse(document.querySelector('meta[name="harness-switched-off"]')?.content || '[]').includes('Chat mode'); } catch { return false; } };
       ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({name: 'sidebar.panellist', id: 'project-memory', order: 12, label: () => 'Knowledge'}, Icon));
