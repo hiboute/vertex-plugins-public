@@ -32,8 +32,9 @@ dsh-web-app's exported `presets/*.patch.yml` and never writes into dsh.
   the installed dsh makes; the unit test does the same.
 - A person's dsh installs the bundle from git with no build step, so
   `cordis.patch.yml`, the patch the bundle declares, is committed: a copy of
-  `versions/0.2.2-rc.5.patch.yml`, the dsh this repository runs on, and
-  `engines.dsh` stops before 0.2.3. Moving to another dsh: `--write` its file,
+  `versions/0.2.3-alpha.4.patch.yml`, the dsh the Vertex image runs, and
+  `engines.dsh` starts there (a dsh outside the range skips the bundle at
+  start, with a warning). Moving to another dsh: `--write` its file,
   copy it to `cordis.patch.yml` and move `engines.dsh` with it (the
   capability-profiles test checks the three agree). `node build.mjs --install`
   does the check and the copy.
