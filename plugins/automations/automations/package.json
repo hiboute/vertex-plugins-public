@@ -1,6 +1,6 @@
 {
   "name": "@local/automations",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "private": true,
   "type": "module",
   "description": "Automation tasks page: prompts that run on a schedule, each run in a new session, with a form, pause, run now and run history.",

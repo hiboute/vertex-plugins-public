@@ -21,6 +21,7 @@ each person picks the ones they want.
 | Sub-agents on another model | Helper agents of a chat on another model you pick | a Vertex server | `plugins/subagent-models` |
 | Runners & environments | Commands on your Macs and dev boxes, app previews, and where a new session works (folder, repository, SSH) | a Vertex server | `plugins/runners` |
 | Coder dev box | A Coder workspace with its own Docker for sessions, and a Coder card on each project | a Coder server with [its templates](plugins/coder/templates), a Coder token, Runners & environments | `plugins/coder` |
+| MCP connectors | A Connectors tab in Plugins: MCP servers from a marketplace or by address, their sign-in and tool permissions, and a built-in GitHub connector | a Vertex server; GitHub: a GitHub sign-in | `plugins/mcp-connectors` |
 
 "A Vertex server" means the bundle uses Vertex's kit (`@local/vertex-kit`),
 which the server links into every profile: on a plain `dsh web` it does not
@@ -49,6 +50,18 @@ onboarding offers these plugins to each person with the title and description
 of their index entries. A plugin made of several bundles (Projects, Runners &
 environments) has one entry per bundle; every entry carries the keyword
 `vertex-plugin:<plugin id>`, so the onboarding groups them under their plugin.
+
+## The Vertex marketplace
+
+`marketplace/` holds the curated lists of the built-in "Vertex" marketplace:
+`connectors.json` (the MCP servers the MCP connectors plugin offers, grouped)
+and `skills.json` (skills a skills plugin offers, each a folder of a GitHub
+repository). The `market` workflow publishes them with the index, on the
+`market` branch, where the plugins read them. A person adds more marketplaces
+(a GitHub repository with the same files, or a URL serving the connectors
+list) in the plugin; they are kept in `$DSH_HOME/vertex-marketplaces.json`
+(`{"version": 1, "marketplaces": [{url, ref, name, addedAt}]}`), one file
+for connectors and skills alike.
 
 ## Tests
 
@@ -89,9 +102,11 @@ The whole contract, and how the index is built from it, is in
 ```
 plugins/<id>/                 one folder per plugin (contract in plugins/README.md)
 plugins/coder/templates/      the Coder templates the Coder dev box plugin needs
+marketplace/                  the built-in marketplace: connectors.json, skills.json
 scripts/build-market.mjs      the plugin index (format 1) of a commit
+scripts/marketplace.test.mjs  checks the marketplace lists
 scripts/test.mjs              runs the tests (unit, browser, runtime)
-.github/workflows/            market (index on the market branch) and tests
+.github/workflows/            market (index and marketplace/ on the market branch) and tests
 ```
 
 ## License

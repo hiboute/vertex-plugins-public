@@ -405,7 +405,7 @@ export function apply(ctx) {
 			reschedule(task, now);
 			changed = true;
 			if (late > CATCH_UP_MS) {
-				record(task, { id: randomUUID(), trigger: 'schedule', scheduledAt: new Date(due).toISOString(), startedAt: new Date(now).toISOString(), finishedAt: new Date(now).toISOString(), status: 'skipped', error: 'The harness was not running at that time.' });
+				record(task, { id: randomUUID(), trigger: 'schedule', scheduledAt: new Date(due).toISOString(), startedAt: new Date(now).toISOString(), finishedAt: new Date(now).toISOString(), status: 'skipped', error: 'Vertex was not running at that time.' });
 				continue;
 			}
 			if (running.has(task.id)) {
@@ -467,7 +467,7 @@ export function apply(ctx) {
 			const agent = resolved.agent;
 			if (task.permission) {
 				const presets = optional('permissionPresets');
-				if (presets === undefined) throw new Error('Permission modes are not available on this harness.');
+				if (presets === undefined) throw new Error('Permission modes are not available on this server.');
 				presets.set(agent.session, task.permission);
 			}
 			try {
@@ -806,7 +806,7 @@ Answer with one JSON object and nothing else:
 export async function draft(description, timeZone, fetchImpl = globalThis.fetch) {
 	const base = (process.env.LITELLM_BASE_URL ?? '').replace(/\/+$/, '');
 	const key = process.env.LITELLM_API_KEY ?? '';
-	if (!base || !key) throw new Error('LITELLM_BASE_URL or LITELLM_API_KEY is not set on the harness, so drafting is off. Set the task up manually.');
+	if (!base || !key) throw new Error('LITELLM_BASE_URL or LITELLM_API_KEY is not set on Vertex, so drafting is off. Set the task up manually.');
 	const model = process.env.AUTOMATIONS_DRAFT_MODEL ?? process.env.LITELLM_MODEL ?? 'spark';
 	const today = new Intl.DateTimeFormat('en-CA', { timeZone, dateStyle: 'full' }).format(new Date());
 	const response = await fetchImpl(`${base}/chat/completions`, {

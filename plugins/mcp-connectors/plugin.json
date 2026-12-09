@@ -1,0 +1,14 @@
+{
+  "id": "mcp-connectors",
+  "name": "MCP connectors",
+  "description": "Adds a Connectors tab to Plugins: connect apps and services that offer an MCP server, picked from a marketplace or added by address, sign in to them, and choose which of their tools your chats may use. Needs a Vertex server; the built-in GitHub connector uses your GitHub sign-in.",
+  "bundles": [
+    "mcp-connectors"
+  ],
+  "market": {
+    "mcp-connectors": {
+      "title": "MCP connectors",
+      "description": "Adds a Connectors tab to Plugins: connect apps and services that offer an MCP server, picked from a marketplace or added by address, sign in to them, and choose which of their tools your chats may use. Needs a Vertex server; the built-in GitHub connector uses your GitHub sign-in."
+    }
+  }
+}

@@ -1,6 +1,6 @@
 # git-pr-status: a branch per session, and its pull request above the composer
 
-A DeepSeek Harness plugin that does what the Claude app does once an agent has
+A dsh plugin that does what the Claude app does once an agent has
 opened a pull request: a chip above the composer shows the pull request's
 number, its branch and its live state (Open, Draft, Merged, Closed), its merge
 conflicts and its CI checks, links to it on GitHub, keeps itself up to date,

@@ -79,7 +79,7 @@ export function createWorkspace({service, optional, docs, home = process.env.DSH
   const meta = jsonFile(home, 'artifact-meta.json', () => ({}));
   const store = () => {
     const s = service();
-    if (!s?.artifacts) throw bad('Artifacts are not available on this harness.', 503);
+    if (!s?.artifacts) throw bad('Artifacts are not available on this server.', 503);
     return s.artifacts;
   };
   const editable = async (id) => {

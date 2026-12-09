@@ -277,7 +277,7 @@ export function createSandboxes({ store, operation, runnerOf, providers, githubT
 
 	const makeCoder = async (env) => {
 		const p = provider();
-		if (!p) throw new Error('No sandbox provider is running in this harness: activate the Coder dev box plugin.');
+		if (!p) throw new Error('No sandbox provider is running on this server: activate the Coder dev box plugin.');
 		env.sandbox.provider = p.by; // kept before the making, so a restart mid-way still knows who deletes it
 		await step(env, `Making a ${p.label ?? 'Coder'} workspace`);
 		const made = await p.create({ key: env.sandbox.key, name: env.name, repos: [...(env.sandbox.repos ?? [])], onStep: (text, detail) => { void step(env, String(text).slice(0, 120), detail); } });
@@ -409,7 +409,7 @@ export function createSandboxes({ store, operation, runnerOf, providers, githubT
 					await run('Deleting the container', runner, scripts().removeScript({ container: env.sandbox.container }), { timeoutMs: 60_000 });
 				} else {
 					const p = (env.sandbox.provider && providers.get(env.sandbox.provider)) || provider();
-					if (!p) throw new Error(`${env.sandbox.provider ?? 'The sandbox provider'} is not running in this harness`);
+					if (!p) throw new Error(`${env.sandbox.provider ?? 'The sandbox provider'} is not running on this server`);
 					await p.remove({ key });
 				}
 				env.sandbox.state = 'deleted';
@@ -494,7 +494,7 @@ export function createSandboxes({ store, operation, runnerOf, providers, githubT
 		const bound = new Set(Object.values(data.sessions).map((r) => r.envId));
 		for (const env of data.environments.filter((e) => e.sandbox)) {
 			const s = env.sandbox;
-			if (s.state === 'creating' && !jobs.has(s.key)) { await fail(env, new Error('The harness restarted while the sandbox was being made.')); continue; }
+			if (s.state === 'creating' && !jobs.has(s.key)) { await fail(env, new Error('Vertex restarted while the sandbox was being made.')); continue; }
 			if (s.state === 'deleting' && !removing.has(s.key)) { void remove(s.key, s.why ?? 'retry'); continue; }
 			if (s.state === 'failed') { void remove(s.key, 'failed'); continue; }
 			if (s.state !== 'ready') continue;

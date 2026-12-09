@@ -1116,7 +1116,7 @@ export function createKind({service, where, ask, comments, designSystemOf} = {})
   const themeFor = async (id) => { try { return cleanTheme(designSystemOf ? await designSystemOf(id) : null); } catch { return null; } };
   const store = () => {
     const s = service?.();
-    if (!s?.artifacts) throw bad('Artifacts are not available on this harness.', 503);
+    if (!s?.artifacts) throw bad('Artifacts are not available on this server.', 503);
     return s.artifacts;
   };
   async function load(id, version) {

@@ -204,7 +204,7 @@ export function createDeviceHub({ now = Date.now, pollMs = POLL_MS, timers = glo
   /** The device's silence, counted from this host's start at the earliest (it could not reach a stopped host). */
   const silence = (device) => now() - Math.max(device?.lastSeen ?? 0, bootAt);
   const booting = () => now() - bootAt < bootGraceMs;
-  const restartText = (name) => `The harness restarted ${Math.round((now() - bootAt) / 1000)} s ago; ${name} has not reconnected yet. Retry in a few seconds.`;
+  const restartText = (name) => `Vertex restarted ${Math.round((now() - bootAt) / 1000)} s ago; ${name} has not reconnected yet. Retry in a few seconds.`;
   const silentText = (name, device, what) => `${name} has not been heard from for ${span(silence(device))} (asleep, offline or Vertex closed); wake it or open Vertex. ${what}`;
 
   // ----- persistence -----
@@ -416,7 +416,7 @@ export function createDeviceHub({ now = Date.now, pollMs = POLL_MS, timers = glo
     if (kept && now() - kept.lastSeen > DEVICE_TTL_MS) retired.delete(id);
     else if (kept && (secret === null || !timingSafeEqual(digest(secret), kept.digest))) throw mismatch();
     if (!dev) {
-      if (!makeRoom()) throw new Error('Too many devices are registered on this harness.');
+      if (!makeRoom()) throw new Error('Too many devices are registered on this server.');
       dev = { id, queue: [], inflight: new Map(), waiter: null, instance, lastSeen: now() };
       devices.set(id, dev);
       changed = true;
@@ -480,7 +480,7 @@ export function createDeviceHub({ now = Date.now, pollMs = POLL_MS, timers = glo
     for (const flight of [...dev.inflight.values()]) {
       if (!flight.restored || flight.instance !== instance || dev.protocol !== 2) continue;
       flight.restored = false;
-      if (!flight.acked) ops.get(flight.op)?.settle(null, new Error(`The harness restarted right after handing this to ${name}, which has not confirmed it; it most likely did not start. Verify before retrying.`));
+      if (!flight.acked) ops.get(flight.op)?.settle(null, new Error(`Vertex restarted right after handing this to ${name}, which has not confirmed it; it most likely did not start. Verify before retrying.`));
     }
     if (changed) save(); else saveSoon();
     // The client is already gone: nothing to hand out, nobody to wait for.
@@ -710,9 +710,9 @@ export function createDeviceHub({ now = Date.now, pollMs = POLL_MS, timers = glo
     const fail = (error) => { const done = Promise.reject(error); done.catch(() => {}); return { id: request.id, opId: null, done, cancel: async () => false, queued: () => null, lastSeq: () => 0 }; };
     // Right after a restart a device may not have polled yet: its ops wait for that first poll.
     const waiting = booting() && !dev?.polledSinceBoot;
-    if (!online(dev) && !waiting) return fail(notDelivered(dev && !dev.placeholder ? silentText(name, dev, 'Open Vertex on it, signed in to this harness, then try again; nothing ran.') : `${name} is offline. Open Vertex on it, signed in to this harness, then try again.`));
+    if (!online(dev) && !waiting) return fail(notDelivered(dev && !dev.placeholder ? silentText(name, dev, 'Open Vertex on it, signed in to this server, then try again; nothing ran.') : `${name} is offline. Open Vertex on it, signed in to this server, then try again.`));
     if (!dev) {
-      if (typeof runner.device?.id !== 'string' || !ID.test(runner.device.id) || !makeRoom()) return fail(notDelivered(`${name} is offline. Open Vertex on it, signed in to this harness, then try again.`));
+      if (typeof runner.device?.id !== 'string' || !ID.test(runner.device.id) || !makeRoom()) return fail(notDelivered(`${name} is offline. Open Vertex on it, signed in to this server, then try again.`));
       dev = { id: runner.device.id, name, queue: [], inflight: new Map(), waiter: null, instance: null, lastSeen: 0, placeholder: true };
       devices.set(dev.id, dev);
     }

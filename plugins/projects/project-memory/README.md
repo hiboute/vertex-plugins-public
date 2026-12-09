@@ -50,7 +50,7 @@ as a project of the Knowledge page, with more to it:
   chat, its scheduled tasks and settings) and asks what happens to its chats
   and threads (kept as ordinary chats by default, or archived). Its folder
   stays unless "Also delete its folder" is ticked, offered only for a folder
-  the harness made under ~/projects. The project's name is typed to confirm;
+  Vertex made under ~/projects. The project's name is typed to confirm;
   "Archive instead" keeps everything.
 
 Routes for the apps (the iOS Projects and Artifacts tabs):
@@ -133,7 +133,7 @@ Capture an existing project-relative file with a title, description, source,
 and optional task/session IDs. Each capture stores immutable bytes with a
 SHA-256 hash, timestamp, repository revision, MIME type and filename. Capture
 another version without replacing the original evidence. Downloads verify
-the hash and serve an attachment through the authenticated harness API.
+the hash and serve an attachment through the authenticated Vertex API.
 
 Paths must stay inside the project's real directory. Parent traversal,
 absolute paths, escaping symlinks, `.git`, common credential files and internal

@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "MCP connectors",
+    "description": "Add MCP servers from a marketplace or by URL, and give their tools to agent sessions."
+  }
+}

@@ -1,6 +1,6 @@
 {
   "name": "@local/environments",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "private": true,
   "type": "module",
   "description": "Environments for new sessions: server folders or GitHub repositories, with environment variables and a setup script, picked in the composer.",

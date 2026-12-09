@@ -44,8 +44,8 @@ const yaml = (value) => JSON.stringify(oneLine(value));
  */
 export function vaultNote({project, memories, brief, date, since}) {
   const lines = ['---', 'type: capture', `projects: [${yaml(project.name)}]`, 'tags: [harness, knowledge]', 'source: vertex-harness', `created: ${date}`, '---', '',
-    `# ${oneLine(project.name)}: knowledge kept in the harness (${date})`, '',
-    since ? `Accepted in the Vertex Harness since ${since.slice(0, 10)}.` : 'Accepted in the Vertex Harness.', ''];
+    `# ${oneLine(project.name)}: knowledge kept in Vertex (${date})`, '',
+    since ? `Accepted in Vertex since ${since.slice(0, 10)}.` : 'Accepted in Vertex.', ''];
   for (const memory of memories) {
     lines.push(`## ${oneLine(memory.title)}`, '', `*${memory.kind}*, verified ${String(memory.verifiedAt ?? '').slice(0, 10) || 'no date'}.`, '', memory.text.trim(), '',
       `Source: ${memory.source?.type ?? 'note'} ${oneLine(memory.source?.value)}`, '');

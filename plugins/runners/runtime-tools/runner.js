@@ -185,7 +185,7 @@ export function createJobs({ root, operation = startOperation, hub } = {}) {
         request: { action: 'exec', id: job.id, root: link.root, timeoutMs: job.timeoutMs },
         deadlineAt: Date.parse(job.startedAt) + (job.timeoutMs ?? 120_000) + 40_000,
       } }) : null;
-      if (!handle) { jobs.set(job.id, { ...job, status: 'uncertain', error: 'Harness restarted; remote effects must be checked before retrying.' }); continue; }
+      if (!handle) { jobs.set(job.id, { ...job, status: 'uncertain', error: 'Vertex restarted; remote effects must be checked before retrying.' }); continue; }
       jobs.set(job.id, job);
       void track(job, handle);
     }

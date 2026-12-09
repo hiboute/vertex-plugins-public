@@ -1,6 +1,6 @@
 # sidebar-tools: the right sidebar's tools as icons in the session header
 
-A DeepSeek Harness plugin that puts one icon button per right-sidebar tool in
+A dsh plugin that puts one icon button per right-sidebar tool in
 the session header (`conversation.session.header.utilities`), like the icons
 at the top of a Claude app thread.
 

@@ -465,7 +465,7 @@ window.__ModuleLoader__.load({
       if (!who) body = h('div', {className: 'vpt-empty'}, 'Loading\u2026');
       else if (!projectId) body = h('div', {className: 'vpt-empty'}, 'This chat is not part of a project.');
       else if (!d) body = error ? h('div', {className: 'vpt-err'}, error) : h('div', {className: 'vpt-empty'}, 'Loading\u2026');
-      else if (!d.available) body = h('div', {className: 'vpt-empty'}, 'Scheduled tasks need Automations, which is off on this harness.');
+      else if (!d.available) body = h('div', {className: 'vpt-empty'}, 'Scheduled tasks need Automations, which is off on this server.');
       else body = h('div', {'data-testid': 'vpt-scheduled'},
         h('div', {className: 'vpt-head'}, h('h2', null, 'Scheduled tasks'), adding ? null : h('button', {type: 'button', className: 'vpt-btn', onClick: () => setAdding(true)}, '+ New')),
         error ? h('div', {className: 'vpt-err', role: 'alert'}, error) : null,

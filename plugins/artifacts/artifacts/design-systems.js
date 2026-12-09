@@ -646,7 +646,7 @@ export function createDesignSystems({home = process.env.DSH_HOME ?? join(homedir
   const chatFile = (id) => join(dirOf(id), '.chat');
   async function chatOf(id, name) {
     const sc = optional('sessionController');
-    if (!sc?.prompt || !workspaceFor) throw bad('Chats are not available on this harness.', 503);
+    if (!sc?.prompt || !workspaceFor) throw bad('Chats are not available on this server.', 503);
     let known = null;
     try { known = JSON.parse(await readFile(chatFile(id), 'utf8')).sessionId ?? null; } catch { known = null; }
     if (known) {

@@ -514,7 +514,7 @@ export function createKnowledge(options = {}) {
           try { await mkdir(candidate, {mode: 0o700}); root = candidate; } catch (error) { if (error.code !== 'EEXIST') throw error; }
         }
         requireThat(root, 'Could not make a folder for this project.', 500);
-        await writeFile(join(root, PROJECT_MARKER), 'This folder is a Vertex Harness project. Removing this file makes it part of any repository around it.\n', {mode: 0o600});
+        await writeFile(join(root, PROJECT_MARKER), 'This folder is a Vertex project. Removing this file makes it part of any repository around it.\n', {mode: 0o600});
         const identity = await projectIdentity(root);
         if (identity.root !== await realpath(root) || data.projects.some((p) => p.id === identity.id)) { await rm(root, {recursive: true, force: true}); throw new KnowledgeError('Could not make a project of its own there.', 500); }
         const project = {...identity, name, owned: true, ...fields, revision: 1, createdAt: now(), updatedAt: now()};
@@ -546,7 +546,7 @@ export function createKnowledge(options = {}) {
         requireThat(input.folder === undefined || typeof input.folder === 'boolean', 'Folder must be true or false.');
         let folder = null;
         if (input.folder === true) {
-          requireThat(project.owned === true, 'Only a folder the harness made for the project can be deleted. This one stays on disk.', 409);
+          requireThat(project.owned === true, 'Only a folder Vertex made for the project can be deleted. This one stays on disk.', 409);
           let real = null, home = null;
           try { real = await realpath(project.root); home = await realpath(projectsHome); } catch { /* already gone */ }
           requireThat(!real || (beneath(home, real) && real !== home), 'That folder is not under ~/projects: it stays on disk.', 409);

@@ -96,8 +96,8 @@ export function buildMarket({ repo, commit, time, list, read }) {
 		format: 1,
 		title: { en: 'Vertex plugins', fr: 'Plugins Vertex' },
 		description: {
-			en: 'The public Vertex plugins for DeepSeek Harness (dsh). Each version installs from one pinned commit of this repository.',
-			fr: 'Les plugins publics de Vertex pour DeepSeek Harness (dsh). Chaque version s\'installe depuis un commit précis de ce dépôt.',
+			en: 'The public Vertex plugins for dsh. Each version installs from one pinned commit of this repository.',
+			fr: 'Les plugins publics de Vertex pour dsh. Chaque version s\'installe depuis un commit précis de ce dépôt.',
 		},
 		metadata: METADATA,
 		plugins,

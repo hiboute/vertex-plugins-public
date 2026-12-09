@@ -85,7 +85,7 @@ export function artifactTool(service, where, docs = null) {
       const session = exec?.agent?.session;
       if (!session?.header) throw new Error('Artifacts need an agent session.');
       const store = service();
-      if (!store?.artifacts) throw new Error('Artifacts are not available on this harness.');
+      if (!store?.artifacts) throw new Error('Artifacts are not available on this server.');
       const {sessionId, cwd, projectId} = await where(session);
       if (args.action === 'list') {
         const items = await store.artifacts.list(projectId ? {projectId} : {sessionId});
@@ -147,7 +147,7 @@ export function apply(ctx) {
       fetch: async (request) => {
         try {
           const store = service();
-          if (!store?.artifacts) return json({error: 'Artifacts are not available on this harness.'}, 503);
+          if (!store?.artifacts) return json({error: 'Artifacts are not available on this server.'}, 503);
           const result = await handler(request, new URL(request.url), store);
           return result instanceof Response ? result : json(result);
         } catch (error) {
@@ -161,7 +161,7 @@ export function apply(ctx) {
   let registry = null;
   const connectors = createConnectorBridge({
     tools: () => registry,
-    exists: async (id) => { const store = service(); if (!store?.artifacts) throw Object.assign(new Error('Artifacts are not available on this harness.'), {status: 503}); await store.artifacts.item(id); },
+    exists: async (id) => { const store = service(); if (!store?.artifacts) throw Object.assign(new Error('Artifacts are not available on this server.'), {status: 503}); await store.artifacts.item(id); },
   });
   const body = async (request) => {
     try { const input = JSON.parse(await request.text()); if (input && typeof input === 'object') return input; } catch { /* below */ }
@@ -218,7 +218,7 @@ export function apply(ctx) {
   for (const k of kinds) { k.routes(route, body); KIND_PAGES.set(k.type, k.page); }
   const pins = createPins({item: async (id) => {
     const store = service();
-    if (!store?.artifacts) throw Object.assign(new Error('Artifacts are not available on this harness.'), {status: 503});
+    if (!store?.artifacts) throw Object.assign(new Error('Artifacts are not available on this server.'), {status: 503});
     return store.artifacts.item(id);
   }});
   route('/api/artifacts/pins', ['GET', 'POST'], async (request, url) => {

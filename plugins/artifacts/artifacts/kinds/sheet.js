@@ -1717,7 +1717,7 @@ export function importIntoSheet(sheet, tabs, mode = 'new-tab') {
 
 // ------------------------------------------------------------------ the kind
 
-export const SHEET_DESCRIPTION = 'Sheets, as Claude\'s Sheets: a live spreadsheet the person edits with you, with tabs, formulas computed by the harness, cell formats and comments. Use it for tables of numbers, budgets, trackers, lists people keep updating. '
+export const SHEET_DESCRIPTION = 'Sheets, as Claude\'s Sheets: a live spreadsheet the person edits with you, with tabs, formulas computed by Vertex, cell formats and comments. Use it for tables of numbers, budgets, trackers, lists people keep updating. '
   + 'create {title, tabs: [{name, rows}]}: rows is a list of rows of raw inputs (text, numbers, or formulas starting with =), from A1. '
   + 'read {id} gives each tab as lines of cells: address, raw input, => the computed value of a formula, {format}; and the open comment threads with their cell. Read before you edit: the person may have changed it. '
   + 'edit {id, ops, label}, ops in order (tab is a tab name): {op: set_cells, tab, cells: {"A1": "Total", "B1": "=SUM(B2:B9)"}}, {op: set_range, tab, start: "A2", rows: [[...], [...]]}, {op: clear, tab, range}, '
@@ -1740,7 +1740,7 @@ const cellLine = (blockId, quote) => {
 export function createKind({service, where, ask, comments, fetch: fetchImpl} = {}) {
   const store = () => {
     const s = service?.();
-    if (!s?.artifacts) throw bad('Artifacts are not available on this harness.', 503);
+    if (!s?.artifacts) throw bad('Artifacts are not available on this server.', 503);
     return s.artifacts;
   };
   async function load(id) {

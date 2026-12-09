@@ -1,6 +1,6 @@
 {
   "name": "@local/subagent-models",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "private": true,
   "type": "module",
   "description": "A Custom subagents chip in the composer: per chat, off by default, lets the main agent hand self-contained tasks to sub-agents on another model (Claude, GPT...) that the person picks.",

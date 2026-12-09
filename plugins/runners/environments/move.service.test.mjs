@@ -145,7 +145,7 @@ try {
 		assert.equal(session.cwd, back);
 		const notes = await nextStepNotes();
 		assert.match(notes[0], /moved from Mac mini .* to the cloud/);
-		assert.match(notes[0], /act on the harness server again/);
+		assert.match(notes[0], /act on the Vertex server again/);
 		assert.equal(git(there, 'status', '--porcelain', '--', '.', ':(exclude).vertex-runtime'), '', 'the Mac folder was stashed');
 	});
 
@@ -242,7 +242,7 @@ try {
 		const s6 = { header: { id: 'sess-6', cwd: serverHome }, cwd: serverHome };
 		agents.set('sess-6', { status: 'idle', session: s6 });
 		const refused = await call('POST', { sessionId: 'sess-6', to: { deviceId: 'mac-mini', root: join(macHome, 'h') } });
-		assert.equal(refused.status, 400); assert.match(refused.body.error, /whole home folder of the harness server/);
+		assert.equal(refused.status, 400); assert.match(refused.body.error, /whole home folder of the Vertex server/);
 		assert.equal(envs().moveState('sess-6').state, 'failed');
 	});
 } finally {

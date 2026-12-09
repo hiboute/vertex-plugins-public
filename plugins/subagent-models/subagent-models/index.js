@@ -570,7 +570,7 @@ export function apply(ctx, config = {}) {
     try {
       if (request.method === 'POST') {
         // Changes only from the harness page itself (the gate checks the origin too).
-        if (request.headers.get('x-harness') !== '1') throw error('Use the harness page to change this.', 403);
+        if (request.headers.get('x-harness') !== '1') throw error('Use the Vertex page to change this.', 403);
         const origin = request.headers.get('origin');
         if (origin && origin !== new URL(request.url).origin && request.headers.get('sec-fetch-site') === 'cross-site') throw error('Cross-site request refused.', 403);
       }

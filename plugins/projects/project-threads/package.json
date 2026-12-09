@@ -1,6 +1,6 @@
 {
   "name": "@local/project-threads",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "private": true,
   "type": "module",
   "description": "Claude-style projects: a project chat with a coordinator, and the work as threads it starts, follows and reports on.",
