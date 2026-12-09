@@ -127,10 +127,10 @@ window.__ModuleLoader__.load({
     // /api/coder-devbox/status says whether one is set and whether Coder takes it.
     const ENTRY = 'coder-devbox';
     const STATUS = '/api/coder-devbox/status';
-    const SET_CSS = '.vcs{display:grid;gap:14px;max-width:640px;font-size:14px}.vcs p{margin:0;line-height:1.5}.vcs label{display:grid;gap:4px}.vcs .vcs-name{display:flex;gap:8px;align-items:baseline;font-weight:500}.vcs small{font-weight:400;color:var(--dsw-alias-label-secondary,#6b7280)}.vcs input{font:inherit;padding:7px 10px;border-radius:8px;border:1px solid var(--dsw-alias-border-l2,#d1d5db);background:transparent;color:inherit;min-width:0}.vcs .vcs-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.vcs .vcs-row input{flex:1}.vcs button{font:inherit;font-size:13px;padding:6px 12px;border-radius:8px;border:1px solid var(--dsw-alias-border-l2,#d1d5db);background:transparent;color:inherit;cursor:pointer}.vcs button:disabled{opacity:.5;cursor:default}.vcs button.vcs-primary{background:var(--dsw-alias-state-business-primary,#4d6bfe);border-color:var(--dsw-alias-state-business-primary,#4d6bfe);color:#fff;font-weight:500}.vcs .vcs-hint{font-size:12.5px;color:var(--dsw-alias-label-secondary,#6b7280)}.vcs code{font-size:12.5px}';
+    const SET_CSS = '.vcs{display:grid;gap:14px;max-width:640px;font-size:14px}.vcs p{margin:0;line-height:1.5}.vcs label{display:grid;gap:4px}.vcs .vcs-name{display:flex;gap:8px;align-items:baseline;font-weight:500}.vcs small{font-weight:400;color:var(--dsw-alias-label-secondary,#6b7280)}.vcs input{font:inherit;padding:7px 10px;border-radius:8px;border:1px solid var(--dsw-alias-border-l2,#d1d5db);background:transparent;color:inherit;min-width:0}.vcs .vcs-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.vcs .vcs-row input{flex:1}.vcs button{font:inherit;font-size:13px;padding:6px 12px;border-radius:8px;border:1px solid var(--dsw-alias-border-l2,#d1d5db);background:transparent;color:inherit;cursor:pointer}.vcs button:disabled{opacity:.5;cursor:default}.vcs button.vcs-primary{background:var(--dsw-alias-state-business-primary,#4d6bfe);border-color:var(--dsw-alias-state-business-primary,#4d6bfe);color:#fff;font-weight:500}.vcs .vcs-hint{font-size:12.5px;color:var(--dsw-alias-label-secondary,#6b7280)}.vcs code{font-size:12.5px}.vcs .vcs-link{font-size:13px;color:var(--dsw-alias-state-business-primary,#4d6bfe);text-decoration:none;justify-self:start}.vcs .vcs-link:hover{text-decoration:underline}';
     const FIELDS = [
       {key: 'url', label: 'Coder address', placeholder: 'https://coder.example.com', hint: 'The address of your Coder deployment.'},
-      {key: 'token', label: 'Coder token', secret: true, hint: 'A token of your own Coder account: in Coder, Account, Tokens. The plugin acts as that account, on your workspaces only.'},
+      {key: 'token', label: 'Coder token', secret: true, hint: 'A token of your own Coder account. The plugin acts as that account, on your workspaces only.'},
       {key: 'maxSandboxes', label: 'Max sandboxes', number: true, hint: 'At most this many sandbox workspaces of yours at a time.'},
     ];
     const VARIABLE = {url: 'CODER_URL', token: 'CODER_TOKEN', maxSandboxes: 'CODER_MAX_SANDBOXES'};
@@ -190,6 +190,9 @@ window.__ModuleLoader__.load({
         return h('div', {className: 'vcs', 'data-coder-settings': ''}, head,
           h(StatusLine, {status, ready: checked}),
           FIELDS.map((field) => {
+            // Coder's page for personal tokens, as the first-setup window links it; Coder signs the person in first and comes back to it.
+            const address = String(Object.prototype.hasOwnProperty.call(edits, 'url') ? edits.url : value.url ?? '').trim().replace(/\/+$/, '');
+            const tokensUrl = /^https?:\/\/[^\s/?#@]+(?::\d+)?$/.test(address) ? address + '/settings/tokens' : null;
             const own = Object.prototype.hasOwnProperty.call(user, field.key);
             const shown = Object.prototype.hasOwnProperty.call(edits, field.key) ? edits[field.key] : field.secret ? '' : String(value[field.key] ?? '');
             const origin = field.secret ? (tokenSet ? 'set' : 'not set') : String(value[field.key] ?? '') === '' ? 'not set' : '';
@@ -204,6 +207,7 @@ window.__ModuleLoader__.load({
                 }),
                 field.secret && tokenSet ? h('button', {type: 'button', disabled, onClick: () => void save([{op: 'set', path: ['token'], value: ''}], 'Token removed. The plugin is off until you set one.')}, 'Remove') : null,
                 !field.secret && own ? h('button', {type: 'button', disabled, title: 'Use ' + VARIABLE[field.key] + ' or the default', onClick: () => void save([{op: 'unset', path: [field.key]}])}, 'Default') : null),
+              field.secret && tokensUrl ? h('a', {className: 'vcs-link', href: tokensUrl, target: '_blank', rel: 'noopener noreferrer'}, 'Create a token in Coder \u2197') : null,
               h('span', {className: 'vcs-hint'}, field.hint, ' Default: ', h('code', null, VARIABLE[field.key]), ' when dsh starts with it', field.key === 'maxSandboxes' ? ', else 4.' : '.'));
           }),
           h('div', {className: 'vcs-row'},
