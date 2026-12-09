@@ -1,7 +1,7 @@
 {
   "id": "automations",
-  "name": "Automation tasks",
-  "description": "Adds an Automation tasks page: prompts that run on a schedule, on a GitHub event or from an API call, each in a new session. Needs a Vertex server.",
+  "name": "Automation tasks addons",
+  "description": "Adds to dsh's own Automation tasks: GitHub event and API triggers, a model and permission mode per task, acceptance checks after each run, a result webhook, and a pause after three failed runs. Needs a Vertex server.",
   "bundles": [
     "automations"
   ]

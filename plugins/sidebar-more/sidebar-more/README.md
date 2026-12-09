@@ -6,12 +6,12 @@ Capabilities and the pages of other plugins) the list pushed Workspaces far
 down the screen.
 
 - Only the pages the person chose stay in the list; by default Today,
-  Missions and Automations.
+  Missions, Automation tasks and Automation tasks addons.
 - More lists every other page with its icon, grouped as Work, Build and Lab
   (a page in none of the groups is under Other), above Shortcut Extensions
   and Browse other plugins.
 - More -> Customize sidebar… opens a dialog: each page is set to Sidebar or
-  More, and Reset to default goes back to the three above. A change shows at
+  More, and Reset to default goes back to the four above. A change shows at
   once.
 - The choice is saved per person (`$DSH_HOME/sidebar-more/state.json`, each
   person runs their own dsh), so the phone and the laptop show the same list.
@@ -36,8 +36,8 @@ Through public seams of dsh 0.2.2 only; no installed file is edited.
   lowest priority renders) that draws dsh's icon inside a marker, and a style
   rule hides the row holding the marker.
 - dsh's own More rows (`entry-customization`) are shadowed the same way by the
-  same component, given the entries without Plugins, Automation tasks and
-  Shortcut Extensions; a row of its own opens Shortcut Extensions.
+  same component, given the entries without Plugins and Shortcut
+  Extensions; a row of its own opens Shortcut Extensions.
 - A shadow follows the original's order, label and locale, and goes away with
   it.
 
