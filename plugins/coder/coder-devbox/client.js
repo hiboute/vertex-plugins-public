@@ -69,6 +69,8 @@ window.__ModuleLoader__.load({
       const [open, setOpen] = useState(false), [list, setList] = useState(undefined), [active, setActive] = useState(0);
       const boxRef = useRef(null);
       const id = useRef('vcw-' + Math.random().toString(36).slice(2, 8)).current;
+      // A failed load is tried again each time the list opens.
+      useEffect(() => { if (open && list?.error) setList(undefined); }, [open]);
       useEffect(() => {
         if (!open || list !== undefined) return undefined;
         let off = false;
@@ -96,7 +98,12 @@ window.__ModuleLoader__.load({
           setActive((a) => (a + (e.key === 'ArrowDown' ? 1 : options.length - 1)) % options.length);
           return;
         }
-        if (e.key === 'Enter' && listed && list?.repos) { e.preventDefault(); pick(options[Math.min(active, options.length - 1)]); }
+        if (e.key === 'Enter' && listed) {
+          e.preventDefault();
+          // A typed address that matches none of the repositories is kept: Enter only closes the list.
+          const o = list?.repos ? options[active] : null;
+          if (o && (o.url || value.trim() === '')) pick(o); else setOpen(false);
+        }
       };
       return h('div', {className: 'vcw-combo', ref: boxRef},
         h('label', {htmlFor: id}, label),

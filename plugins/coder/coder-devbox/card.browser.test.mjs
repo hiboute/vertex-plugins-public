@@ -72,7 +72,8 @@ test('Coder workspace card: create, the steps of a start, ready with its buttons
     ? { repos: [{ fullName: 'acme/webshop', private: true, description: 'The shop' }, { fullName: 'acme/infra', private: true, description: 'Servers, DNS and backups' }], hasMore: true, page: 1 }
     : { repos: [{ fullName: 'ada/dotfiles', private: false, description: 'My shell setup' }, { fullName: 'ada/notes', private: false, description: '' }], hasMore: false, page: 2 }
   const repoPages = []
-  routes.set('/api/git-workspace/repos', { fetch: async (request) => { const n = Number(new URL(request.url).searchParams.get('page')); repoPages.push(n); return Response.json(repoPage(n)) } })
+  let failOnce = true
+  routes.set('/api/git-workspace/repos', { fetch: async (request) => { if (failOnce) { failOnce = false; return Response.json({ error: 'GitHub answered 502.' }, { status: 502 }) } const n = Number(new URL(request.url).searchParams.get('page')); repoPages.push(n); return Response.json(repoPage(n)) } })
   routes.set('/api/git-workspace/auth', { fetch: async () => Response.json({ signedIn: true, login: 'ada', source: 'stored', via: 'harness-sign-in', scopes: '' }) })
 
   const loader = 'window.started=[];window.__ModuleLoader__={load(entry){const plugin=entry.factory((name)=>{if(name==="react")return React;throw new Error(name)});plugin.apply({uiWorkspace:{openSession(){},startSession(){}},layout:{selectPanel(){}},slots:{inject(name,fn){fn()},register(meta,component){if(meta.name==="main"&&meta.key==="projects"){ReactDOM.createRoot(document.getElementById("root")).render(React.createElement(component,meta.inject()))}return ()=>{}}}})}}'
@@ -123,6 +124,10 @@ test('Coder workspace card: create, the steps of a start, ready with its buttons
     const repo = card.getByRole('combobox', { name: /^Repository/ })
     await repo.click()
     const list = card.getByRole('listbox', { name: 'Your GitHub repositories' })
+    // A failed load says so, and is tried again when the list opens again.
+    await list.getByText('GitHub answered 502.').waitFor()
+    await repo.press('Escape')
+    await repo.click()
     await list.getByRole('option', { name: /ada\/notes/ }).waitFor()
     assert.deepEqual(repoPages, [1, 2])
     await list.getByText(/GitHub app you signed in with/).waitFor()
@@ -136,6 +141,9 @@ test('Coder workspace card: create, the steps of a start, ready with its buttons
     // Any other address can still be typed; Escape closes the list and keeps it.
     await repo.fill('git@gitlab.com:ada/other.git')
     await card.getByText(/None of your repositories matches/).waitFor()
+    await repo.press('Enter')
+    assert.equal(await repo.inputValue(), 'git@gitlab.com:ada/other.git')
+    await repo.click()
     await repo.press('Escape')
     assert.equal(await repo.inputValue(), 'git@gitlab.com:ada/other.git')
     // The keyboard: down to the first match, Enter picks it; the empty row empties it.
