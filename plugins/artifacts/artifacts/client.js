@@ -41,7 +41,7 @@ window.__ModuleLoader__.load({
       // The card in the chat, as Claude's: an icon tile, the title, the type and version.
       + '.vxa-card{display:flex;align-items:center;gap:12px;width:min(440px,100%);margin:6px 0;padding:10px 12px;border:1px solid var(--dsw-alias-border-l2,rgba(128,128,128,.3));border-radius:14px;background:var(--dsw-alias-bg-base,transparent);color:inherit;font:inherit;text-align:left;cursor:pointer;box-sizing:border-box}'
       + '.vxa-card:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(128,128,128,.08))}.vxa-tile{flex:none;width:44px;height:44px;border-radius:10px;display:grid;place-items:center;background:var(--dsw-alias-interactive-bg-hover,rgba(128,128,128,.12));color:var(--dsw-alias-label-secondary,#6b7280)}'
-      + '.vxa-card b{display:block;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.vxa-card span{display:block;font-size:12px;color:var(--dsw-alias-label-tertiary,#8a8f98)}.vxa-row{display:flex;align-items:center;gap:8px;padding:4px 0;font-size:13px;color:var(--dsw-alias-label-tertiary,#8a8f98)}'
+      + '.vxa-card b{display:block;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.vxa-card span{display:block;font-size:12px;color:var(--dsw-alias-label-tertiary,#8a8f98)}.vxa-row{display:flex;align-items:center;gap:8px;padding:4px 0;font-size:13px;color:var(--dsw-alias-label-tertiary,#8a8f98)}.vxa-rowlink{border:0;background:transparent;font:inherit;font-size:13px;cursor:pointer;text-align:left;max-width:100%}.vxa-rowlink b{font-weight:500;color:var(--dsw-alias-label-secondary,inherit);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.vxa-rowlink:hover b{text-decoration:underline}'
       // The Artifacts page.
       + '.vxa-page{height:100%;overflow:auto;background:var(--dsw-alias-bg-base,transparent);color:var(--dsw-alias-label-primary,inherit)}.vxa-wrap{max-width:1080px;margin:auto;padding:28px 24px 60px}.vxa-page h1{font:600 26px/1.2 ui-serif,Georgia,serif;margin:0 0 4px}.vxa-sub{margin:0 0 18px;color:var(--dsw-alias-label-secondary,#6b7280)}'
       + '.vxa-filters{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:18px}.vxa-search{flex:1;min-width:200px;height:36px;border:1px solid var(--dsw-alias-border-l2,rgba(128,128,128,.3));border-radius:10px;background:transparent;color:inherit;font:inherit;padding:0 12px}'
@@ -293,7 +293,7 @@ window.__ModuleLoader__.load({
       else if (mode === 'code' && isText) body = h('pre', {className: 'vxa-code', 'data-testid': 'artifact-source'}, source && source.url === rawUrl ? source.text : 'Loading\u2026');
       else if (shown.kind === 'html' || shown.kind === 'image') {
         // No allow-same-origin: the page runs without the harness origin, its cookies or its API.
-        body = h('iframe', {key: item.id + ':' + number, ref: frame, title: item.title, srcDoc: shown.html, 'data-testid': 'artifact-frame',
+        body = h('iframe', {key: item.id + ':' + number, ref: frame, title: item.title, srcDoc: themedPage(shown.html), 'data-testid': 'artifact-frame',
           sandbox: 'allow-scripts allow-popups allow-popups-to-escape-sandbox allow-forms allow-modals allow-downloads', referrerPolicy: 'no-referrer'});
       } else if (shown.kind === 'pdf') body = h('iframe', {key: item.id + ':' + number, title: item.title, src: rawUrl});
       else body = h('div', {className: 'vxa-note'}, 'This file cannot be shown here. ', h('a', {href: rawUrl + '&download=1'}, 'Download it'), '.');
@@ -350,6 +350,30 @@ window.__ModuleLoader__.load({
       return () => { try { root.unmount(); } catch { /* already gone */ } };
     }
 
+    // A rendered Markdown or text page (render.js THEME_MARK) follows the app's theme: the frame has no
+    // access to the app's styles, so the theme's values are written into the page as its --vx-* rule.
+    const THEME_TOKENS = [['--vx-bg', '--dsw-alias-bg-base'], ['--vx-fg', '--dsw-alias-label-primary'], ['--vx-muted', '--dsw-alias-label-secondary'], ['--vx-border', '--dsw-alias-border-l2'],
+      ['--vx-soft', '--dsw-alias-bg-layer-2'], ['--vx-code', '--dsw-alias-markdown-inline-code'], ['--vx-link', '--dsw-alias-link'], ['--vx-font', '--dsw-font-family'], ['--vx-head', '--dsw-font-family']];
+    function themedPage(html) {
+      if (typeof html !== 'string' || !html.includes('/*vx-theme*/')) return html;
+      let cs;
+      try { cs = getComputedStyle(document.body || document.documentElement); } catch { return html; }
+      const rules = [];
+      for (const [name, token] of THEME_TOKENS) {
+        const value = cs.getPropertyValue(token).trim();
+        if (value && !/[<>{};]/.test(value)) rules.push(name + ':' + value);
+      }
+      if (!rules.length) return html;
+      const bg = cs.getPropertyValue('--dsw-alias-bg-base').trim();
+      const probe = document.createElement('i'); probe.style.color = bg; document.body.appendChild(probe);
+      const rgb = (getComputedStyle(probe).color.match(/[\d.]+/g) ?? []).map(Number); probe.remove();
+      const dark = rgb.length >= 3 && (0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2]) < 128;
+      // A token the theme leaves unset keeps the page's default for that scheme, not the frame's.
+      const base = dark ? '--vx-bg:#1e1e1e;--vx-fg:#e6e6e6;--vx-muted:#bbb;--vx-border:#3a3a3a;--vx-soft:#2a2a2a;--vx-code:#2a2a2a;--vx-link:#8ab4ff;' : '--vx-bg:#fff;--vx-fg:#1f1f1f;--vx-muted:#555;--vx-border:#e2e0da;--vx-soft:#f6f5f2;--vx-code:#f2f1ee;--vx-link:#2a62d1;';
+      const rule = ':root{color-scheme:' + (dark ? 'dark' : 'light') + ';' + base + rules.join(';') + '}';
+      return html.replace('</style>', () => rule + '</style>');
+    }
+
     // The card the `artifact` tool leaves in the chat (tool.call.toolview, key "artifact").
     function resultOf(block) {
       for (const part of block?.content ?? []) {
@@ -380,13 +404,17 @@ window.__ModuleLoader__.load({
       const r = resultOf(block);
       if (block.isError || !r?.artifact) {
         const reason = block?.error?.reason || (block?.content ?? []).map((p) => p?.text || '').join(' ').slice(0, 200);
+        // A creation refused in a chat opened beside an artifact (index.js openRefusal): the agent
+        // goes on to write into the open one, so this is not a failure to show.
+        if (/This chat is open beside the /.test(reason)) return h('div', {className: 'vxa-row', 'data-testid': 'artifact-tool-redirect'}, h(Icon, {type: 'doc', size: 15}), 'Writing into the open ' + (/beside the ([a-z ]+?) "/.exec(reason)?.[1] ?? 'artifact'));
         return h('div', {className: 'vxa-row', role: 'note'}, h(Icon, {type: 'doc', size: 15}), 'Artifact not saved' + (reason ? ': ' + reason : '.'));
       }
+      // A line, not a card: the card is under the answer once the turn ends (TurnArtifacts), and
+      // a chat shows its work unfolded, where a card here showed it twice.
       const a = r.artifact;
-      return h('button', {type: 'button', className: 'vxa-card', 'data-testid': 'artifact-tool-card', onClick: () => openArtifact({id: a.id, version: a.version})},
-        h('span', {className: 'vxa-tile'}, h(KindIcon, {type: a.type})),
-        h('div', {style: {minWidth: 0, flex: 1}}, h('b', null, a.title), h('span', null, [kindLabel(a.type), a.versions > 1 ? 'Version ' + a.version : null, a.label || null].filter(Boolean).join(' \u00b7 '))),
-        h('span', {className: 'vxa-btn', 'aria-hidden': 'true', style: {pointerEvents: 'none'}}, 'Open'));
+      const made = (action === 'publish' || action === 'create') && a.versions <= 1;
+      return h('button', {type: 'button', className: 'vxa-row vxa-rowlink', 'data-testid': 'artifact-tool-card', onClick: () => openArtifact({id: a.id, version: a.version})},
+        h(KindIcon, {type: a.type, size: 15}), h('span', null, made ? 'Made' : 'Updated'), h('b', null, a.title));
     }
 
     // The cards under a finished answer, as Claude shows them: the artifacts this chat published or
@@ -3667,6 +3695,15 @@ window.__ModuleLoader__.load({
     const SHEET_CHARTS = [['bar', 'Bar chart'], ['line', 'Line chart'], ['pie', 'Pie chart']];
     const SHEET_MAX_IMPORT = 20 * 1024 * 1024;
     const sToday = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+    // A filled cell with no text colour of its own: dark text on a light fill, white on a dark one,
+    // whatever the theme's text colour (a light header fill in dark mode was unreadable).
+    function inkOn(fill) {
+      const m = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(String(fill ?? '').trim());
+      if (!m) return undefined;
+      const hex = m[1].length === 3 ? m[1].replace(/./g, '$&$&') : m[1];
+      const [r, g, b] = [0, 2, 4].map((i) => parseInt(hex.slice(i, i + 2), 16));
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b > 140 ? '#1f1f1f' : '#ffffff';
+    }
     const sIcon = (d, extra) => h('svg', {width: 16, height: 16, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': 'true'}, h('path', {d}), extra || null);
     const SIDE_CSS = {t: 'borderTop', r: 'borderRight', b: 'borderBottom', l: 'borderLeft'};
     // A file as base64 (the import route takes JSON).
@@ -4087,7 +4124,7 @@ window.__ModuleLoader__.load({
           const inBox = r >= box.r1 && r <= box.r2 && c >= box.c1 && c <= box.c2;
           const isAct = r === sel.r && c === sel.c;
           const cls = [shown && shown.k !== 's' && !cell?.a ? shown.k : '', inBox && (box.r1 !== box.r2 || box.c1 !== box.c2) ? 'in' : '', isAct ? 'act' : '', marked.has(key) ? 'cm' : ''].filter(Boolean).join(' ');
-          const style = cell ? {fontWeight: cell.b ? 600 : undefined, fontStyle: cell.i ? 'italic' : undefined, textDecoration: cell.u ? 'underline' : undefined, color: cell.c, background: cell.f, textAlign: cell.a} : null;
+          const style = cell ? {fontWeight: cell.b ? 600 : undefined, fontStyle: cell.i ? 'italic' : undefined, textDecoration: cell.u ? 'underline' : undefined, color: cell.c || inkOn(cell.f), background: cell.f, textAlign: cell.a} : null;
           if (cell?.bd) for (const k of cell.bd) style[SIDE_CSS[k]] = '1px solid #1f1f1f';
           const editing = edit && !edit.bar && edit.c === c && edit.r === r;
           const isDate = cell?.ty === 'date';
@@ -4347,7 +4384,7 @@ window.__ModuleLoader__.load({
       if (!p?.rows) return h('div', {className: 'vxa-thumb page'}, item.title);
       return h('div', {style: {position: 'absolute', inset: '14px 10px 0', background: '#fff', borderRadius: '4px 4px 0 0', boxShadow: '0 1px 6px rgba(0,0,0,.12)', overflow: 'hidden'}},
         h('table', {style: {borderCollapse: 'collapse', width: '100%', tableLayout: 'fixed', font: '8px/1.2 -apple-system,sans-serif', color: '#1f1f1f'}},
-          h('tbody', null, p.rows.map((row, r) => h('tr', {key: r}, row.map((c, k) => h('td', {key: k, style: {border: '1px solid #e2e0da', padding: '3px 4px', height: 14, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', fontWeight: c.b ? 600 : 400, background: c.f || (r === 0 ? '#f6f5f2' : undefined), textAlign: c.k === 'n' ? 'right' : 'left', color: c.k === 'e' ? '#c0392b' : undefined}}, c.t)))))),
+          h('tbody', null, p.rows.map((row, r) => h('tr', {key: r}, row.map((c, k) => h('td', {key: k, style: {border: '1px solid #e2e0da', padding: '3px 4px', height: 14, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', fontWeight: c.b ? 600 : 400, background: c.f || (r === 0 ? '#f6f5f2' : undefined), textAlign: c.k === 'n' ? 'right' : 'left', color: c.k === 'e' ? '#c0392b' : inkOn(c.f || (r === 0 ? '#f6f5f2' : undefined))}}, c.t)))))),
         p.tabs > 1 ? h('div', {style: {position: 'absolute', left: 6, bottom: 4, font: '8px sans-serif', color: '#1e8449'}}, p.tab + ' +' + (p.tabs - 1)) : null);
     }
     KINDS.sheet = {label: 'Sheets', order: 3, beta: true, Editor: ({id, onClose, embedded}) => h(SheetEditor, {id, onClose, embedded}), Thumb: SheetThumb};

@@ -1,6 +1,6 @@
 {
   "name": "@local/artifacts",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "private": true,
   "type": "module",
   "description": "Claude-style artifacts: the agent publishes pages, documents, diagrams, code and files with versions; the person opens them in a viewer.",

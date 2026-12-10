@@ -54,6 +54,20 @@ export async function apply(ctx) {
         yield { type: 'finish', reason: { kind: 'tool-calls' } };
         return;
       }
+      // FILL <tool>: as a model that missed the open artifact, make a new one; after the refusal,
+      // write into the one the refusal names (a doc gets a real edit).
+      const fill = /FILL (\w+)/.exec(text(messages.findLast((m) => m.role === 'user' && ['user', undefined].includes(m.source?.kind))) ?? '');
+      if (fill && tools.includes(fill[1]) && last?.role === 'user') {
+        yield { type: 'tool-call-delta', index: 0, id: 'call-fill-1', name: fill[1], argumentsDelta: JSON.stringify(fill[1] === 'artifact' ? { action: 'publish', title: 'A poem', type: 'markdown', content: 'Roses' } : { action: 'create', title: 'Brand new one' }) };
+        yield { type: 'finish', reason: { kind: 'tool-calls' } };
+        return;
+      }
+      const into = fill && last?.role === 'tool' ? /id ([0-9a-f-]{36}), then action edit/.exec(text(last))?.[1] : null;
+      if (into && /call doc with/.test(text(last)) && !text(last).includes('"changedBlocks"')) {
+        yield { type: 'tool-call-delta', index: 0, id: 'call-fill-2', name: 'doc', argumentsDelta: JSON.stringify({ action: 'edit', id: into, ops: [{ op: 'append', markdown: '# The lamp\n\nAll winter the lamp you left on.' }], label: 'Poem' }) };
+        yield { type: 'finish', reason: { kind: 'tool-calls' } };
+        return;
+      }
       if (last?.role === 'tool') {
         try { made = JSON.parse(text(last)).artifact?.id ?? made; } catch { /* not JSON */ }
       }
