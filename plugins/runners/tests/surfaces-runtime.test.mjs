@@ -28,13 +28,15 @@ async function createProfile(home) {
   const profile = join(home, 'profiles/web');
   await mkdir(join(profile, 'node_modules/@local'), { recursive: true });
   const pkg = { name: 'dsh-profile-web', private: true, dependencies: {}, dsh: { profile: { bundles: ['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app', ...(UPSTREAM ? ['@deepseek-ai/dsh-client-ui-environment'] : [])] } } };
-  for (const [name, target] of [['@local/runtime-tools', join(ROOT, 'runtime-tools')], ['@local/surfaces-test', join(HERE, 'surfaces-fixture')]]) {
+  for (const [name, target] of [['@local/runners', ROOT], ['@local/surfaces-test', join(HERE, 'surfaces-fixture')]]) {
     await symlink(target, join(profile, 'node_modules', name));
     pkg.dependencies[name] = 'link:' + target;
     pkg.dsh.profile.bundles.push(name);
   }
   await writeFile(join(profile, 'package.json'), JSON.stringify(pkg, null, 2));
-  await writeFile(join(profile, 'cordis.patch.yml'), '[]\n');
+  // The fixture stands in for the environments part (its vertexEnvironments binds sessions to the Mac),
+  // so the bundle's own environments row is off.
+  await writeFile(join(profile, 'cordis.patch.yml'), '- id: environments\n  disabled: true\n');
 }
 
 async function startHost(home, cwd, macRoot) {

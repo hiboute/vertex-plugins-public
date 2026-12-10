@@ -7,7 +7,8 @@
 // plugins/<id>/plugin.json; a bundle with no package.json at that commit (a part built at release
 // time) is left out. A plugin with several bundles names each one in plugin.json `market`
 // ({<bundle>: {title, description}}), so every entry reads on its own; every entry carries the
-// keyword `vertex-plugin:<id>`, so an onboarding can group the entries of one plugin. A plugin that
+// keyword `vertex-plugin:<id>`, so an onboarding can group the entries of one plugin. A bundle `.` is
+// the plugin folder itself (a plugin made of several parts in one bundle): its entry reads like the plugin. A plugin that
 // needs a Vertex server (a gate part, a declared `vertex` block, deployment variables, or a bundle
 // that peer-depends on Vertex's kit) carries the label `needs-vertex`: its page installs anywhere,
 // but works only on a Vertex server.
@@ -59,7 +60,8 @@ export function buildMarket({ repo, commit, time, list, read }) {
 		const bundles = Array.isArray(manifest.bundles) ? manifest.bundles : [];
 		const server = Boolean(manifest.gate) || Object.keys(manifest.env ?? {}).length > 0 || (manifest.secrets ?? []).length > 0;
 		for (const bundle of bundles) {
-			const dir = `plugins/${id}/${bundle}`;
+			// `.` is the plugin folder itself: one bundle made of the plugin's parts (plugin.json `parts`).
+			const dir = bundle === '.' ? `plugins/${id}` : `plugins/${id}/${bundle}`;
 			const pkgRaw = read(`${dir}/package.json`);
 			if (!pkgRaw) continue;
 			const pkg = JSON.parse(pkgRaw.toString('utf8'));

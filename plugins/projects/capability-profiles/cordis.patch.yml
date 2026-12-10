@@ -1,3 +1,3 @@
 - insert:
     - id: vertex-capability-profiles
-      name: '@local/capability-profiles'
+      name: '@local/projects/capability-profiles'

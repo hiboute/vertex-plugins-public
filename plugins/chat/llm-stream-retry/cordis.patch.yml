@@ -11,4 +11,4 @@
 
 - insert:
     - id: llm-stream-retry
-      name: '@local/llm-stream-retry'
+      name: '@local/chat/llm-stream-retry'

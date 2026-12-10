@@ -1,0 +1,83 @@
+{
+  "name": "@local/runners",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Environments for new sessions (a server folder, a GitHub repository or an SSH machine, with variables and a setup script), runners on your Macs and dev boxes, and previews of the apps a session builds.",
+  "keywords": [
+    "dsh-plugin",
+    "dsh",
+    "deepseek-harness",
+    "vertex"
+  ],
+  "license": "MIT",
+  "author": "Vertex contributors",
+  "homepage": "https://github.com/hiboute/vertex-plugins-public/tree/main/plugins/runners#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/hiboute/vertex-plugins-public.git",
+    "directory": "plugins/runners"
+  },
+  "engines": {
+    "dsh": ">=0.2.2-rc.5 <0.2.3-beta.0"
+  },
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./icon": "./icon.svg",
+    "./environments": "./environments/index.js",
+    "./environments/locale/*.json": "./environments/locale/*.json",
+    "./runtime-tools": "./runtime-tools/index.js",
+    "./runtime-tools/runner": "./runtime-tools/runner.js",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "cordis.patch.yml",
+    "README.md",
+    "icon.svg",
+    "environments/index.js",
+    "environments/move.js",
+    "environments/sandboxes.js",
+    "environments/cordis.patch.yml",
+    "environments/locale/*.json",
+    "environments/icon.svg",
+    "environments/README.md",
+    "runtime-tools/index.js",
+    "runtime-tools/runner.js",
+    "runtime-tools/devices.js",
+    "runtime-tools/sandbox.js",
+    "runtime-tools/worker.py",
+    "runtime-tools/routed.js",
+    "runtime-tools/pty.js",
+    "runtime-tools/surfaces.js",
+    "runtime-tools/previews.js",
+    "runtime-tools/cordis.patch.yml",
+    "runtime-tools/icon.svg",
+    "runtime-tools/README.md"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": [
+        "./cordis.patch.yml",
+        "./environments/cordis.patch.yml",
+        "./runtime-tools/cordis.patch.yml"
+      ]
+    },
+    "client": {
+      "platform": "web",
+      "inject": [
+        "@deepseek-ai/dsh-client-locale",
+        "@deepseek-ai/dsh-client-ui-slots",
+        "@deepseek-ai/dsh-client-ui-conversation",
+        "@deepseek-ai/dsh-client-ui-workspace",
+        "@deepseek-ai/dsh-client-ui-layout"
+      ]
+    }
+  },
+  "peerDependencies": {
+    "@local/vertex-kit": "^1.0.0",
+    "@deepseek-ai/dsh-tools": ">=0.2.2-rc.5 <0.2.3-beta.0"
+  }
+}

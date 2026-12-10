@@ -10,12 +10,11 @@ each person picks the ones they want.
 
 | Plugin | What it adds | Needs | Folder |
 | --- | --- | --- | --- |
-| Projects | Projects like in the Claude app, in five bundles: knowledge, the project chat and its threads, settings, tool profiles, and a Lean mode | a Vertex server (Lean mode: nothing) | `plugins/projects` |
+| Projects | Projects like in the Claude app: knowledge, the project chat and its threads, settings, tool profiles, and a Lean mode | a Vertex server | `plugins/projects` |
 | Artifacts | Pages, documents, slides, sheets, diagrams and files the assistant publishes, with versions and a viewer | a Vertex server, Projects | `plugins/artifacts` |
 | Automation tasks addons | Adds to dsh's own Automation tasks: GitHub and API triggers, a model and permission mode per task, checks after each run, a result webhook | a Vertex server | `plugins/automations` |
-| Chat mode | A Chat / Code switcher for plain conversations with web search | a Vertex server | `plugins/chat` |
+| Chat mode | A Chat / Code switcher for plain conversations with web search, and an answer that goes on when the model's stream drops halfway | a Vertex server | `plugins/chat` |
 | Pull request status | A branch per session and its pull request above the message box | a GitHub sign-in | `plugins/git-pr-status` |
-| Model stream retry | Retries an answer when the model's stream drops halfway | nothing | `plugins/llm-stream-retry` |
 | Short sidebar | The pages you pick stay in the sidebar, the others go under More | nothing | `plugins/sidebar-more` |
 | Sidebar tools in the header | One icon per side panel tool in the session header | nothing | `plugins/sidebar-tools` |
 | Sub-agents on another model | Helper agents of a chat on another model you pick | a Vertex server | `plugins/subagent-models` |
@@ -47,9 +46,11 @@ The index is published on the `market` branch of this repository by the
 
 A Vertex server lists this index in Discover by default, and its first-run
 onboarding offers these plugins to each person with the title and description
-of their index entries. A plugin made of several bundles (Projects, Runners &
-environments) has one entry per bundle; every entry carries the keyword
-`vertex-plugin:<plugin id>`, so the onboarding groups them under their plugin.
+of their index entries. Every entry carries the keyword `vertex-plugin:<plugin
+id>`, so the onboarding groups a plugin's entries. Projects, Runners &
+environments and Chat mode are each one bundle made of several parts, so each
+is one entry; a Vertex server moves people who installed their former separate
+bundles to the one bundle on its own.
 
 ## The Vertex marketplace
 
@@ -87,8 +88,9 @@ Add a folder `plugins/<id>/` with a `plugin.json` and its bundles, and open a
 pull request ([CONTRIBUTING.md](CONTRIBUTING.md)). In short:
 
 - `plugin.json` names the plugin, its bundles, and a `description` of one or
-  two plain sentences: what it adds and what it needs. A plugin with several
-  bundles gives each one its own `title` and `description` under `market`.
+  two plain sentences: what it adds and what it needs. Prefer one bundle per
+  plugin: a plugin of several parts keeps them in one bundle, the plugin
+  folder itself (`"bundles": ["."]` and `parts`, see plugins/README.md).
 - Each bundle is a dsh bundle (`package.json` with `dsh.bundle`, a
   `cordis.patch.yml`, a README), MIT, with tests beside the code.
 - No address, key or personal data in the code: everything a plugin needs

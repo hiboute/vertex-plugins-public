@@ -1,9 +1,9 @@
 {
   "id": "chat",
   "name": "Chat mode",
-  "description": "Adds a Chat / Code switcher for plain conversations with the model, with web search but no files, shell or repository. Needs a Vertex server.",
+  "description": "Chat mode: a Chat / Code switcher for plain conversations with the model, with web search but no files, shell or repository; and an answer that goes on when the connection to the model drops halfway. The chat part needs a Vertex server.",
   "bundles": [
-    "chat-mode"
+    "."
   ],
   "switches": [
     {
@@ -18,5 +18,9 @@
       "does": "Hides the Chat / Code switcher (from the next load of the page) and refuses new chats.",
       "doesNot": "Chats already started stay in the sidebar and can go on, still without tools other than web search (and the Steel browser tools where that plugin opens them to chats)."
     }
+  ],
+  "parts": [
+    "chat-mode",
+    "llm-stream-retry"
   ]
 }

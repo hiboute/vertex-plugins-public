@@ -15,8 +15,10 @@ const require = createRequire(path.join(modules, 'resolve-from-here.js'))
 // A bundle whose engines.dsh leaves out the core's dsh is skipped there at start, rows unread.
 const coreDsh = (() => { try { return require('@deepseek-ai/dsh/package.json').version } catch { return null } })()
 const semver = (() => { try { return require('semver') } catch { return null } })()
+// A part of a plugin made of parts in one bundle has no package.json of its own: the plugin folder's counts.
 const runsOnCore = (bundleDir) => {
-  const range = JSON.parse(fs.readFileSync(path.join(bundleDir, 'package.json'), 'utf8')).engines?.dsh
+  const own = path.join(bundleDir, 'package.json')
+  const range = JSON.parse(fs.readFileSync(fs.existsSync(own) ? own : path.join(path.dirname(bundleDir), 'package.json'), 'utf8')).engines?.dsh
   return !range || !coreDsh || !semver || semver.satisfies(coreDsh, range, { includePrerelease: true })
 }
 

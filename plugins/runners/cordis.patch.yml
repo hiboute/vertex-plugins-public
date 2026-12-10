@@ -1,0 +1,7 @@
+# @local/runners: one bundle for the parts of this plugin (environments, runtime-tools).
+# This row carries the bundle's client half (client.js, joined from the parts' by
+# scripts/build-clients.mjs); each part's own rows are in <part>/cordis.patch.yml,
+# listed after this file in package.json dsh.bundle.patch. See README.md.
+- insert:
+    - id: vertex-runners
+      name: '@local/runners'

@@ -14,6 +14,7 @@ import { dirname, join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
+import { allowOnCoreDsh } from './core-dsh.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 // The plugins/ folder of this repository: each bundle is at <plugin>/<bundle>.
@@ -26,14 +27,16 @@ async function createProfile(home) {
   const profile = join(home, 'profiles/web');
   await mkdir(join(profile, 'node_modules/@local'), { recursive: true });
   const pkg = { name: 'dsh-profile-web', private: true, dependencies: {}, dsh: { profile: { bundles: ['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app'] } } };
-  for (const [name, target] of [['@local/project-memory', join(ROOT, 'projects/project-memory')], ['@local/automations', join(ROOT, 'automations/automations')], ['@local/project-threads', join(ROOT, 'projects/project-threads')], ['@local/project-threads-test', join(HERE, 'project-threads-fixture')]]) {
+  for (const [name, target] of [['@local/projects', join(ROOT, 'projects')], ['@local/automations', join(ROOT, 'automations/automations')], ['@local/project-threads-test', join(HERE, 'project-threads-fixture')]]) {
     assert.equal(JSON.parse(await readFile(join(target, 'package.json'), 'utf8')).name, name);
     await symlink(target, join(profile, 'node_modules', name));
     pkg.dependencies[name] = 'link:' + target;
     pkg.dsh.profile.bundles.push(name);
   }
   await writeFile(join(profile, 'package.json'), JSON.stringify(pkg, null, 2));
-  await writeFile(join(profile, 'cordis.patch.yml'), '[]\n');
+  // The fixture stands in for project settings (VERTEX_TEST_SETTINGS_STUB), so the bundle's own row is off.
+  await writeFile(join(profile, 'cordis.patch.yml'), '- id: project-settings\n  disabled: true\n');
+  await allowOnCoreDsh(profile, MODULES, [join(ROOT, 'projects')]);
 }
 
 async function startHost(home, cwd, userHome) {

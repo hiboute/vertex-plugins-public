@@ -33,7 +33,8 @@ their bundles into every person's web profile at each start.
 | `id` | lowercase letters, digits and dashes; unique; the folder's name |
 | `name` | what people and admins read |
 | `description` | one or two plain sentences a non-technical person understands: what it adds and what it needs. It is the index entry's description of a single-bundle plugin, and what an onboarding shows for the plugin |
-| `bundles` | folders of dsh bundles inside the plugin (each with its `package.json` and `cordis.patch.yml`) |
+| `bundles` | folders of dsh bundles inside the plugin (each with its `package.json` and `cordis.patch.yml`); `.` is the plugin folder itself |
+| `parts` | for a bundle `.`: the part folders it is made of, in order (see "One bundle, several parts") |
 | `market` | for a plugin with several bundles: each bundle's own `title` and `description` in the index, so every entry reads on its own |
 | `gate` | optional: the plugin's part in a Vertex gate, a module inside the plugin |
 | `env` | deployment variables a Vertex gate hands to each person's dsh: to admins only, or to everyone |
@@ -43,6 +44,26 @@ their bundles into every person's web profile at each start.
 Values never go in a plugin: addresses and keys come from the person's
 settings or the deployment's environment, with no default that points at a
 real host.
+
+## One bundle, several parts
+
+A plugin whose features only make sense together ships them as one bundle, so
+Discover shows it once and it installs and updates as a whole: Projects,
+Runners & environments and Chat mode. Its `plugin.json` says
+`"bundles": ["."]` and lists `parts`; the plugin folder is the package:
+
+- `package.json` names the bundle, lists every part's `cordis.patch.yml` in
+  `dsh.bundle.patch` (after its own), and exports each part's Host half as
+  `<bundle>/<part>`, which the part's rows name;
+- `cordis.patch.yml` holds the bundle's own row, named like the package, with
+  a Host half that does nothing (`index.js`): dsh loads the client module of
+  the package for it;
+- `client.js` joins the parts' `client.js` into that one module
+  (`scripts/build-clients.mjs`, checked by a test): each part's factory runs
+  and `apply` applies them in `parts` order.
+
+A part keeps its routes, row ids and data folders, so splitting or joining
+parts never moves a person's settings or data.
 
 ## The index
 

@@ -1,0 +1,65 @@
+{
+  "name": "@local/chat",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Chat mode: a Chat / Code switcher for plain conversations with the model, with web search but no files, shell or repository; and an answer that goes on when the connection to the model drops halfway.",
+  "keywords": [
+    "dsh-plugin",
+    "dsh",
+    "deepseek-harness",
+    "vertex"
+  ],
+  "license": "MIT",
+  "author": "Vertex contributors",
+  "homepage": "https://github.com/hiboute/vertex-plugins-public/tree/main/plugins/chat#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/hiboute/vertex-plugins-public.git",
+    "directory": "plugins/chat"
+  },
+  "engines": {
+    "dsh": ">=0.2.2-rc.5 <0.2.3-beta.0"
+  },
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./chat-mode": "./chat-mode/index.js",
+    "./llm-stream-retry": "./llm-stream-retry/index.js",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "cordis.patch.yml",
+    "README.md",
+    "chat-mode/index.js",
+    "chat-mode/cordis.patch.yml",
+    "chat-mode/README.md",
+    "llm-stream-retry/index.js",
+    "llm-stream-retry/cordis.patch.yml",
+    "llm-stream-retry/README.md"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": [
+        "./cordis.patch.yml",
+        "./chat-mode/cordis.patch.yml",
+        "./llm-stream-retry/cordis.patch.yml"
+      ]
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-locale",
+        "@deepseek-ai/dsh-client-ui-slots",
+        "@deepseek-ai/dsh-client-ui-conversation",
+        "@deepseek-ai/dsh-client-ui-workspace"
+      ]
+    }
+  },
+  "peerDependencies": {
+    "@local/vertex-kit": "^1.1.0"
+  }
+}
