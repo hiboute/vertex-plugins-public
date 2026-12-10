@@ -1,6 +1,6 @@
 {
   "name": "@local/mcp-connectors",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "private": true,
   "type": "module",
   "description": "MCP connectors in Plugins, Connectors, with a connectors marketplace; runs them on the Host for every agent session.",

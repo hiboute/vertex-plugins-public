@@ -88,8 +88,74 @@ const MAX_ICON_CHARS = 48 * 1024;
  * `connection-page-peer`) a route without it requires a signed-in Peer, and
  * earlier versions ignore the field. The handler checks the OAuth `state`. It
  * is still behind Cloudflare Access at the deployment edge.
+ *
+ * dsh's Connection refuses every request marked `Sec-Fetch-Site: cross-site`
+ * with 403, anonymous routes included, and the redirect from the authorization
+ * server is such a request. {@link admitCallbackHop} admits that one navigation
+ * to this path only, and the handler answers it with a page that loads the
+ * same address again from this origin, so the code is exchanged on a
+ * same-origin request that passes Connection's full Host and Origin fences.
  */
 const OAUTH_CALLBACK_PATH = '/__mcp-connectors/oauth/callback';
+
+/**
+ * Read one request header from a Node header record or a Fetch `Headers`.
+ * @param headers - request headers.
+ * @param name - lower-case header name.
+ * @returns the first value, or undefined.
+ */
+function headerOf(headers, name) {
+	if (headers === undefined || headers === null) return undefined;
+	if (typeof headers.get === 'function') return headers.get(name) ?? undefined;
+	const value = headers[name];
+	return Array.isArray(value) ? value[0] : value;
+}
+
+/**
+ * @param headers - request headers.
+ * @returns whether the browser marked the request as started by another site.
+ */
+function isCrossSite(headers) {
+	return headerOf(headers, 'sec-fetch-site') === 'cross-site';
+}
+
+/**
+ * `webserver/authorize` listener (registered first): admit the authorization
+ * server's cross-site redirect to the callback path. Only a GET or HEAD to that
+ * exact path of an anonymous route is admitted, and the handler answers it with
+ * a fixed same-origin reload page without using the code. Every other request
+ * falls through to Connection's policy.
+ * @param request - web authorization request.
+ * @param policy - the route's authorization policy.
+ * @returns an allow admission for the callback hop, otherwise undefined.
+ */
+export function admitCallbackHop(request, policy) {
+	if (policy !== 'anonymous' || request.transport !== 'http') return undefined;
+	if (request.method !== 'GET' && request.method !== 'HEAD') return undefined;
+	if (request.url?.pathname !== OAUTH_CALLBACK_PATH) return undefined;
+	return isCrossSite(request.headers) ? { kind: 'allow' } : undefined;
+}
+
+/**
+ * @param value - path the management page asked to come back to.
+ * @returns that path when it stays on this origin, otherwise `/`.
+ */
+export function returnPath(value) {
+	if (typeof value !== 'string' || value.length > 2048) return '/';
+	return /^\/(?![/\\])/.test(value) ? value : '/';
+}
+
+/**
+ * The page answering the cross-site callback hop: it loads the same address
+ * again, which the browser then sends as a same-origin navigation.
+ * @param url - the callback path and query as received.
+ * @returns the HTML page.
+ */
+function callbackHopPage(url) {
+	const target = JSON.stringify(url).replaceAll('<', '\\u003c');
+	const attr = url.replace(/[&"<>]/g, (c) => ({ '&': '&amp;', '"': '&quot;', '<': '&lt;', '>': '&gt;' })[c]);
+	return `<!doctype html><meta charset="utf-8"><meta name="robots" content="noindex"><title>Signing in…</title><noscript><meta http-equiv="refresh" content="0;url=${attr}"></noscript><script>location.replace(${target})</script>`;
+}
 
 /** Sentinel returned instead of every stored secret value. */
 const SECRET_MASK = '••••••••';
@@ -1291,7 +1357,7 @@ async function ensureAccessToken(oauthStore, connector) {
  * @returns the flow handle.
  */
 function createOAuthFlows(ctx, store, oauthStore, supervisor) {
-	/** @type {Map<string, { connectorId: string, verifier: string, redirectUri: string, createdAt: number }>} */
+	/** @type {Map<string, { connectorId: string, verifier: string, redirectUri: string, returnTo: string, createdAt: number }>} */
 	const pending = new Map();
 
 	/**
@@ -1316,9 +1382,11 @@ function createOAuthFlows(ctx, store, oauthStore, supervisor) {
 	 * Begin an authorization flow for one connector.
 	 * @param connector - stored connector with `auth: 'oauth'`.
 	 * @param origin - browser origin from the management UI.
+	 * @param returnTo - same-origin path the callback page goes back to when it
+	 *   was opened in the management tab itself.
 	 * @returns the authorization URL and the redirect URI.
 	 */
-	async function start(connector, origin) {
+	async function start(connector, origin, returnTo = '/') {
 		prunePending();
 		const redirectUri = redirectUriFor(origin);
 		const discovered = await discoverOAuth(connector);
@@ -1334,7 +1402,7 @@ function createOAuthFlows(ctx, store, oauthStore, supervisor) {
 		const verifier = randomBytes(32).toString('base64url');
 		const challenge = createHash('sha256').update(verifier).digest('base64url');
 		const state = randomBytes(24).toString('base64url');
-		pending.set(state, { connectorId: connector.id, verifier, redirectUri, createdAt: Date.now() });
+		pending.set(state, { connectorId: connector.id, verifier, redirectUri, returnTo, createdAt: Date.now() });
 		const url = new URL(client.authorizationEndpoint);
 		url.searchParams.set('response_type', 'code');
 		url.searchParams.set('client_id', client.clientId);
@@ -1350,7 +1418,7 @@ function createOAuthFlows(ctx, store, oauthStore, supervisor) {
 	/**
 	 * Complete an authorization flow from the callback query parameters.
 	 * @param params - callback query parameters.
-	 * @returns the connector name that was authorized.
+	 * @returns the connector name that was authorized, and where to go back to.
 	 */
 	async function finish(params) {
 		const error = params.get('error');
@@ -1361,7 +1429,7 @@ function createOAuthFlows(ctx, store, oauthStore, supervisor) {
 		const code = params.get('code') ?? '';
 		if (state === '' || code === '') throw new RouteError('The authorization callback is missing its code or state.');
 		const flow = pending.get(state);
-		if (flow === undefined) throw new RouteError('Unknown or expired authorization state; click Authorize again.');
+		if (flow === undefined) throw new RouteError('Unknown or expired authorization state; click Connect again.');
 		pending.delete(state);
 		const connector = store.find(flow.connectorId);
 		if (connector === undefined) throw new RouteError('The connector was deleted while authorizing.');
@@ -1371,7 +1439,7 @@ function createOAuthFlows(ctx, store, oauthStore, supervisor) {
 		await oauthStore.setTokens(connector.id, tokens);
 		const record = supervisor.adopt(connector);
 		void supervisor.restart(record);
-		return connector.name;
+		return { name: connector.name, returnTo: flow.returnTo };
 	}
 
 	/**
@@ -1390,12 +1458,19 @@ function createOAuthFlows(ctx, store, oauthStore, supervisor) {
 	 */
 	async function handleCallback(req, res) {
 		const url = new URL(req.url ?? OAUTH_CALLBACK_PATH, 'http://localhost');
+		if (isCrossSite(req.headers)) {
+			res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' });
+			res.end(callbackHopPage(`${url.pathname}${url.search}`));
+			return;
+		}
 		let status = 200;
 		let title = 'Connected';
 		let message = 'The connector is authorized. This window can be closed.';
+		let back = '/';
 		try {
-			const name = await finish(url.searchParams);
-			message = `“${name}” is authorized. This window can be closed.`;
+			const done = await finish(url.searchParams);
+			message = `“${done.name}” is authorized. This window can be closed.`;
+			back = done.returnTo;
 		} catch (error) {
 			status = error instanceof RouteError ? error.status : 500;
 			title = 'Authorization failed';
@@ -1418,11 +1493,14 @@ a { color: #3b6fd4; }
 <main>
 <h1>${title}</h1>
 <p>${message.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')}</p>
-<a href="/">Back to Vertex</a>
+<a href="${back.replace(/[&"<>]/g, (c) => ({ '&': '&amp;', '"': '&quot;', '<': '&lt;', '>': '&gt;' })[c])}">Back to Vertex</a>
 </main>
-<script>
-setTimeout(() => { try { window.close(); } catch {} }, 1500);
-</script>
+${status === 200 ? `<script>
+setTimeout(() => {
+  window.close();
+  setTimeout(() => { if (!window.closed) location.replace(${JSON.stringify(back).replaceAll('<', '\\u003c')}); }, 300);
+}, 1500);
+</script>` : ''}
 </body>
 </html>`;
 		res.writeHead(status, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
@@ -2317,7 +2395,7 @@ function registerRoutes(ctx, store, supervisor, flows, oauthStore, marketplace) 
 			if (origin.protocol !== 'http:' && origin.protocol !== 'https:') {
 				throw new RouteError('origin must use http:// or https://.');
 			}
-			return jsonResponse(await flows.start(connector, origin.origin));
+			return jsonResponse(await flows.start(connector, origin.origin, returnPath(body?.returnTo)));
 		}),
 	});
 
@@ -2491,6 +2569,7 @@ export async function apply(ctx, config) {
 
 	registerRoutes(ctx, store, supervisor, flows, oauthStore, marketplace);
 	registerLogCapture(ctx, supervisor);
+	if (typeof ctx.on === 'function') ctx.on('webserver/authorize', admitCallbackHop, true);
 	ctx.effect(() => ctx.webServer.register({
 		kind: 'exact',
 		path: OAUTH_CALLBACK_PATH,
