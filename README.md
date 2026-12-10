@@ -22,6 +22,7 @@ each person picks the ones they want.
 | Runners & environments | Commands on your Macs and dev boxes, app previews, and where a new session works (folder, repository, SSH) | a Vertex server | `plugins/runners` |
 | Coder dev box | A Coder workspace with its own Docker for sessions, and a Coder card on each project | a Coder server with [its templates](plugins/coder/templates), a Coder token, Runners & environments | `plugins/coder` |
 | MCP connectors | A Connectors tab in Plugins: MCP servers from a marketplace or by address, their sign-in and tool permissions, and a built-in GitHub connector | a Vertex server; GitHub: a GitHub sign-in | `plugins/mcp-connectors` |
+| Skills | A Skills tab in Plugins: create, upload and edit your skills with earlier versions, and install skills from marketplaces (the built-in Vertex list or any GitHub repository) | nothing; private marketplace repositories: a GitHub sign-in | `plugins/skills` |
 
 "A Vertex server" means the bundle uses Vertex's kit (`@local/vertex-kit`),
 which the server links into every profile: on a plain `dsh web` it does not
@@ -55,7 +56,7 @@ environments) has one entry per bundle; every entry carries the keyword
 
 `marketplace/` holds the curated lists of the built-in "Vertex" marketplace:
 `connectors.json` (the MCP servers the MCP connectors plugin offers, grouped)
-and `skills.json` (skills a skills plugin offers, each a folder of a GitHub
+and `skills.json` (skills the Skills plugin offers, each a folder of a GitHub
 repository). The `market` workflow publishes them with the index, on the
 `market` branch, where the plugins read them. A person adds more marketplaces
 (a GitHub repository with the same files, or a URL serving the connectors

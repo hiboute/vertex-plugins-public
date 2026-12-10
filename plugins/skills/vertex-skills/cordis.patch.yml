@@ -1,0 +1,10 @@
+# vertex-skills: the Skills tab of the Plugins page. The Client half adds the
+# tab and three Add plugin menu items; the Host half answers
+# /api/vertex-skills/* from $DSH_HOME/skills (the root dsh-skill-filesystem
+# already reads and watches) and from GitHub with the person's own sign-in.
+# See README.md.
+#
+# No config keys.
+- insert:
+    - id: vertex-skills
+      name: '@local/vertex-skills'
