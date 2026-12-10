@@ -752,6 +752,11 @@ window.__ModuleLoader__.load({
 			const [busy, setBusy] = React.useState(false);
 			const [error, setError] = React.useState(null);
 			const [advanced, setAdvanced] = React.useState(Boolean(existing && existing.transport === 'stdio'));
+			// The Add button sits below the fold on a long form: bring a new error into view.
+			const errorRef = React.useRef(null);
+			React.useEffect(() => {
+				if (error && errorRef.current) errorRef.current.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+			}, [error]);
 			React.useEffect(() => {
 				if (editId && existing && draft.id === null) setDraft(draftFor(existing, null));
 			}, [editId, existing, draft.id]);
@@ -878,7 +883,7 @@ window.__ModuleLoader__.load({
 				h('div', { className: 'mcx-top' },
 					draft.icon ? h(Icon, { icon: draft.icon, title: draft.title, big: true }) : null,
 					h('div', { className: 'mcx-main' }, h('h2', { className: 'mcx-h1' }, isEdit ? fill(t('form.editTitle'), { name: draft.title || draft.name }) : draft.source ? draft.title : t('form.newTitle')))),
-				error && h('p', { className: 'mcx-note mcx-bad', role: 'alert' }, error),
+				error && h('p', { className: 'mcx-note mcx-bad', role: 'alert', ref: errorRef }, error),
 				h('div', { className: 'mcx-form' },
 					!draft.stdio && h(Field, { label: t('form.url'), hint: t('form.urlHint') },
 						h('input', { className: 'mcx-input mcx-mono', value: draft.url, placeholder: 'https://mcp.example.com/mcp', autoFocus: draft.stage === 'url', spellCheck: false, autoComplete: 'off',
