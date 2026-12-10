@@ -3,7 +3,7 @@
   "version": "2.0.0",
   "private": true,
   "type": "module",
-  "description": "Chat mode: a Chat / Code switcher for plain conversations with the model, with web search but no files, shell or repository; and an answer that goes on when the connection to the model drops halfway.",
+  "description": "A Chat / Code switcher for plain conversations with the model, with web search but no files, shell or repository; and an answer that goes on when the connection to the model drops halfway.",
   "keywords": [
     "dsh-plugin",
     "dsh",

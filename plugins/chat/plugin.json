@@ -1,7 +1,7 @@
 {
   "id": "chat",
   "name": "Chat mode",
-  "description": "Chat mode: a Chat / Code switcher for plain conversations with the model, with web search but no files, shell or repository; and an answer that goes on when the connection to the model drops halfway. The chat part needs a Vertex server.",
+  "description": "A Chat / Code switcher for plain conversations with the model, with web search but no files, shell or repository; and an answer that goes on when the connection to the model drops halfway. The chat part needs a Vertex server.",
   "bundles": [
     "."
   ],
