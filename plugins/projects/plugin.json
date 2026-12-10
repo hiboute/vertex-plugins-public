@@ -1,34 +1,15 @@
 {
   "id": "projects",
   "name": "Projects",
-  "description": "Projects like in the Claude app: each project gets its knowledge, a project chat that runs work as threads, its settings, tool profiles and a Lean mode. Needs a Vertex server.",
+  "description": "Projects like in the Claude app: a knowledge page for each project, a project chat that runs work as threads, project settings, tool profiles and a Lean mode. Needs a Vertex server.",
   "bundles": [
+    "."
+  ],
+  "parts": [
     "project-memory",
     "project-threads",
     "project-settings",
     "capability-profiles",
     "lean-preset"
-  ],
-  "market": {
-    "project-memory": {
-      "title": "Projects: knowledge",
-      "description": "Gives each project a page with its memories, files and briefs, which every chat of the project can use. Needs a Vertex server."
-    },
-    "project-threads": {
-      "title": "Projects: project chat and threads",
-      "description": "Adds a project chat where a coordinator splits your requests into threads, follows them and reports back. Needs a Vertex server and Projects: knowledge."
-    },
-    "project-settings": {
-      "title": "Projects: settings",
-      "description": "Adds a settings dialog to each project chat for its name, memory, environment, usage and advanced options. Needs a Vertex server."
-    },
-    "capability-profiles": {
-      "title": "Projects: tool profiles",
-      "description": "Lets you save profiles that limit which tools a session may use, and loads connector tools only when a task needs them. Needs a Vertex server."
-    },
-    "lean-preset": {
-      "title": "Projects: Lean mode",
-      "description": "Adds a Lean mode to the new-session picker: the usual coding tools without scheduling, goals and workflows, so answers start sooner. Needs nothing else."
-    }
-  }
+  ]
 }

@@ -9,7 +9,7 @@
 #                       project memory), no shell or files of its own.
 - insert:
     - id: project-threads
-      name: '@local/project-threads'
+      name: '@local/projects/project-threads'
     - id: preset-coordinator
       name: '@deepseek-ai/dsh-agent-preset'
       config:

@@ -7,4 +7,4 @@
 # No config keys.
 - insert:
     - id: environments
-      name: '@local/environments'
+      name: '@local/runners/environments'

@@ -217,9 +217,11 @@ test('every committed Lean preset names its dsh release and leaves out the six r
 
 test('the patch the Lean bundle ships is the committed Lean of the one dsh release its engines allow', () => {
   // A person's dsh installs the bundle from git with no build step, so cordis.patch.yml is
-  // committed: the Lean of the dsh the Vertex image runs, which engines.dsh keeps it to.
+  // committed: the Lean of the dsh the Vertex image runs, which engines.dsh (of the Projects
+  // bundle, which Lean is a part of) keeps it to.
   const dir = new URL('../lean-preset/', import.meta.url);
-  const pkg = JSON.parse(readFileSync(new URL('package.json', dir), 'utf8'));
+  const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
+  assert.ok([pkg.dsh.bundle.patch].flat().includes('./lean-preset/cordis.patch.yml'), 'the Projects bundle declares the Lean patch');
   const [, version] = /^>=(\S+) <0\.2\.3-beta\.0$/.exec(pkg.engines.dsh) ?? [];
   assert.ok(version, `engines.dsh is one 0.2.3 prerelease line: ${pkg.engines.dsh}`);
   assert.equal(readFileSync(new URL('cordis.patch.yml', dir), 'utf8'), readFileSync(new URL(`versions/${version}.patch.yml`, dir), 'utf8'), 'copy versions/<version>.patch.yml to cordis.patch.yml');

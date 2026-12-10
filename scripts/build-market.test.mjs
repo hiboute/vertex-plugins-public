@@ -15,6 +15,10 @@ const files = {
 	},
 	'plugins/kit/a/package.json': { name: '@local/a', version: '1.0.0', dsh: { bundle: true }, peerDependencies: { '@local/vertex-kit': '^1.0.0' }, keywords: ['vertex-plugin:kit'] },
 	'plugins/kit/b/package.json': { name: '@local/b', version: '1.0.0', description: 'B itself.', dsh: { bundle: true } },
+	'plugins/group/plugin.json': { id: 'group', name: 'Group', description: 'Three parts in one bundle.', bundles: ['.'], parts: ['one', 'two'] },
+	'plugins/group/package.json': { name: '@local/group', version: '2.0.0', description: 'Not this one.', dsh: { bundle: { patch: ['./cordis.patch.yml', './one/cordis.patch.yml'] } } },
+	'plugins/group/icon.svg': '<svg/>',
+	'plugins/group/README.md': '# Group',
 };
 const read = (p) => (p in files ? Buffer.from(typeof files[p] === 'string' ? files[p] : JSON.stringify(files[p])) : null);
 const commit = 'a'.repeat(40);
@@ -50,6 +54,17 @@ test('a plugin of several bundles: each entry reads on its own and names its plu
 	assert.equal(b.title, 'Kit: b');
 	assert.equal(b.description, 'B itself.');
 	assert.deepEqual(b.metadata, { labels: [], keywords: ['vertex-plugin:kit'] });
+});
+
+test('a plugin made of parts in one bundle (the plugin folder): one entry that reads like the plugin', () => {
+	const [group] = buildMarket({ repo: 'https://github.com/o/r', commit, time: 1, list: () => ['group'], read }).plugins;
+	assert.equal(group.name, '@local/group');
+	assert.equal(group.title, 'Group');
+	assert.equal(group.description, 'Three parts in one bundle.');
+	assert.equal(group.homepage, `https://github.com/o/r/tree/${commit}/plugins/group#readme`);
+	assert.deepEqual(group.repository, { url: 'https://github.com/o/r', directory: 'plugins/group' });
+	assert.deepEqual(group.versions[0].source, { type: 'git', url: 'https://github.com/o/r', commit, path: 'plugins/group' });
+	assert.deepEqual(group.metadata.keywords, ['vertex-plugin:group']);
 });
 
 test('refuses what Discover could not install', () => {

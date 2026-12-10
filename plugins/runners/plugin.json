@@ -1,19 +1,12 @@
 {
   "id": "runners",
   "name": "Runners & environments",
-  "description": "Lets sessions run commands on your Macs and dev boxes, preview the apps they build, and start in a folder, a GitHub repository or an SSH machine of your choice. Needs a Vertex server.",
+  "description": "Environments for new sessions (a server folder, a GitHub repository or an SSH machine, with variables and a setup script), runners on your Macs and dev boxes, and previews of the apps a session builds. Needs a Vertex server.",
   "bundles": [
+    "."
+  ],
+  "parts": [
     "environments",
     "runtime-tools"
-  ],
-  "market": {
-    "environments": {
-      "title": "Environments for new sessions",
-      "description": "Lets you pick where a new session works: a server folder, a GitHub repository or an SSH machine, with its variables and a setup script. Needs a Vertex server."
-    },
-    "runtime-tools": {
-      "title": "Runners & previews",
-      "description": "Runs a session's commands and files on your Macs or dev boxes over SSH, and previews the apps a session builds. Needs a Vertex server and Environments for new sessions."
-    }
-  }
+  ]
 }

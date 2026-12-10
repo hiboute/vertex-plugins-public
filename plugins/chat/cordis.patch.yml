@@ -1,0 +1,7 @@
+# @local/chat: one bundle for the parts of this plugin (chat-mode, llm-stream-retry).
+# This row carries the bundle's client half (client.js, joined from the parts' by
+# scripts/build-clients.mjs); each part's own rows are in <part>/cordis.patch.yml,
+# listed after this file in package.json dsh.bundle.patch. See README.md.
+- insert:
+    - id: vertex-chat
+      name: '@local/chat'

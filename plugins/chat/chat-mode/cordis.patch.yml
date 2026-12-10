@@ -8,7 +8,7 @@
 #                skills, plans or todo list.
 - insert:
     - id: chat-mode
-      name: '@local/chat-mode'
+      name: '@local/chat/chat-mode'
     - id: preset-chat
       name: '@deepseek-ai/dsh-agent-preset'
       config:

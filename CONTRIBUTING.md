@@ -8,8 +8,9 @@ Issues and pull requests are welcome.
 - **A new plugin.** Add `plugins/<id>/` with a `plugin.json` and one or more
   bundles, as described in [plugins/README.md](plugins/README.md). Its
   `description` is one or two plain sentences that someone who does not write
-  code understands: what it adds and what it needs. A plugin with several
-  bundles gives each one a `title` and `description` under `market`.
+  code understands: what it adds and what it needs. A plugin of several
+  parts keeps them in one bundle (`"bundles": ["."]` and `parts`); after
+  changing a part's `client.js`, run `node scripts/build-clients.mjs`.
 - **Nothing of a deployment.** No host names, IP addresses, keys or personal
   repositories in code, tests or docs: addresses and keys come from settings
   or environment variables with no default that points at a real host. Use

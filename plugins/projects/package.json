@@ -1,0 +1,91 @@
+{
+  "name": "@local/projects",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Projects like in the Claude app: a knowledge page for each project, a project chat that runs work as threads, project settings, tool profiles and a Lean mode.",
+  "keywords": [
+    "dsh-plugin",
+    "dsh",
+    "deepseek-harness",
+    "vertex"
+  ],
+  "license": "MIT",
+  "author": "Vertex contributors",
+  "homepage": "https://github.com/hiboute/vertex-plugins-public/tree/main/plugins/projects#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/hiboute/vertex-plugins-public.git",
+    "directory": "plugins/projects"
+  },
+  "engines": {
+    "dsh": ">=0.2.3-alpha.4 <0.2.3-beta.0"
+  },
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./icon": "./icon.svg",
+    "./project-memory": "./project-memory/index.js",
+    "./project-threads": "./project-threads/index.js",
+    "./project-settings": "./project-settings/index.js",
+    "./capability-profiles": "./capability-profiles/index.js",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "cordis.patch.yml",
+    "README.md",
+    "icon.svg",
+    "project-memory/index.js",
+    "project-memory/store.js",
+    "project-memory/extract.js",
+    "project-memory/markdown.js",
+    "project-memory/search.js",
+    "project-memory/vault.js",
+    "project-memory/cordis.patch.yml",
+    "project-memory/icon.svg",
+    "project-memory/README.md",
+    "project-threads/index.js",
+    "project-threads/model.js",
+    "project-threads/cordis.patch.yml",
+    "project-threads/README.md",
+    "project-settings/index.js",
+    "project-settings/model.js",
+    "project-settings/cordis.patch.yml",
+    "project-settings/README.md",
+    "capability-profiles/index.js",
+    "capability-profiles/lean.js",
+    "capability-profiles/cordis.patch.yml",
+    "capability-profiles/icon.svg",
+    "capability-profiles/README.md",
+    "lean-preset/cordis.patch.yml",
+    "lean-preset/README.md"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": [
+        "./cordis.patch.yml",
+        "./project-memory/cordis.patch.yml",
+        "./project-threads/cordis.patch.yml",
+        "./project-settings/cordis.patch.yml",
+        "./capability-profiles/cordis.patch.yml",
+        "./lean-preset/cordis.patch.yml"
+      ]
+    },
+    "client": {
+      "platform": "web",
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-slots",
+        "@deepseek-ai/dsh-client-ui-layout",
+        "@deepseek-ai/dsh-client-ui-workspace",
+        "@deepseek-ai/dsh-client-ui-conversation",
+        "@deepseek-ai/dsh-client-ui-sidebar-right"
+      ]
+    }
+  },
+  "peerDependencies": {
+    "@deepseek-ai/dsh-tools": ">=0.2.3-alpha.4 <0.2.3-beta.0",
+    "@local/vertex-kit": "^1.0.0"
+  }
+}
