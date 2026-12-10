@@ -1,0 +1,14 @@
+{
+  "id": "skills",
+  "name": "Skills",
+  "description": "Adds a Skills tab to Plugins: create, upload and edit the skills your sessions use, with earlier versions, and install skills from marketplaces (the built-in Vertex list or any GitHub repository of skills). Works on any dsh; marketplaces read private repositories with your GitHub sign-in.",
+  "bundles": [
+    "vertex-skills"
+  ],
+  "market": {
+    "vertex-skills": {
+      "title": "Skills",
+      "description": "Adds a Skills tab to Plugins: create, upload and edit the skills your sessions use, with earlier versions, and install skills from marketplaces (the built-in Vertex list or any GitHub repository of skills). Works on any dsh; marketplaces read private repositories with your GitHub sign-in."
+    }
+  }
+}
