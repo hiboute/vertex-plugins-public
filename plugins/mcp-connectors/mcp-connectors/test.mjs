@@ -49,7 +49,16 @@ const stubBridge = {
 	apply: () => {},
 };
 
+/** `webserver/authorize` listeners the plugin registered, with their prepend flag. */
+const authorizeListeners = [];
+
 const ctx = {
+	on: (name, listener, prepend) => {
+		if (name !== 'webserver/authorize') return () => true;
+		const entry = { listener, prepend };
+		authorizeListeners.push(entry);
+		return () => authorizeListeners.splice(authorizeListeners.indexOf(entry), 1);
+	},
 	effect: (body, label) => {
 		const disposer = body();
 		effects.push({ label, disposer });
@@ -563,7 +572,7 @@ report('an unauthorized OAuth connector does not retry', oauthPending.status.ret
 const started = await hit(`${OAUTH_START_PATH}?id=${encodeURIComponent(oauthId)}`, {
 	method: 'POST',
 	headers: JSON_HEADERS,
-	body: JSON.stringify({ origin: 'https://harness.example.test' }),
+	body: JSON.stringify({ origin: 'https://harness.example.test', returnTo: '/plugins?tab=connectors#x' }),
 });
 report('oauth start returns an authorization URL', started.status === 200 && typeof started.body?.authorizationUrl === 'string', JSON.stringify(started.body));
 const authorizationUrl = new URL(started.body?.authorizationUrl ?? 'https://invalid.example.test');
@@ -584,13 +593,44 @@ report('oauth callback route is registered on the raw web server', webRoutes.has
 report('oauth callback route needs no sign-in (the cookie is not sent cross-site)', webRoutes.get(OAUTH_CALLBACK_PATH)?.auth === 'anonymous');
 
 const callbackState = authorizationUrl.searchParams.get('state') ?? '';
-const callbackResult = { status: null, body: '' };
 const callbackRoute = webRoutes.get(OAUTH_CALLBACK_PATH);
+const callbackUrl = `${OAUTH_CALLBACK_PATH}?code=code-1&state=${encodeURIComponent(callbackState)}&iss=https%3A%2F%2Fauth.example.test`;
+
+// The provider's redirect is a cross-site navigation, which dsh's Connection refuses with 403
+// unless the plugin's prepended webserver/authorize listener admits it.
+const hopListener = authorizeListeners.find((entry) => entry.prepend === true)?.listener;
+report('the callback hop listener is registered first on webserver/authorize', typeof hopListener === 'function', JSON.stringify(authorizeListeners.map((entry) => entry.prepend)));
+const authRequest = (over) => ({ headers: { 'sec-fetch-site': 'cross-site' }, method: 'GET', url: new URL(`https://harness.example.test${callbackUrl}`), transport: 'http', ...over });
+report('the cross-site redirect to the callback is admitted', hopListener?.(authRequest({}), 'anonymous')?.kind === 'allow');
+report('the cross-site redirect is admitted with Fetch Headers too', hopListener?.(authRequest({ headers: new Headers({ 'sec-fetch-site': 'cross-site' }) }), 'anonymous')?.kind === 'allow');
+report('a same-origin callback request is left to Connection', hopListener?.(authRequest({ headers: { 'sec-fetch-site': 'same-origin' } }), 'anonymous') === undefined);
+report('a cross-site POST to the callback is left to Connection', hopListener?.(authRequest({ method: 'POST' }), 'anonymous') === undefined);
+report('a cross-site WebSocket to the callback is left to Connection', hopListener?.(authRequest({ transport: 'upgrade' }), 'anonymous') === undefined);
+report('a cross-site request to another path is left to Connection', hopListener?.(authRequest({ url: new URL('https://harness.example.test/api/mcp-connectors/connectors') }), 'anonymous') === undefined);
+report('a cross-site request to a signed-in route is left to Connection', hopListener?.(authRequest({}), 'required') === undefined);
+
+const hopResult = { status: null, body: '', headers: {} };
 await callbackRoute.handler(
-	{ url: `${OAUTH_CALLBACK_PATH}?code=code-1&state=${encodeURIComponent(callbackState)}` },
+	{ url: callbackUrl, headers: { 'sec-fetch-site': 'cross-site' } },
+	{ writeHead: (status, headers) => { hopResult.status = status; hopResult.headers = headers; }, end: (body) => { hopResult.body = body; } },
+);
+report('the cross-site hop answers a page that reloads the same address', hopResult.status === 200 && hopResult.body.includes(`location.replace(${JSON.stringify(callbackUrl)})`), hopResult.body);
+report('the cross-site hop sends no referrer', hopResult.headers['referrer-policy'] === 'no-referrer');
+report('the cross-site hop does not use the code', !oauthCalls.some((call) => call.url === 'https://auth.example.test/token'));
+
+const callbackResult = { status: null, body: '' };
+await callbackRoute.handler(
+	{ url: callbackUrl, headers: { 'sec-fetch-site': 'same-origin' } },
 	{ writeHead: (status) => { callbackResult.status = status; }, end: (body) => { callbackResult.body = body; } },
 );
 report('oauth callback answers the browser', callbackResult.status === 200 && callbackResult.body.includes('authorized'), `${callbackResult.status} ${callbackResult.body.slice(0, 120)}`);
+report('the callback page goes back to the page that started the sign-in', callbackResult.body.includes('location.replace("/plugins?tab=connectors#x")') && callbackResult.body.includes('href="/plugins?tab=connectors#x"'), callbackResult.body.slice(-400));
+const replayResult = { status: null, body: '' };
+await callbackRoute.handler(
+	{ url: callbackUrl, headers: {} },
+	{ writeHead: (status) => { replayResult.status = status; }, end: (body) => { replayResult.body = body; } },
+);
+report('a used state is refused and the error page stays open', replayResult.status === 400 && !replayResult.body.includes('window.close'), `${replayResult.status} ${replayResult.body.slice(-200)}`);
 const oauthReady = await waitFor(async () => {
 	const list = await hit(LIST_PATH);
 	const connector = findConnector(list.body?.connectors, 'oauthconn');

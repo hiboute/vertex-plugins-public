@@ -185,7 +185,7 @@ advances to `ready` or `error` without a page reload.
 A connector with `auth: "oauth"` needs no hand-made headers: the Host runs the
 MCP authorization flow itself.
 
-- `POST /api/mcp-connectors/oauth/start?id=<id>` with `{"origin": "<browser origin>"}`
+- `POST /api/mcp-connectors/oauth/start?id=<id>` with `{"origin": "<browser origin>", "returnTo": "<path>"}`
   probes the server's `WWW-Authenticate` challenge, reads
   `/.well-known/oauth-protected-resource`, discovers the authorization server
   (RFC 8414, then OpenID configuration), gets a client, and returns
@@ -195,13 +195,24 @@ MCP authorization flow itself.
   URL `<origin>/__mcp-connectors/oauth/client.json`, served anonymously by the
   Host web server), `custom` uses the person's own client id (and secret, sent
   as `client_secret_post`), and `auto` picks DCR, else CIMD. The
-  browser opens that URL; the operator signs in there.
+  sign-in window is opened on the Connect click, before the request, so the
+  browser does not block it, and is then pointed at that URL. Where a browser
+  blocks it anyway, the page itself goes to that URL, and the callback page
+  goes back to `returnTo` (a same-origin path, `/` otherwise) instead of
+  closing.
 - The redirect target is `<origin>/__mcp-connectors/oauth/callback`, served by
   the Host's own web server (outside the Connection API, because a browser
   redirect carries no `dsh-auth` cookie). It validates the `state` value, which
   is what makes the unauthenticated route safe, exchanges the code, and stores
   the client registration and tokens at `$DSH_HOME/mcp-connectors/oauth.json`
   (0700/0600, atomic writes).
+- dsh's Connection answers 403 `forbidden` to every request the browser marks
+  `Sec-Fetch-Site: cross-site`, anonymous routes included, and the redirect
+  from the authorization server is one. The plugin's first
+  `webserver/authorize` listener admits only a cross-site GET or HEAD to the
+  callback path, and the callback answers it with a page that loads the same
+  address again; that second, same-origin request passes Connection's Host and
+  Origin checks and is the one that exchanges the code.
 - While authorized, the connector's bridge receives
   `Authorization: Bearer <access token>` merged over its stored headers, and a
   refresh timer re-mints the token shortly before expiry and restarts the

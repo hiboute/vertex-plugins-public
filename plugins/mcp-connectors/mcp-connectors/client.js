@@ -76,7 +76,6 @@ window.__ModuleLoader__.load({
 			},
 			actions: { connect: 'Connect', reconnect: 'Reconnect' },
 			switchLabel: 'Turn {name} on',
-			popupBlocked: 'The browser blocked the sign-in window. Open this address to sign in: {url}',
 			actionFailed: 'That did not work: {why}',
 			detail: {
 				overview: 'Overview',
@@ -442,11 +441,30 @@ window.__ModuleLoader__.load({
 			return { key: 'configured', tone: '' };
 		}
 
-		async function signIn(connector, t, setNote) {
-			const data = await post(`${API}/oauth/start?id=${encodeURIComponent(connector.id)}`, { origin: window.location.origin });
-			const opened = window.open(data.authorizationUrl, '_blank', 'noopener');
-			if (opened === null) setNote?.(fill(t('popupBlocked'), { url: data.authorizationUrl }));
-			void store.load();
+		/**
+		 * Sign in to one OAuth connector. The sign-in window is opened before the
+		 * first await, while the click still counts as a user gesture, so the
+		 * browser does not block it; it is pointed at the provider once the server
+		 * answers. Where the browser blocks it anyway, this tab goes to the
+		 * provider, and the callback page brings the person back here.
+		 */
+		async function signIn(connector) {
+			const returnTo = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+			const popup = window.open('', '_blank');
+			let data;
+			try {
+				data = await post(`${API}/oauth/start?id=${encodeURIComponent(connector.id)}`, { origin: window.location.origin, returnTo });
+			} catch (error) {
+				popup?.close();
+				throw error;
+			}
+			if (popup && !popup.closed) {
+				popup.opener = null;
+				popup.location.href = data.authorizationUrl;
+				void store.load();
+				return;
+			}
+			window.location.assign(data.authorizationUrl);
 		}
 
 		function subtitleOf(connector, t) {
@@ -499,7 +517,7 @@ window.__ModuleLoader__.load({
 			const act = async () => {
 				setBusy(true);
 				try {
-					await signIn(connector, t, setNote);
+					await signIn(connector);
 				} catch (error) {
 					setNote(fill(t('actionFailed'), { why: messageOf(error) }));
 				} finally {
@@ -629,7 +647,7 @@ window.__ModuleLoader__.load({
 					status.error && [h('dt', { key: 'k' }, t('detail.lastError')), h('dd', { key: 'v', className: 'mcx-bad' }, status.error)]),
 				h('p', { className: 'mcx-hint mcx-mono' }, fill(t('detail.namespace'), { name: connector.name })),
 				h('div', { className: 'mcx-actions' },
-					connector.auth === 'oauth' && h(Btn, { primary: !connector.oauth?.connected, disabled: busy, onClick: run(() => signIn(connector, t, setNote)) }, t(`actions.${connector.oauth?.connected ? 'reconnect' : 'connect'}`)),
+					connector.auth === 'oauth' && h(Btn, { primary: !connector.oauth?.connected, disabled: busy, onClick: run(() => signIn(connector)) }, t(`actions.${connector.oauth?.connected ? 'reconnect' : 'connect'}`)),
 					h(Btn, { disabled: busy || !connector.enabled, onClick: run(async () => store.put((await post(`${API}/connectors/refresh${q}`)).connector)) }, t('detail.refresh')),
 					h(Btn, { disabled: busy, onClick: () => { prefill = null; setView({ kind: 'server', id: `@edit:${connector.id}` }); } }, t('detail.edit')),
 					connector.auth === 'oauth' && connector.oauth?.connected && h(Btn, { disabled: busy, onClick: run(async () => store.put((await post(`${API}/oauth/disconnect${q}`)).connector)) }, t('detail.disconnect')),
@@ -831,7 +849,7 @@ window.__ModuleLoader__.load({
 					prefill = null;
 					if (isNew && data.connector.auth === 'oauth') {
 						try {
-							await signIn(data.connector, t, setError);
+							await signIn(data.connector);
 						} catch (failure) {
 							setError(fill(t('actionFailed'), { why: messageOf(failure) }));
 						}
