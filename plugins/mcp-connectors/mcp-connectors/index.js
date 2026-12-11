@@ -643,8 +643,9 @@ function validateCandidate(candidate, connectors) {
 	if (!SERVER_NAME_PATTERN.test(name)) {
 		throw new RouteError('name must be 1-32 characters from A-Z, a-z, 0-9, "_" and "-" (it is the MCP tool namespace).');
 	}
-	if (connectors.some((other) => other.name === name && other.id !== candidate.id)) {
-		throw new RouteError(`A connector named "${name}" already exists.`, 409);
+	const holder = connectors.find((other) => other.name === name && other.id !== candidate.id);
+	if (holder) {
+		throw new RouteError(`The tool namespace "${name}" is already used by the connector "${holder.title || holder.name}".`, 409);
 	}
 	candidate.name = name;
 	if (candidate.transport !== 'stdio' && candidate.transport !== 'streamable-http') {

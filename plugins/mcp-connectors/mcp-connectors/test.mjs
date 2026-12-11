@@ -279,7 +279,7 @@ report('bridge receives stdio config', alphaConfig?.transport === 'stdio' && alp
 
 // 3. validation
 const duplicate = await hit(LIST_PATH, { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify({ name: 'alpha', transport: 'stdio', command: 'npx' }) });
-report('duplicate name refused', duplicate.status === 409, duplicate.body?.error);
+report('duplicate name refused, naming the connector that holds it', duplicate.status === 409 && /already used by the connector "/.test(duplicate.body?.error ?? ''), duplicate.body?.error);
 const badName = await hit(LIST_PATH, { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify({ name: 'bad name!', transport: 'stdio', command: 'x' }) });
 report('invalid name refused', badName.status === 400 && /name must be/.test(badName.body?.error ?? ''), badName.body?.error);
 const noCommand = await hit(LIST_PATH, { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify({ name: 'nocmd', transport: 'stdio', command: '   ' }) });
