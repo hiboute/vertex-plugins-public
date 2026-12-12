@@ -1,0 +1,477 @@
+{
+  "format": 1,
+  "title": {
+    "en": "Vertex plugins",
+    "fr": "Plugins Vertex"
+  },
+  "description": {
+    "en": "The public Vertex plugins for dsh. Each version installs from one pinned commit of this repository.",
+    "fr": "Les plugins publics de Vertex pour dsh. Chaque version s'installe depuis un commit précis de ce dépôt."
+  },
+  "metadata": {
+    "labels": {
+      "needs-vertex": {
+        "title": {
+          "en": "Needs a Vertex server",
+          "fr": "Nécessite un serveur Vertex"
+        }
+      }
+    }
+  },
+  "plugins": [
+    {
+      "name": "@local/artifacts",
+      "title": "Artifacts",
+      "description": "Lets the assistant publish pages, documents, slides, spreadsheets, diagrams and files that you open in a viewer, with every version kept. Needs a Vertex server and the Projects plugin.",
+      "author": "Vertex",
+      "homepage": "https://github.com/hiboute/vertex-plugins-public/tree/eed81cc322d93a0970731ae277e5a5006fbfa567/plugins/artifacts/artifacts#readme",
+      "repository": {
+        "url": "https://github.com/hiboute/vertex-plugins-public",
+        "directory": "plugins/artifacts/artifacts"
+      },
+      "metadata": {
+        "labels": [
+          "needs-vertex"
+        ],
+        "keywords": [
+          "dsh-plugin",
+          "dsh",
+          "deepseek-harness",
+          "vertex",
+          "vertex-plugin:artifacts"
+        ]
+      },
+      "versions": [
+        {
+          "version": "1.0.4",
+          "publishTimestamp": 1797067264,
+          "source": {
+            "type": "git",
+            "url": "https://github.com/hiboute/vertex-plugins-public",
+            "commit": "eed81cc322d93a0970731ae277e5a5006fbfa567",
+            "path": "plugins/artifacts/artifacts"
+          },
+          "engines": {
+            "dsh": ">=0.2.2-rc.5 <0.2.3-beta.0"
+          }
+        }
+      ]
+    },
+    {
+      "name": "@local/automations",
+      "title": "Automation tasks addons",
+      "description": "Adds to dsh's own Automation tasks: GitHub event and API triggers, a model and permission mode per task, acceptance checks after each run, a result webhook, and a pause after three failed runs. Needs a Vertex server.",
+      "icon": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIyNCIgaGVpZ2h0PSIyNCIgdmlld0JveD0iMCAwIDI0IDI0IiBmaWxsPSJub25lIiBzdHJva2U9ImN1cnJlbnRDb2xvciIgc3Ryb2tlLXdpZHRoPSIxLjYiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCI+PGNpcmNsZSBjeD0iMTIiIGN5PSIxMiIgcj0iOC41Ii8+PHBhdGggZD0iTTEyIDcuNVYxMmwzIDIiLz48L3N2Zz4K",
+      "author": "Vertex",
+      "homepage": "https://github.com/hiboute/vertex-plugins-public/tree/eed81cc322d93a0970731ae277e5a5006fbfa567/plugins/automations/automations#readme",
+      "repository": {
+        "url": "https://github.com/hiboute/vertex-plugins-public",
+        "directory": "plugins/automations/automations"
+      },
+      "metadata": {
+        "labels": [
+          "needs-vertex"
+        ],
+        "keywords": [
+          "dsh-plugin",
+          "dsh",
+          "deepseek-harness",
+          "vertex",
+          "vertex-plugin:automations"
+        ]
+      },
+      "versions": [
+        {
+          "version": "2.0.1",
+          "publishTimestamp": 1797067264,
+          "source": {
+            "type": "git",
+            "url": "https://github.com/hiboute/vertex-plugins-public",
+            "commit": "eed81cc322d93a0970731ae277e5a5006fbfa567",
+            "path": "plugins/automations/automations"
+          },
+          "engines": {
+            "dsh": ">=0.2.3-alpha.4 <0.2.3-beta.0"
+          }
+        }
+      ]
+    },
+    {
+      "name": "@local/chat",
+      "title": "Chat mode",
+      "description": "A Chat / Code switcher for plain conversations with the model, with web search but no files, shell or repository; and an answer that goes on when the connection to the model drops halfway. The chat part needs a Vertex server.",
+      "author": "Vertex",
+      "homepage": "https://github.com/hiboute/vertex-plugins-public/tree/eed81cc322d93a0970731ae277e5a5006fbfa567/plugins/chat#readme",
+      "repository": {
+        "url": "https://github.com/hiboute/vertex-plugins-public",
+        "directory": "plugins/chat"
+      },
+      "metadata": {
+        "labels": [
+          "needs-vertex"
+        ],
+        "keywords": [
+          "dsh-plugin",
+          "dsh",
+          "deepseek-harness",
+          "vertex",
+          "vertex-plugin:chat"
+        ]
+      },
+      "versions": [
+        {
+          "version": "2.0.0",
+          "publishTimestamp": 1797067264,
+          "source": {
+            "type": "git",
+            "url": "https://github.com/hiboute/vertex-plugins-public",
+            "commit": "eed81cc322d93a0970731ae277e5a5006fbfa567",
+            "path": "plugins/chat"
+          },
+          "engines": {
+            "dsh": ">=0.2.2-rc.5 <0.2.3-beta.0"
+          }
+        }
+      ]
+    },
+    {
+      "name": "@local/coder-devbox",
+      "title": "Coder dev box",
+      "description": "Lets sessions work in a Coder workspace with its own Docker, and adds a Coder workspace card to each project. Needs a Coder server with the templates of this plugin, your own Coder token, and the Runners & environments plugin.",
+      "author": "Vertex",
+      "homepage": "https://github.com/hiboute/vertex-plugins-public/tree/eed81cc322d93a0970731ae277e5a5006fbfa567/plugins/coder/coder-devbox#readme",
+      "repository": {
+        "url": "https://github.com/hiboute/vertex-plugins-public",
+        "directory": "plugins/coder/coder-devbox"
+      },
+      "metadata": {
+        "labels": [
+          "needs-vertex"
+        ],
+        "keywords": [
+          "dsh-plugin",
+          "dsh",
+          "deepseek-harness",
+          "vertex",
+          "vertex-plugin:coder"
+        ]
+      },
+      "versions": [
+        {
+          "version": "2.1.1",
+          "publishTimestamp": 1797067264,
+          "source": {
+            "type": "git",
+            "url": "https://github.com/hiboute/vertex-plugins-public",
+            "commit": "eed81cc322d93a0970731ae277e5a5006fbfa567",
+            "path": "plugins/coder/coder-devbox"
+          }
+        }
+      ]
+    },
+    {
+      "name": "@local/git-pr-status",
+      "title": "Pull request status",
+      "description": "Gives each session its own branch and shows its pull request above the message box, with its checks, conflicts and a merge button. Needs a GitHub sign-in.",
+      "icon": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSJjdXJyZW50Q29sb3IiIHN0cm9rZS13aWR0aD0iMS43IiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiIGFyaWEtaGlkZGVuPSJ0cnVlIiBmb2N1c2FibGU9ImZhbHNlIj4KICA8cGF0aCBkPSJNOSAxOWMtNSAxLjUtNS0yLjUtNy0zbTE0IDZ2LTMuODdhMy4zNyAzLjM3IDAgMCAwLS45NC0yLjYxYzMuMTQtLjM1IDYuNDQtMS41NCA2LjQ0LTQuODIgMC00Ljg3LTQuMzUtOC44Ny05Ljc2LTcuNDVNMTUgNXY0YTIgMiAwIDAgMCAyIDJoNE05IDE5di00YTIgMiAwIDAgMSAyLTJoNCIgLz4KPC9zdmc+Cg==",
+      "author": "Vertex",
+      "homepage": "https://github.com/hiboute/vertex-plugins-public/tree/eed81cc322d93a0970731ae277e5a5006fbfa567/plugins/git-pr-status/git-pr-status#readme",
+      "repository": {
+        "url": "https://github.com/hiboute/vertex-plugins-public",
+        "directory": "plugins/git-pr-status/git-pr-status"
+      },
+      "metadata": {
+        "labels": [],
+        "keywords": [
+          "dsh-plugin",
+          "dsh",
+          "deepseek-harness",
+          "vertex",
+          "vertex-plugin:git-pr-status"
+        ]
+      },
+      "versions": [
+        {
+          "version": "2.5.0",
+          "publishTimestamp": 1797067264,
+          "source": {
+            "type": "git",
+            "url": "https://github.com/hiboute/vertex-plugins-public",
+            "commit": "eed81cc322d93a0970731ae277e5a5006fbfa567",
+            "path": "plugins/git-pr-status/git-pr-status"
+          },
+          "engines": {
+            "dsh": ">=0.2.2-rc.5 <0.2.3-beta.0"
+          }
+        }
+      ]
+    },
+    {
+      "name": "@local/mcp-connectors",
+      "title": "MCP connectors",
+      "description": "Adds a Connectors tab to Plugins: connect apps and services that offer an MCP server, picked from a marketplace or added by address, sign in to them, and choose which of their tools your chats may use. Needs a Vertex server; the built-in GitHub connector uses your GitHub sign-in.",
+      "icon": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2NCA2NCIgcm9sZT0iaW1nIiBhcmlhLWxhYmVsPSJNQ1AgY29ubmVjdG9ycyI+CiAgPHJlY3Qgd2lkdGg9IjY0IiBoZWlnaHQ9IjY0IiByeD0iMTQiIGZpbGw9IiMxZjIzMjgiLz4KICA8ZyBmaWxsPSJub25lIiBzdHJva2U9IiNmMGY2ZmMiIHN0cm9rZS13aWR0aD0iMy41IiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiPgogICAgPHBhdGggZD0iTTIwIDI2aDEwdi02YTUgNSAwIDAgMSAxMCAwdjZoNGE0IDQgMCAwIDEgNCA0djRhNCA0IDAgMCAxLTQgNGgtNHY2YTUgNSAwIDAgMS0xMCAwdi02SDIwYTQgNCAwIDAgMS00LTR2LTRhNCA0IDAgMCAxIDQtNFoiLz4KICAgIDxwYXRoIGQ9Ik00NCAzNGg0Ii8+CiAgPC9nPgogIDxjaXJjbGUgY3g9IjIwIiBjeT0iMzQiIHI9IjMiIGZpbGw9IiNmMGY2ZmMiLz4KICA8Y2lyY2xlIGN4PSI1MiIgY3k9IjM0IiByPSIzIiBmaWxsPSIjZjBmNmZjIi8+Cjwvc3ZnPgo=",
+      "author": "Vertex",
+      "homepage": "https://github.com/hiboute/vertex-plugins-public/tree/eed81cc322d93a0970731ae277e5a5006fbfa567/plugins/mcp-connectors/mcp-connectors#readme",
+      "repository": {
+        "url": "https://github.com/hiboute/vertex-plugins-public",
+        "directory": "plugins/mcp-connectors/mcp-connectors"
+      },
+      "metadata": {
+        "labels": [
+          "needs-vertex"
+        ],
+        "keywords": [
+          "dsh-plugin",
+          "dsh",
+          "deepseek-harness",
+          "vertex",
+          "vertex-plugin:mcp-connectors"
+        ]
+      },
+      "versions": [
+        {
+          "version": "2.0.1",
+          "publishTimestamp": 1797067264,
+          "source": {
+            "type": "git",
+            "url": "https://github.com/hiboute/vertex-plugins-public",
+            "commit": "eed81cc322d93a0970731ae277e5a5006fbfa567",
+            "path": "plugins/mcp-connectors/mcp-connectors"
+          },
+          "engines": {
+            "dsh": ">=0.2.2-rc.5 <0.2.3-beta.0"
+          }
+        }
+      ]
+    },
+    {
+      "name": "@local/projects",
+      "title": "Projects",
+      "description": "Projects like in the Claude app: a knowledge page for each project, a project chat that runs work as threads, project settings, tool profiles and a Lean mode. Needs a Vertex server.",
+      "icon": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIyNCIgaGVpZ2h0PSIyNCIgdmlld0JveD0iMCAwIDI0IDI0IiBmaWxsPSJub25lIiBzdHJva2U9ImN1cnJlbnRDb2xvciIgc3Ryb2tlLXdpZHRoPSIxLjciIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCI+PHBhdGggZD0iTTQgNGg2YTMgMyAwIDAgMSAzIDN2MTRhNCA0IDAgMCAwLTQtM0g0eiIvPjxwYXRoIGQ9Ik0xMyA3YTMgMyAwIDAgMSAzLTNoNHYxNGgtM2E0IDQgMCAwIDAtNCAzIi8+PHBhdGggZD0iTTcgOGgzTTcgMTJoM00xNiA4aDFNMTYgMTJoMSIvPjwvc3ZnPgo=",
+      "author": "Vertex",
+      "homepage": "https://github.com/hiboute/vertex-plugins-public/tree/eed81cc322d93a0970731ae277e5a5006fbfa567/plugins/projects#readme",
+      "repository": {
+        "url": "https://github.com/hiboute/vertex-plugins-public",
+        "directory": "plugins/projects"
+      },
+      "metadata": {
+        "labels": [
+          "needs-vertex"
+        ],
+        "keywords": [
+          "dsh-plugin",
+          "dsh",
+          "deepseek-harness",
+          "vertex",
+          "vertex-plugin:projects"
+        ]
+      },
+      "versions": [
+        {
+          "version": "2.0.1",
+          "publishTimestamp": 1797067264,
+          "source": {
+            "type": "git",
+            "url": "https://github.com/hiboute/vertex-plugins-public",
+            "commit": "eed81cc322d93a0970731ae277e5a5006fbfa567",
+            "path": "plugins/projects"
+          },
+          "engines": {
+            "dsh": ">=0.2.3-alpha.4 <0.2.3-beta.0"
+          }
+        }
+      ]
+    },
+    {
+      "name": "@local/runners",
+      "title": "Runners & environments",
+      "description": "Environments for new sessions (a server folder, a GitHub repository or an SSH machine, with variables and a setup script), runners on your Macs and dev boxes, and previews of the apps a session builds. Needs a Vertex server.",
+      "icon": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSJjdXJyZW50Q29sb3IiIHN0cm9rZS13aWR0aD0iMS42IiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiPjxyZWN0IHg9IjMiIHk9IjQiIHdpZHRoPSIxOCIgaGVpZ2h0PSIxMiIgcng9IjIiLz48cGF0aCBkPSJNOCAyMGg4TTEyIDE2djQiLz48L3N2Zz4K",
+      "author": "Vertex",
+      "homepage": "https://github.com/hiboute/vertex-plugins-public/tree/eed81cc322d93a0970731ae277e5a5006fbfa567/plugins/runners#readme",
+      "repository": {
+        "url": "https://github.com/hiboute/vertex-plugins-public",
+        "directory": "plugins/runners"
+      },
+      "metadata": {
+        "labels": [
+          "needs-vertex"
+        ],
+        "keywords": [
+          "dsh-plugin",
+          "dsh",
+          "deepseek-harness",
+          "vertex",
+          "vertex-plugin:runners"
+        ]
+      },
+      "versions": [
+        {
+          "version": "2.0.1",
+          "publishTimestamp": 1797067264,
+          "source": {
+            "type": "git",
+            "url": "https://github.com/hiboute/vertex-plugins-public",
+            "commit": "eed81cc322d93a0970731ae277e5a5006fbfa567",
+            "path": "plugins/runners"
+          },
+          "engines": {
+            "dsh": ">=0.2.2-rc.5 <0.2.3-beta.0"
+          }
+        }
+      ]
+    },
+    {
+      "name": "@local/sidebar-more",
+      "title": "Short sidebar",
+      "description": "Keeps the left sidebar short: the pages you pick stay in the list and the others move under More. Needs nothing else.",
+      "author": "Vertex",
+      "homepage": "https://github.com/hiboute/vertex-plugins-public/tree/eed81cc322d93a0970731ae277e5a5006fbfa567/plugins/sidebar-more/sidebar-more#readme",
+      "repository": {
+        "url": "https://github.com/hiboute/vertex-plugins-public",
+        "directory": "plugins/sidebar-more/sidebar-more"
+      },
+      "metadata": {
+        "labels": [],
+        "keywords": [
+          "dsh-plugin",
+          "dsh",
+          "deepseek-harness",
+          "vertex",
+          "vertex-plugin:sidebar-more"
+        ]
+      },
+      "versions": [
+        {
+          "version": "1.0.1",
+          "publishTimestamp": 1797067264,
+          "source": {
+            "type": "git",
+            "url": "https://github.com/hiboute/vertex-plugins-public",
+            "commit": "eed81cc322d93a0970731ae277e5a5006fbfa567",
+            "path": "plugins/sidebar-more/sidebar-more"
+          },
+          "engines": {
+            "dsh": ">=0.2.2-rc.5 <0.2.3-beta.0"
+          }
+        }
+      ]
+    },
+    {
+      "name": "@local/sidebar-tools",
+      "title": "Sidebar tools in the header",
+      "description": "Puts one icon per side panel tool (files, terminal, session log) in the session header, so each opens with one click. Needs nothing else.",
+      "author": "Vertex",
+      "homepage": "https://github.com/hiboute/vertex-plugins-public/tree/eed81cc322d93a0970731ae277e5a5006fbfa567/plugins/sidebar-tools/sidebar-tools#readme",
+      "repository": {
+        "url": "https://github.com/hiboute/vertex-plugins-public",
+        "directory": "plugins/sidebar-tools/sidebar-tools"
+      },
+      "metadata": {
+        "labels": [],
+        "keywords": [
+          "dsh-plugin",
+          "dsh",
+          "deepseek-harness",
+          "vertex",
+          "vertex-plugin:sidebar-tools"
+        ]
+      },
+      "versions": [
+        {
+          "version": "1.0.0",
+          "publishTimestamp": 1797067264,
+          "source": {
+            "type": "git",
+            "url": "https://github.com/hiboute/vertex-plugins-public",
+            "commit": "eed81cc322d93a0970731ae277e5a5006fbfa567",
+            "path": "plugins/sidebar-tools/sidebar-tools"
+          },
+          "engines": {
+            "dsh": ">=0.2.2-rc.5 <0.2.3-beta.0"
+          }
+        }
+      ]
+    },
+    {
+      "name": "@local/vertex-skills",
+      "title": "Skills",
+      "description": "Adds a Skills tab to Plugins: create, upload and edit the skills your sessions use, with earlier versions, and install skills from marketplaces (the built-in Vertex list or any GitHub repository of skills). Works on any dsh; marketplaces read private repositories with your GitHub sign-in.",
+      "icon": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSJjdXJyZW50Q29sb3IiIHN0cm9rZS13aWR0aD0iMS43IiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiIGFyaWEtaGlkZGVuPSJ0cnVlIiBmb2N1c2FibGU9ImZhbHNlIj4KICA8cGF0aCBkPSJNMTQgM0g3YTIgMiAwIDAgMC0yIDJ2MTRhMiAyIDAgMCAwIDIgMmgxMGEyIDIgMCAwIDAgMi0yVjh6IiAvPgogIDxwYXRoIGQ9Ik0xNCAzdjVoNSIgLz4KICA8cGF0aCBkPSJNOSAxM2g2TTkgMTdoNCIgLz4KPC9zdmc+Cg==",
+      "author": "Vertex",
+      "homepage": "https://github.com/hiboute/vertex-plugins-public/tree/eed81cc322d93a0970731ae277e5a5006fbfa567/plugins/skills/vertex-skills#readme",
+      "repository": {
+        "url": "https://github.com/hiboute/vertex-plugins-public",
+        "directory": "plugins/skills/vertex-skills"
+      },
+      "metadata": {
+        "labels": [],
+        "keywords": [
+          "dsh-plugin",
+          "dsh",
+          "deepseek-harness",
+          "vertex",
+          "skills",
+          "marketplace",
+          "vertex-plugin:skills"
+        ]
+      },
+      "versions": [
+        {
+          "version": "1.1.0",
+          "publishTimestamp": 1797067264,
+          "source": {
+            "type": "git",
+            "url": "https://github.com/hiboute/vertex-plugins-public",
+            "commit": "eed81cc322d93a0970731ae277e5a5006fbfa567",
+            "path": "plugins/skills/vertex-skills"
+          },
+          "engines": {
+            "dsh": ">=0.2.3-alpha.4 <0.2.4"
+          }
+        }
+      ]
+    },
+    {
+      "name": "@local/subagent-models",
+      "title": "Sub-agents on another model",
+      "description": "Adds a chip to the message box that lets the assistant hand tasks to helper agents on another model you pick. Needs a Vertex server.",
+      "icon": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSJjdXJyZW50Q29sb3IiIHN0cm9rZS13aWR0aD0iMS43IiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiIGFyaWEtaGlkZGVuPSJ0cnVlIiBmb2N1c2FibGU9ImZhbHNlIj4KICA8Y2lyY2xlIGN4PSI2IiBjeT0iMTIiIHI9IjMiIC8+PGNpcmNsZSBjeD0iMTgiIGN5PSI1LjUiIHI9IjIuNiIgLz48Y2lyY2xlIGN4PSIxOCIgY3k9IjE4LjUiIHI9IjIuNiIgLz48cGF0aCBkPSJNOC42IDEwLjVsNy0zLjhNOC42IDEzLjVsNyAzLjgiIC8+Cjwvc3ZnPgo=",
+      "author": "Vertex",
+      "homepage": "https://github.com/hiboute/vertex-plugins-public/tree/eed81cc322d93a0970731ae277e5a5006fbfa567/plugins/subagent-models/subagent-models#readme",
+      "repository": {
+        "url": "https://github.com/hiboute/vertex-plugins-public",
+        "directory": "plugins/subagent-models/subagent-models"
+      },
+      "metadata": {
+        "labels": [
+          "needs-vertex"
+        ],
+        "keywords": [
+          "dsh-plugin",
+          "dsh",
+          "deepseek-harness",
+          "vertex",
+          "vertex-plugin:subagent-models"
+        ]
+      },
+      "versions": [
+        {
+          "version": "1.0.1",
+          "publishTimestamp": 1797067264,
+          "source": {
+            "type": "git",
+            "url": "https://github.com/hiboute/vertex-plugins-public",
+            "commit": "eed81cc322d93a0970731ae277e5a5006fbfa567",
+            "path": "plugins/subagent-models/subagent-models"
+          },
+          "engines": {
+            "dsh": ">=0.2.2-rc.5 <0.2.3-beta.0"
+          }
+        }
+      ]
+    }
+  ]
+}
