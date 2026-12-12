@@ -156,6 +156,11 @@ test('a Mac whose Docker is not running: Vertex starts it and waits, or says why
     // docker answers once "Docker Desktop" was opened; `open` knows only the apps in $APPS.
     writeFileSync(join(bin, 'docker'), `#!/bin/sh\n[ "$1" = info ] && { [ -e ${flag} ]; exit $?; }\nexit 0\n`, { mode: 0o755 });
     writeFileSync(join(bin, 'open'), `#!/bin/sh\nfor a; do app=$a; done\ncase " $APPS " in *" $app "*) echo "$*" >> ${opened}; touch ${flag}; exit 0;; esac\nexit 1\n`, { mode: 0o755 });
+    // dockerUp extends PATH with Homebrew. Never start a developer's real Colima.
+    writeFileSync(join(bin, 'colima'), `#!/bin/sh
+[ "$1" = start ] && [ "$APPS" = Colima ] || exit 1
+touch "${flag}"
+`, { mode: 0o755 });
     const run = (apps) => spawnSync('bash', ['-c', `set -eu\n${dockerUp}\necho up`], { env: { PATH: `${bin}:/usr/bin:/bin`, HOME: bin, APPS: apps }, encoding: 'utf8' });
     const started = run('Docker');
     assert.equal(started.status, 0, started.stderr);
@@ -168,6 +173,9 @@ test('a Mac whose Docker is not running: Vertex starts it and waits, or says why
     const orb = run('OrbStack');
     assert.equal(orb.status, 0, orb.stderr);
     assert.match(readFileSync(opened, 'utf8'), /-a OrbStack/);
+    rmSync(flag);
+    const colima = run('Colima');
+    assert.equal(colima.status, 0, colima.stderr);
     rmSync(flag);
     const none = run('');
     assert.equal(none.status, 125);

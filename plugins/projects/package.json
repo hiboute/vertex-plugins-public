@@ -1,6 +1,6 @@
 {
   "name": "@local/projects",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "private": true,
   "type": "module",
   "description": "Projects like in the Claude app: a knowledge page for each project, a project chat that runs work as threads, project settings, tool profiles and a Lean mode.",

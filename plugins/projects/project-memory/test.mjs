@@ -255,10 +255,12 @@ test('removing an artifact collects its unreferenced blobs but retains shared ev
 test('authenticated route contract, context hook and download security headers', async (t) => {
   const f = await fixture(t);
   const routes = new Map(), hooks = new Map();
+  const alias = join(f.temp, 'workspace-link');
+  await symlink(f.root, alias);
   const ctx = {
     connection: {fetch: {register: (route) => routes.set(route.path, route)}},
     on: (name, handler) => hooks.set(name, handler),
-    get: (name) => name === 'workingDirectory' ? {get: () => f.root} : name === 'workspaceRegistry' ? {list: () => [{id: 'w1', path: f.root, title: 'Example'}, {id: 'w2', path: f.temp, title: 'Elsewhere'}]} : name === 'sessionController' ? {resolveAgent: async (id) => id === 'cold-session' ? {agent: {session: {header: {id, cwd: f.root}}}} : {error: new Error('No session')}, list: async () => ({items: [{sessionId: 'c1', cwd: f.root, running: true, blank: false, updatedAt: 2, projections: {values: {title: 'Fix the login'}}}, {sessionId: 'c2', cwd: f.temp, running: false, blank: false, updatedAt: 3}, {sessionId: 'c3', cwd: f.root, blank: true, updatedAt: 4}, {sessionId: 'c4', cwd: f.root, blank: false, parentSessionId: 'c1', updatedAt: 5}]})} : undefined,
+    get: (name) => name === 'workingDirectory' ? {get: () => f.root} : name === 'workspaceRegistry' ? {list: () => [{id: 'w1', path: alias, title: 'Example'}, {id: 'w2', path: f.temp, title: 'Elsewhere'}]} : name === 'sessionController' ? {resolveAgent: async (id) => id === 'cold-session' ? {agent: {session: {header: {id, cwd: f.root}}}} : {error: new Error('No session')}, list: async () => ({items: [{sessionId: 'c1', cwd: f.root, running: true, blank: false, updatedAt: 2, projections: {values: {title: 'Fix the login'}}}, {sessionId: 'c2', cwd: f.temp, running: false, blank: false, updatedAt: 3}, {sessionId: 'c3', cwd: f.root, blank: true, updatedAt: 4}, {sessionId: 'c4', cwd: f.root, blank: false, parentSessionId: 'c1', updatedAt: 5}]})} : undefined,
   };
   apply(ctx, {home: f.home});
   const call = async (path, input) => {
@@ -310,7 +312,7 @@ test('authenticated route contract, context hook and download security headers',
   assert.equal((await (await call(CONTEXT_PATH + '?sessionId=c3')).json()).projectId, f.project.id, 'a chat nobody wrote in yet is placed by its folder');
   // A project as one object: its folders, its chats, and the defaults of a new chat.
   const overview = await (await call('/api/project-memory/overview?projectId=' + f.project.id)).json();
-  assert.deepEqual(overview.roots, [f.root]); assert.deepEqual(overview.workspaceIds, ['w1']);
+  assert.deepEqual(overview.roots, [f.project.root]); assert.deepEqual(overview.workspaceIds, ['w1']);
   assert.deepEqual(overview.chats, [{id: 'c1', title: 'Fix the login', running: true, updatedAt: 2, chat: false, code: true}]);
   assert.equal(overview.counts.chats, 1); assert.equal(typeof overview.counts.memories, 'number');
   assert.equal((await call('/api/project-memory/overview?projectId=nope')).status, 404);
