@@ -505,8 +505,8 @@ try {
     assert.ok(estimateContent([{ type: 'text', text: run.text }]) <= 12500, `${estimateContent([{ type: 'text', text: run.text }])} tokens`);
     assert.ok(kept.length > 1000);
     // Past the runner's 4 MiB: the omission line, then whole lines, every byte accounted for.
-    const big = await call('bash', { description: 'seq', command: 'seq 1 1000000' });
-    const text = big.result.value.stdout.text, total = execFileSync('bash', ['-c', 'seq 1 1000000 | wc -c'], { encoding: 'utf8' }).trim();
+    const big = await call('bash', { description: 'seq', command: 'seq -f %.0f 1 1000000' });
+    const text = big.result.value.stdout.text, total = execFileSync('bash', ['-c', 'seq -f %.0f 1 1000000 | wc -c'], { encoding: 'utf8' }).trim();
     const m = /^\[\.\.\. (\d+) bytes omitted \.\.\.\]\n/.exec(text);
     assert.ok(m, text.slice(0, 60));
     wholeLines(text, 1000000);
@@ -517,7 +517,7 @@ try {
     wholeLines(both.result.value.stdout.text, 100000); wholeLines(both.result.value.stderr.text, 100000);
     assert.ok(estimateContent([{ type: 'text', text: both.text }]) <= 12500);
     // Both past the runner's limit: each keeps its omission line within its share.
-    const gaps = await call('bash', { description: 'seq', command: 'seq 1 1000000; seq 1 200000 >&2' });
+    const gaps = await call('bash', { description: 'seq', command: 'seq -f %.0f 1 1000000; seq 1 200000 >&2' });
     for (const [stream, last] of [['stdout', 1000000], ['stderr', 200000]]) {
       assert.match(gaps.result.value[stream].text, /^\[\.\.\. \d+ bytes omitted \.\.\.\]\n/, stream);
       wholeLines(gaps.result.value[stream].text, last);

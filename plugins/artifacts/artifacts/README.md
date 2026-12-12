@@ -1,7 +1,8 @@
 # artifacts
 
 Artifacts as in the Claude apps: work the agent publishes for the person to keep,
-open, go back through and share.
+open, go back through and share. Opening an editor and sending its first message
+at the same time uses one chat for that artifact.
 
 ## How the Claude apps do it (what this copies)
 

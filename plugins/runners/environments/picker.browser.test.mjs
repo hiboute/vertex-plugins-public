@@ -123,7 +123,8 @@ createRoot(el).render(React.createElement(Dock,{sessionId:'s2',useSessions,...do
     // The repository menu: Recent, then all repositories (no repeat); a pasted URL is offered as owner/repo.
     await id('env-repo-chip').click();
     const menu = id('env-repo-menu');
-    await menu.waitFor();
+    // Recent is local. Wait for the second group fetched after opening the menu.
+    await menu.getByText('All repositories', { exact: true }).waitFor();
     assert.deepEqual(await menu.locator('.env-group').allTextContents(), ['Recent', 'All repositories']);
     assert.deepEqual(await menu.getByTestId('env-repo-row').locator('.env-row-name').allTextContents(), ['acme/vertex-harness', 'acme/infra']);
     await id('env-repo-search').fill('https://github.com/acme/new-thing.git');
@@ -145,7 +146,7 @@ createRoot(el).render(React.createElement(Dock,{sessionId:'s2',useSessions,...do
     // The branch menu: the repository's branches, its PR, the new-branch box checked with its hint.
     await id('env-branch-chip').click();
     const branches = id('env-branch-menu');
-    await branches.waitFor();
+    await branches.getByTestId('env-branch-row').nth(1).waitFor();
     assert.deepEqual(await branches.getByTestId('env-branch-row').locator('.env-row-name').allTextContents(), ['main', 'feat/x']);
     assert.equal(await branches.locator('.env-pr').textContent(), '#12');
     assert.equal(await id('env-new-branch').locator('input').isChecked(), true);

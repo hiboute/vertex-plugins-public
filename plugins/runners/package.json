@@ -1,6 +1,6 @@
 {
   "name": "@local/runners",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "private": true,
   "type": "module",
   "description": "Environments for new sessions (a server folder, a GitHub repository or an SSH machine, with variables and a setup script), runners on your Macs and dev boxes, and previews of the apps a session builds.",

@@ -375,7 +375,12 @@ export function createSandboxes({ store, operation, runnerOf, providers, githubT
 		await store.writeEnv(env);
 		await store.save();
 		const job = make(env);
-		await Promise.race([job, new Promise((r) => { setTimeout(r, waitMs); })]);
+		// Existing sessions bind by key. Even an immediately ready job must not
+		// register a second workspace through the new-session picker.
+		if (waitMs === 0) return { sandbox: { key, via: env.sandbox.via, state: 'creating' } };
+		let timer;
+		try { await Promise.race([job, new Promise((resolve) => { timer = setTimeout(resolve, waitMs); })]); }
+		finally { clearTimeout(timer); }
 		return status(key);
 	};
 

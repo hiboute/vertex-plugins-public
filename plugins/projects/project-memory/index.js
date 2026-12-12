@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { realpath } from 'node:fs/promises';
 import { join } from 'node:path';
 import { homedir } from 'node:os';
 import { createProposer } from './extract.js';
@@ -289,7 +290,9 @@ export function apply(ctx, config = {}) {
       }
     } catch { /* the chats are listed when the controller answers */ }
     const accepted = state.memories.filter((m) => m.status === 'accepted' && !m.stale).length;
-    return {project: state.project, roots: [...roots], workspaceIds, chats: ((sorted) => [...new Set([...sorted.slice(0, 50), ...sorted.filter((c) => c.chat).slice(0, 50)])])(chats.sort((a, b) => b.updatedAt - a.updatedAt)),
+    // Keep distinct worktrees and subfolders, but count aliases of a folder only once.
+    const folders = await Promise.all([...roots].map((root) => realpath(root).catch(() => root)));
+    return {project: state.project, roots: [...new Set(folders)], workspaceIds, chats: ((sorted) => [...new Set([...sorted.slice(0, 50), ...sorted.filter((c) => c.chat).slice(0, 50)])])(chats.sort((a, b) => b.updatedAt - a.updatedAt)),
       counts: {chats: chats.length, chatPreset: chats.filter((c) => c.chat).length, memories: accepted, review: state.memories.length - accepted, artifacts: state.artifacts.length}};
   });
   // Every project with what a list shows: last activity, chats, files (the Projects page and the apps).

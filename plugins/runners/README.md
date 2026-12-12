@@ -2,6 +2,8 @@
 
 Where a session works, in one plugin. The Coder dev box (plugins/coder) is a plugin of its own and needs this one.
 
+When a session starts its own Coder workspace, it keeps that workspace even if creation finishes immediately. Only the new-session picker registers a new sidebar workspace.
+
 | Part | What it adds |
 | --- | --- |
 | [Environments for new sessions](environments/README.md) | Pick where a new session works: a server folder, a GitHub repository or an SSH machine, with its variables and a setup script. |

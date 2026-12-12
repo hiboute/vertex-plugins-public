@@ -79,7 +79,17 @@ export function createDocs({service, where, optional, home = process.env.DSH_HOM
     return (registry.list?.() ?? []).find((w) => w.path === root) ?? await registry.create(root, name);
   }
   /** The doc's chat, alive; or a new chat (in the doc's project, or Chats) that the doc then keeps. */
+  const opening = new Map();
   async function chatOf(view) {
+    // Opening the editor and sending its first prompt can request the same chat together.
+    const existing = opening.get(view.id);
+    if (existing) return {...await existing, made: false};
+    const pending = openChat(view);
+    opening.set(view.id, pending);
+    try { return await pending; }
+    finally { opening.delete(view.id); }
+  }
+  async function openChat(view) {
     const sc = optional('sessionController');
     if (!sc?.prompt) throw bad('Chats are not available on this server.', 503);
     const known = (await comments.sessionOf(view.id)) ?? view.sessionId ?? null;
