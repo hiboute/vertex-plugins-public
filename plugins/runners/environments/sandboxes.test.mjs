@@ -38,6 +38,17 @@ function fixture({ provider = true, operation, clock = { t: Date.parse('2026-12-
   return { data, sandboxes, calls, ops, release, clock };
 }
 
+test('binding an existing session never starts the picker, even when creation finishes immediately', async () => {
+  const f = fixture();
+  f.release();
+  const first = await f.sandboxes.begin({ source: null, waitMs: 0 });
+  assert.equal(first.environment, undefined);
+  assert.equal(first.sandbox.state, 'creating');
+  await f.sandboxes.jobs.get(first.sandbox.key);
+  assert.equal(f.data.environments[0].sandbox.state, 'ready');
+  assert.equal((await f.sandboxes.status(first.sandbox.key)).workspaceId, 'w1');
+});
+
 test('clone folders: the repository name, owner-repo when two share it', () => {
   assert.deepEqual(cloneDirs(['a/app', 'b/app', 'a/web']), ['a-app', 'b-app', 'web']);
   assert.deepEqual(cloneDirs(['a/app', 'b/app', 'c/a-app']), ['a-app', 'b-app', 'a-app-2'], 'never two alike');

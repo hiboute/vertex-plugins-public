@@ -15,8 +15,8 @@ const root = await mkdtemp(join(tmpdir(), 'vertex-worker-'));
 const outside = await mkdtemp(join(tmpdir(), 'vertex-worker-outside-'));
 
 /** Start one operation; `events` fills as lines arrive, `done` resolves with all events and the exit code. */
-function start(request, { python = 'python3', ...options } = {}) {
-  const child = spawn(python, ['-c', worker], { stdio: ['pipe', 'pipe', 'pipe'], ...options });
+function start(request, { python = 'python3', prelude = '', ...options } = {}) {
+  const child = spawn(python, ['-c', prelude + worker], { stdio: ['pipe', 'pipe', 'pipe'], ...options });
   const events = [];
   let buffer = '', stderr = '';
   child.stdout.on('data', (chunk) => {
@@ -256,6 +256,7 @@ try {
     // A killed child whose new parent never reaps it stays a zombie: kill(pid, 0) alone would pass.
     const alive = (pid) => {
       try { process.kill(pid, 0); } catch { return false; }
+      if (process.platform === 'darwin') return true;
       try { return !/^\d+ \(.*\) Z/.test(execFileSync('cat', [`/proc/${pid}/stat`], { encoding: 'utf8' })); } catch { return true; }
     };
     const began = Date.now();
@@ -283,13 +284,24 @@ try {
   await test('a background child that keeps writing outlives the exec, and the drainer that keeps its pipes open then goes', { timeout: 20_000 }, async () => {
     const alive = (pid) => {
       try { process.kill(pid, 0); } catch { return false; }
+      if (process.platform === 'darwin') return true;
       try { return !/^\d+ \(.*\) Z/.test(execFileSync('cat', [`/proc/${pid}/stat`], { encoding: 'utf8' })); } catch { return true; }
     };
     const pipeOf = (pid, fd) => { try { return execFileSync('readlink', [`/proc/${pid}/fd/${fd}`], { encoding: 'utf8' }).trim(); } catch { return null; } };
     // Every live process holding that pipe, from /proc.
     const holders = (pipe) => execFileSync('bash', ['-c', `for d in /proc/[0-9]*; do for f in $d/fd/*; do [ "$(readlink $f 2>/dev/null)" = '${pipe}' ] && echo \${d#/proc/} && break; done; done; true`], { encoding: 'utf8' }).split('\n').filter(Boolean).map(Number).filter(alive);
+    // macOS has no /proc. Record only this worker's forks to inspect the
+    // detached reader after the worker exits, without scanning other processes.
+    const darwin = process.platform === 'darwin';
+    const forks = join(root, 'forks');
+    const prelude = darwin ? `import os
+def record_child():
+    with open(${JSON.stringify(forks)}, "a") as log:
+        print(os.getpid(), file=log)
+os.register_at_fork(after_in_child=record_child)
+` : '';
     const began = Date.now();
-    const events = await run({ action: 'exec', command: '(sleep 1; while true; do echo tick; sleep 0.2; done) & echo $! > bg.pid; echo hi' });
+    const events = await run({ action: 'exec', command: '(sleep 1; while true; do echo tick; sleep 0.2; done) & echo $! > bg.pid; echo hi' }, { prelude });
     const took = Date.now() - began;
     // What the child wrote during the 2 s after the shell exited is part of the output.
     assert.match(events.filter((e) => e.type === 'stdout').map((e) => e.text).join(''), /^hi\n(tick\n)*$/);
@@ -299,13 +311,27 @@ try {
     try {
       await new Promise((r) => setTimeout(r, 3_000));
       assert.ok(alive(pid), 'still alive after writing for 2 s past the exec: no SIGPIPE');
-      const pipe = pipeOf(pid, 1);
-      assert.match(pipe ?? '', /^pipe:/);
-      const drainers = holders(pipe).filter((p) => p !== pid && /python/.test(execFileSync('cat', [`/proc/${p}/comm`], { encoding: 'utf8' })));
-      assert.equal(drainers.length, 1, 'one drainer holds the read end');
-      const [drainer] = drainers;
-      assert.equal(pipeOf(drainer, 1), pipeOf(drainer, 0), 'its stdin and stdout are /dev/null, not the event stream');
-      assert.match(pipeOf(drainer, 0) ?? '', /\/dev\/null/);
+      let drainer;
+      if (darwin) {
+        const children = (await readFile(forks, 'utf8')).trim().split('\n').map(Number).filter(alive);
+        assert.equal(children.length, 1, 'one detached reader survives');
+        [drainer] = children;
+        const files = execFileSync('lsof', ['-nP', '-p', String(drainer)], { encoding: 'utf8' });
+        for (const fd of [0, 1]) assert.match(files, new RegExp(`\\s${fd}[urw]\\s+.* /dev/null`));
+        // Darwin omits the access letter on pipes. Match the writer's peer instead.
+        const writer = execFileSync('lsof', ['-nP', '-a', '-p', String(pid), '-d', '1'], { encoding: 'utf8' });
+        const reader = writer.match(/PIPE\s+0x[0-9a-f]+.*->(0x[0-9a-f]+)/i)?.[1];
+        assert.ok(reader, 'the child writes to a pipe');
+        assert.ok(files.split('\n').some((line) => line.includes('PIPE') && line.includes(reader)), 'the drainer holds the other end');
+      } else {
+        const pipe = pipeOf(pid, 1);
+        assert.match(pipe ?? '', /^pipe:/);
+        const drainers = holders(pipe).filter((p) => p !== pid && /python/.test(execFileSync('cat', [`/proc/${p}/comm`], { encoding: 'utf8' })));
+        assert.equal(drainers.length, 1, 'one drainer holds the read end');
+        [drainer] = drainers;
+        assert.equal(pipeOf(drainer, 1), pipeOf(drainer, 0), 'its stdin and stdout are /dev/null, not the event stream');
+        assert.match(pipeOf(drainer, 0) ?? '', /\/dev\/null/);
+      }
       process.kill(pid, 'SIGKILL');
       await until(() => !alive(drainer), 5_000);
     } finally {

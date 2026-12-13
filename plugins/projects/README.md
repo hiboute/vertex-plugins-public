@@ -10,6 +10,8 @@ Projects like in the Claude app, in one plugin: everything below is installed an
 | [Tool profiles](capability-profiles/README.md) | Profiles that limit which tools a session may use, with connector tools loaded only when a task needs them. |
 | [Lean mode](lean-preset/README.md) | A mode of the new-session picker with the usual coding tools but no scheduling, goals or workflows, so answers start sooner. Generated for one dsh release, which `engines.dsh` names. |
 
+The project overview lists each folder once, even when a workspace or chat reaches it through a symbolic link. Separate worktrees keep their own entries.
+
 ## How the bundle is built
 
 One dsh bundle, `@local/projects`, made of the parts above. Each part is a folder with its own

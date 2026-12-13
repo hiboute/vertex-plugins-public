@@ -36,7 +36,7 @@ async function createProfile(home) {
   await writeFile(join(profile, 'package.json'), JSON.stringify(pkg, null, 2));
   // The fixture stands in for project settings (VERTEX_TEST_SETTINGS_STUB), so the bundle's own row is off.
   await writeFile(join(profile, 'cordis.patch.yml'), '- id: project-settings\n  disabled: true\n');
-  await allowOnCoreDsh(profile, MODULES, [join(ROOT, 'projects')]);
+  await allowOnCoreDsh(profile, MODULES, [join(ROOT, 'projects'), join(ROOT, 'automations/automations')]);
 }
 
 async function startHost(home, cwd, userHome) {
