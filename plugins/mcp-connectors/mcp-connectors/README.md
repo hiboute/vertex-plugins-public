@@ -24,7 +24,11 @@ optional plugin of hiboute/vertex-plugins-public (`@local/mcp-connectors`).
     write or delete; Permissions: a default and a per-tool choice; Refresh tools,
     Edit, Disconnect, Remove);
   - the form (URL first, then the detected sign-in method, the OAuth client
-    choice, extra headers and Advanced: namespace, stdio command, timeout);
+    choice, extra headers and Advanced: namespace, stdio command, timeout).
+    The namespace follows the name, made free with a `-2` style suffix; a
+    marketplace entry gets one the same way. When a namespace typed under
+    Advanced is taken, the form names the connector that holds it and fills in
+    a free one;
   - the marketplace (`@market`: search, groups, results from the public MCP
     registry);
   - marketplaces (`@marketplaces`: list, add by URL, remove).

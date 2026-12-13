@@ -183,7 +183,8 @@ window.__ModuleLoader__.load({
 				signInNow: 'After adding, a sign-in window opens.',
 				invalidUrl: 'Enter an http:// or https:// address.',
 				invalidName: 'Enter a name.',
-				invalidNamespace: 'The tool namespace takes 1 to 32 letters, digits, "_" or "-", and must not be used by another connector.',
+				invalidNamespace: 'The tool namespace "{name}" is not valid: use 1 to 32 letters, digits, "_" or "-". It is under Advanced.',
+				namespaceTaken: 'Your connector "{holder}" already uses the tool namespace "{name}". "{free}" is free and is now filled in under Advanced: press {save} to use it, or change it.',
 				invalidKey: 'Enter the API key.',
 				invalidHeader: 'Enter the header name.',
 				invalidClient: 'Enter your OAuth app\'s client ID.',
@@ -686,7 +687,16 @@ window.__ModuleLoader__.load({
 			}
 			return name;
 		}
-		function draftFor(existing, item) {
+		/**
+		 * Tool namespace for a new connector: the preferred name when it is valid and
+		 * free, else a free slug of the fallback text.
+		 */
+		function freeName(preferred, fallback, connectors, self) {
+			if (NAME_PATTERN.test(preferred ?? '') && !connectors.some((item) => item.name === preferred && item.id !== self)) return preferred;
+			return uniqueName(preferred || fallback || 'connector', connectors, self);
+		}
+		const holderOf = (name, connectors, self) => connectors.find((item) => item.name === name && item.id !== self);
+		function draftFor(existing, item, connectors = []) {
 			if (existing) {
 				const headers = Object.entries(existing.headers ?? {}).map(([key, value]) => ({ key, value }));
 				return {
@@ -720,7 +730,8 @@ window.__ModuleLoader__.load({
 				stage: item ? 'details' : 'url',
 				url: item?.url ?? '',
 				title: item?.title ?? '',
-				name: item?.name ?? '',
+				// A catalog entry usually has no namespace of its own: derive it from the title.
+				name: item ? freeName(item.name, item.title || item.id, connectors, null) : '',
 				nameTouched: Boolean(item?.name),
 				method: item ? item.auth : 'oauth',
 				key: '',
@@ -755,10 +766,15 @@ window.__ModuleLoader__.load({
 		function FormView({ t, editId, setView }) {
 			const state = useConnectors();
 			const existing = editId ? state.connectors.find((item) => item.id === editId) : undefined;
-			const [draft, setDraft] = React.useState(() => draftFor(existing, editId ? null : prefill));
+			const [draft, setDraft] = React.useState(() => draftFor(existing, editId ? null : prefill, state.connectors));
 			const [busy, setBusy] = React.useState(false);
 			const [error, setError] = React.useState(null);
 			const [advanced, setAdvanced] = React.useState(Boolean(existing && existing.transport === 'stdio'));
+			// The Add button sits below the fold on a long form: bring a new error into view.
+			const errorRef = React.useRef(null);
+			React.useEffect(() => {
+				if (error && errorRef.current) errorRef.current.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+			}, [error]);
 			React.useEffect(() => {
 				if (editId && existing && draft.id === null) setDraft(draftFor(existing, null));
 			}, [editId, existing, draft.id]);
@@ -804,7 +820,19 @@ window.__ModuleLoader__.load({
 			const save = async () => {
 				const stdio = draft.stdio;
 				if (!draft.title.trim()) return setError(t('form.invalidName'));
-				if (!NAME_PATTERN.test(draft.name) || state.connectors.some((item) => item.name === draft.name && item.id !== draft.id)) return setError(t('form.invalidNamespace'));
+				// An untouched namespace follows the name, against the latest connector list.
+				const name = draft.nameTouched ? draft.name.trim() : freeName('', draft.title.trim(), state.connectors, draft.id);
+				if (!NAME_PATTERN.test(name)) {
+					setAdvanced(true);
+					return setError(fill(t('form.invalidNamespace'), { name }));
+				}
+				const holder = holderOf(name, state.connectors, draft.id);
+				if (holder) {
+					const free = uniqueName(name, state.connectors, draft.id);
+					setAdvanced(true);
+					setDraft((current) => ({ ...current, name: free, nameTouched: true }));
+					return setError(fill(t('form.namespaceTaken'), { name, holder: holder.title || holder.name, free, save: draft.id === null ? t('form.save') : t('form.saveEdit') }));
+				}
 				if (stdio && !draft.command.trim()) return setError(t('form.invalidCommand'));
 				if (!stdio) {
 					try {
@@ -824,7 +852,7 @@ window.__ModuleLoader__.load({
 				const env = {};
 				for (const row of draft.env) if (row.key.trim()) env[row.key.trim()] = row.value;
 				const body = {
-					name: draft.name,
+					name,
 					title: draft.title.trim(),
 					icon: draft.icon || undefined,
 					source: draft.source ?? undefined,
@@ -873,7 +901,7 @@ window.__ModuleLoader__.load({
 				h('div', { className: 'mcx-top' },
 					draft.icon ? h(Icon, { icon: draft.icon, title: draft.title, big: true }) : null,
 					h('div', { className: 'mcx-main' }, h('h2', { className: 'mcx-h1' }, isEdit ? fill(t('form.editTitle'), { name: draft.title || draft.name }) : draft.source ? draft.title : t('form.newTitle')))),
-				error && h('p', { className: 'mcx-note mcx-bad', role: 'alert' }, error),
+				error && h('p', { className: 'mcx-note mcx-bad', role: 'alert', ref: errorRef }, error),
 				h('div', { className: 'mcx-form' },
 					!draft.stdio && h(Field, { label: t('form.url'), hint: t('form.urlHint') },
 						h('input', { className: 'mcx-input mcx-mono', value: draft.url, placeholder: 'https://mcp.example.com/mcp', autoFocus: draft.stage === 'url', spellCheck: false, autoComplete: 'off',
