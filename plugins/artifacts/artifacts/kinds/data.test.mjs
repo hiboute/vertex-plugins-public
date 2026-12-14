@@ -10,7 +10,8 @@ import {apply as applyMemory} from '../../../projects/project-memory/index.js';
 import {apply} from '../index.js';
 import {createComments} from '../docs.js';
 import {renderArtifact} from '../render.js';
-import {applyOps, buildPrompt, cleanTheme, computeAll, computeWidget, createKind, dataPage, dataPreview, dataText, formatNumber, inferType, paletteOf, parseCsv, parseData, query, tableFrom, tablesOfFile, toDate, toNumber, widgetSvg} from './data.js';
+import {applyOps, buildPrompt, checkData, cleanSource, cleanTheme, computeAll, computeWidget, createKind, dataPage, dataPreview, dataText, datasetCsv, dataXlsx, dateBucket, evalMeasure, evalRow, formatNumber, inferType, liveText, paletteOf, parseCsv, parseData, parseExpr, prettyLabel, query, rowsFromAnswer, sourcesHtml, tableFrom, tablesOfFile, toDate, toNumber, viewOf, widgetSvg} from './data.js';
+import {readXlsx} from '../xlsx.js';
 
 const CSV = 'month,region,revenue,units\n2024-01,North,"1,200",10\n2024-01,South,800,7\n2024-02,North,1500,12\n2024-02,South,900,9\n2024-03,North,1700,14\n';
 
@@ -128,8 +129,10 @@ test('the page and the card preview', () => {
   assert.match(html, /Sales &amp; more/);
   assert.match(html, /Revenue &lt;b&gt;/);
   assert.match(html, /<svg[^>]*role="img"/);
-  assert.match(html, /<table>/);
-  assert.doesNotMatch(html, /<script/);
+  assert.match(html, /<table data-source="/);
+  // The only script is the page's own: tooltips and #print.
+  assert.equal(html.match(/<script/g).length, 1);
+  assert.match(html, /data-tip="North\n4,400"/);
   const p = dataPreview(d);
   assert.deepEqual(p.widgets.map((w) => w.kind), ['kpi', 'bar', 'table']);
   assert.ok(JSON.stringify(p).length < 4000);
@@ -286,14 +289,14 @@ test('the page in each format, and the design system colours', () => {
     {op: 'set_short', headline: 'North <leads>', takeaway: 'By far.', widget: 'wb', source: 'Log'}]);
   const dash = dataPage(d, {title: 'T'});
   assert.match(dash, /class="grid"/);
-  assert.doesNotMatch(dash, /<script/);
+  assert.equal(dash.match(/<script/g).length, 1);
   d.layout = 'analysis';
   const an = dataPage(d, {title: 'T'});
   assert.match(an, /<article class="doc">/);
   assert.match(an, /<h2>Regions &lt;now&gt;<\/h2>/);
   assert.match(an, /<b>leads<\/b>/);
-  assert.match(an, /<figure class="fig"><figcaption>By region/);
-  assert.doesNotMatch(an, /<script/);
+  assert.match(an, /<figure class="fig" id="w-wb"><figcaption>By region/);
+  assert.equal(an.match(/<script/g).length, 1);
   d.layout = 'scrolly';
   const sc = dataPage(d, {title: 'T'});
   assert.match(sc, /IntersectionObserver/);
@@ -306,7 +309,7 @@ test('the page in each format, and the design system colours', () => {
   assert.match(sh, /aspect-ratio:1080\/1350/);
   assert.match(sh, /<h1>North &lt;leads&gt;<\/h1>/);
   assert.match(sh, /By far\./);
-  assert.match(sh, /Log · 2 Jan 2026/);
+  assert.match(sh, /Log · \d{1,2} \w{3} \d{4}/);
   // A design system: its colours draw the charts and style the page.
   d.theme = cleanTheme({name: 'Brand', colors: {background: '#fffaf0', text: '#222222', primary: '#123456', secondary: '#abcdef', accent: '#fffaf1'}, fonts: {heading: '"Serif X", serif'}});
   assert.deepEqual(paletteOf(d.theme).slice(0, 3), ['#123456', '#abcdef', '#3b6fd8'], 'a colour too close to the background is skipped');
@@ -379,7 +382,8 @@ test('the tool lets the agent set the format, add sections and steps, and add da
   const ops = tool.parameters.ops.items.properties;
   for (const op of ['set_format', 'add_section', 'add_step', 'set_short', 'add_dataset']) assert.ok(ops.op.enum.includes(op), op);
   for (const field of ['layout', 'section', 'step', 'heading', 'widgets', 'headline', 'takeaway', 'source']) assert.ok(ops[field], field);
-  assert.match(tool.description, /connectors/);
+  assert.match(tool.description, /kind: connector/);
+  assert.match(tool.description, /load the skill artifact-dashboard/);
   assert.match(tool.description, /scrollyteller/);
   const made = await kind.run({action: 'create', title: 'Story', layout: 'scrolly', datasets: [{name: 'Read from a connector', rows: [{region: 'North', revenue: 3}, {region: 'South', revenue: 5}]}],
     ops: [{op: 'add_widget', widget: 'w1', kind: 'bar', x: 'region', y: ['revenue']}, {op: 'add_step', heading: 'South wins', text: 'By two.', widget: 'w1'}]});
@@ -392,4 +396,273 @@ test('the tool lets the agent set the format, add sections and steps, and add da
   assert.equal(read.layout, 'analysis');
   assert.equal(read.datasets.length, 2);
   assert.deepEqual(read.sections[0].widgets, ['w1']);
+});
+
+// ---------------------------------------------------------------- calculations, sources, check
+
+test('formulas: calculated columns row by row, measures over groups', () => {
+  const cols = [{name: 'revenue', type: 'number'}, {name: 'cost', type: 'number'}, {name: 'Deal size', type: 'number'}, {name: 'day', type: 'date'}, {name: 'region', type: 'text'}];
+  const row = [120, 80, 5, '2024-03-05', 'North'];
+  assert.equal(evalRow('revenue - cost', cols, row), 40);
+  assert.equal(evalRow('(revenue - cost) / revenue', cols, row), 0.333333);
+  assert.equal(evalRow('revenue / 0', cols, row), null, 'a division by zero is empty');
+  assert.equal(evalRow('[Deal size] * 2', cols, row), 10);
+  assert.equal(evalRow('if(revenue > 100 and region = "north", "big", "small")', cols, row), 'big');
+  assert.equal(evalRow('monthof(day)', cols, row), '2024-03');
+  assert.equal(evalRow('quarterof(day)', cols, row), '2024-Q1');
+  assert.equal(evalRow('weekof(day)', cols, row), '2024-03-04');
+  assert.equal(evalRow('round(revenue / 7, 1)', cols, row), 17.1);
+  assert.equal(evalRow('concat(region, "-", year(day))', cols, row), 'North-2024');
+  assert.equal(evalRow('revenue - null', cols, row), null);
+  assert.equal(evalMeasure('sum(revenue) / count()', cols, [row, [60, 10, 1, '2024-03-06', 'South']]), 90);
+  assert.equal(evalMeasure('countd(region)', cols, [row, row]), 1);
+  assert.equal(evalMeasure('median(revenue)', cols, [row, [60], [10]]), 60);
+  assert.throws(() => evalRow('sum(revenue)', cols, row), /measure/);
+  assert.throws(() => evalMeasure('revenue + 1', cols, [row]), /inside sum/);
+  assert.throws(() => evalRow('nope + 1', cols, row), /No column "nope"/);
+  assert.throws(() => parseExpr('1 +'), /ends too early/);
+  assert.throws(() => parseExpr('foo(1)'), /No function "foo"/);
+  assert.throws(() => parseExpr('"open'), /not closed/);
+  assert.throws(() => parseExpr('x'.repeat(500)), /at most/);
+  assert.equal(dateBucket('2024-11-17', 'year'), '2024');
+  assert.equal(dateBucket('2024-02', 'week'), '2024-01-29');
+});
+
+test('calculated columns: ops, widgets, filters and the query read them', () => {
+  const d = sample();
+  applyOps(d, [{op: 'add_calc', dataset: 'Sales', name: 'Price', expr: 'revenue / units'}, {op: 'add_calc', dataset: 'Sales', name: 'Quarter', expr: 'quarterof(month)'}]);
+  const v = viewOf(d.datasets[0]);
+  assert.deepEqual(v.columns.slice(-2).map((c) => [c.name, c.type]), [['Price', 'number'], ['Quarter', 'text']]);
+  assert.equal(v.rows[0].at(-2), 120);
+  assert.throws(() => applyOps(d, [{op: 'add_calc', dataset: 'Sales', name: 'Bad', expr: 'revenue / nope'}]), /fails: No column "nope"/);
+  assert.throws(() => applyOps(d, [{op: 'add_calc', dataset: 'Sales', name: 'revenue', expr: '1'}]), /already a column/);
+  applyOps(d, [{op: 'add_widget', widget: 'wp', kind: 'bar', x: 'region', y: ['Price'], agg: 'avg'}, {op: 'set_filters', filters: [{dataset: 'Sales', column: 'Quarter', values: ['2024-Q1']}]}]);
+  const r = computeWidget(d, d.widgets[0]);
+  assert.deepEqual(r.labels, ['North', 'South']);
+  assert.match(r.how, /calculated: Price = revenue \/ units/);
+  assert.equal(query(d, {dataset: 'Sales', groupBy: 'Quarter', y: ['revenue']}).result[0]['sum(revenue)'], 6100);
+  applyOps(d, [{op: 'update_calc', dataset: 'Sales', name: 'Price', expr: 'round(revenue / units)', rename: 'Unit price'}, {op: 'delete_calc', dataset: 'Sales', name: 'Quarter'}]);
+  assert.deepEqual(d.datasets[0].calcs.map((c) => c.name), ['Unit price']);
+  const again = parseData(dataText(d));
+  assert.equal(again.datasets[0].calcs[0].expr, 'round(revenue / units)');
+  assert.match(datasetCsv(d.datasets[0]), /^month,region,revenue,units,Unit price\r\n2024-01,North,1200,10,120\r\n/);
+});
+
+test('date grain, measures and the KPI change, target and direction', () => {
+  const d = parseData({});
+  applyOps(d, [{op: 'add_dataset', name: 'Deals', csv: 'day,stage,amount,won\n2024-01-03,A,100,1\n2024-01-20,B,50,0\n2024-02-02,A,80,1\n2024-02-10,B,40,1\n2024-03-15,A,200,0\n'}]);
+  applyOps(d, [
+    {op: 'add_widget', widget: 'line', kind: 'line', x: 'day', y: ['amount'], grain: 'month'},
+    {op: 'add_widget', widget: 'rate', kind: 'kpi', x: 'day', grain: 'month', measures: [{name: 'Win rate', expr: 'sum(won) / count()'}], format: 'percent', target: 0.6},
+    {op: 'add_widget', widget: 'cost', kind: 'kpi', x: 'day', grain: 'month', y: ['amount'], good: 'down', latest: true},
+    {op: 'add_widget', widget: 'tab', kind: 'table', x: 'day', grain: 'quarter', measures: [{name: 'Deals', expr: 'count()'}, {name: 'Avg', expr: 'avg(amount)'}]},
+    {op: 'add_widget', widget: 'bad', kind: 'bar', x: 'stage', measures: [{name: 'X', expr: 'sum(nope)'}]},
+  ]);
+  const res = computeAll(d);
+  assert.deepEqual(res.line.labels, ['2024-01', '2024-02', '2024-03']);
+  assert.deepEqual(res.line.series[0].values, [150, 120, 200]);
+  assert.equal(res.line.grain, 'month');
+  assert.equal(res.rate.value, 0.6);
+  assert.equal(res.rate.display, '60%');
+  assert.equal(res.rate.label, 'Win rate');
+  assert.deepEqual([res.rate.period, res.rate.vs], ['2024-03', '2024-02']);
+  assert.equal(res.rate.change, -1);
+  assert.equal(res.rate.good, false);
+  assert.equal(res.rate.onTarget, true);
+  assert.equal(res.cost.value, 200, 'latest: the last month');
+  assert.equal(res.cost.good, false, 'a cost that rises is bad');
+  assert.deepEqual(res.tab.rows, [['2024-Q1', 5, 94]]);
+  assert.deepEqual(res.tab.columns.map((c) => c.name), ['day', 'Deals', 'Avg']);
+  assert.match(res.bad.error, /No column "nope"/);
+  assert.match(res.rate.how, /Win rate = sum\(won\) \/ count\(\) \(trend by month of day\), from Deals \(5 rows\)/);
+  const q = query(d, {dataset: 'Deals', groupBy: 'day', grain: 'month', measures: [{name: 'rate', expr: 'sum(won) / count()'}]});
+  assert.deepEqual(q.result.map((x) => [x.day, x.rate]), [['2024-01', 0.5], ['2024-02', 1], ['2024-03', 0]]);
+  assert.equal(query(d, {dataset: 'Deals', measures: ['sum(amount) / 5']}).measures.measure1, 94);
+  const page = dataPage(d, {title: 'Deals'});
+  assert.match(page, /class="chg bad">▼ -100% <span>Mar 2024 vs Feb 2024/);
+  assert.match(page, /Target 60% · 100%/);
+});
+
+test('sources: where the rows come from, freshness, and the person\'s paste', () => {
+  assert.deepEqual(cleanSource({kind: 'connector', connector: 'github', tool: 'list_issues', args: {owner: 'a'}, fields: ['number', 'user.login as author'], extra: 1}),
+    {kind: 'connector', connector: 'github', tool: 'list_issues', args: {owner: 'a'}, fields: ['number', 'user.login as author'], refresh: 'open'});
+  assert.equal(cleanSource({kind: 'connector', connector: 'bad name!', tool: 'x'}), null);
+  assert.equal(cleanSource({kind: 'web'}), null);
+  assert.deepEqual(cleanSource({kind: 'sample', note: 'Made up for the layout'}), {kind: 'sample', note: 'Made up for the layout'});
+  const d = parseData({});
+  applyOps(d, [{op: 'add_dataset', name: 'Pasted', csv: 'a,b\nx,1\n'}], {person: true});
+  assert.equal(d.datasets[0].source.kind, 'paste');
+  assert.equal(d.datasets[0].updated.by, 'person');
+  applyOps(d, [{op: 'add_dataset', name: 'Issues', rows: [{n: 1}], source: {kind: 'connector', connector: 'github', tool: 'list_issues', args: {}}, link: 'javascript:alert(1)', description: 'Open issues', staleAfterHours: 24}]);
+  const ds = d.datasets[1];
+  assert.equal(ds.updated.by, 'agent');
+  assert.equal(ds.link, undefined, 'only http(s) links');
+  assert.equal(ds.description, 'Open issues');
+  assert.throws(() => applyOps(d, [{op: 'add_dataset', name: 'X', rows: [{n: 1}], source: {kind: 'web'}}]), /source must be/);
+  applyOps(d, [{op: 'set_source', dataset: 'Pasted', source: {kind: 'file', file: 'q3.csv'}, link: 'https://example.com/q3'}]);
+  assert.deepEqual(d.datasets[0].source, {kind: 'file', file: 'q3.csv'});
+  assert.equal(d.datasets[0].link, 'https://example.com/q3');
+  const kept = parseData(dataText(d));
+  assert.equal(kept.datasets[1].source.tool, 'list_issues');
+  assert.equal(kept.datasets[1].staleAfterHours, 24);
+  ds.updated.at = new Date(Date.now() - 30 * 3600_000).toISOString();
+  const html = sourcesHtml(d);
+  assert.match(html, /Live from github \(list_issues\)/);
+  assert.match(html, /class="stale">stale/);
+  assert.match(html, /href="https:\/\/example.com\/q3"/);
+});
+
+test('live numbers in text follow the data', () => {
+  const d = sample();
+  applyOps(d, [{op: 'add_widget', widget: 'tot', kind: 'kpi', y: ['revenue'], x: 'month'}, {op: 'add_widget', widget: 'reg', kind: 'bar', x: 'region', y: ['revenue']},
+    {op: 'add_widget', widget: 'txt', kind: 'text', text: 'Revenue is **{{tot}}** ({{tot.change}}); {{reg.top}} leads with {{reg}}. {{nope}}'}, {op: 'set_summary', text: 'Total {{tot}} <b>'}]);
+  const res = computeAll(d);
+  assert.match(res.txt.html, /<span class="vx-live" data-widget="tot" data-source="d[0-9a-f]+" title="[^"]*">6,100<\/span>/);
+  assert.match(res.txt.html, />-29.2%</, 'March against February');
+  assert.match(res.txt.html, />North<\/span> leads with <span[^>]*>4,400</);
+  assert.match(res.txt.html, /\{\{nope\}\}/, 'an unknown token stays as written');
+  const page = dataPage(d, {title: 'T'});
+  assert.match(page, /<div class="summary"><p>Total <span class="vx-live"[^>]*>6,100<\/span>/);
+  assert.doesNotMatch(page.match(/<div class="summary">.*?<\/div>/)[0], /<b>/, 'raw HTML in the summary is not passed through');
+  applyOps(d, [{op: 'append_rows', dataset: 'Sales', csv: '2024-03,South,1000,5'}]);
+  assert.match(computeAll(d).txt.html, />7,100</);
+  assert.equal(liveText('<p>{{tot}}</p>', d, null), '<p>{{tot}}</p>');
+});
+
+test('the check tells the agent what is wrong or misleading', () => {
+  const d = parseData({});
+  applyOps(d, [{op: 'add_dataset', name: 'Cities', csv: 'city,pop,day\nA,1,2024-01-01\nB,2,2024-01-02\nC,3,2024-01-03\nD,4,2024-01-04\nE,5,2024-01-05\nF,6,2024-01-06\nG,7,2024-01-07\n'},
+    {op: 'add_dataset', name: 'Fake', rows: [{x: 1}], source: {kind: 'sample', note: 'illustrative'}},
+    {op: 'add_widget', widget: 'pie', kind: 'pie', dataset: 'Cities', x: 'city', y: ['pop']},
+    {op: 'add_widget', widget: 'ln', kind: 'line', dataset: 'Cities', x: 'city', y: ['pop']},
+    {op: 'add_widget', widget: 'rev', kind: 'kpi', dataset: 'Cities', title: 'Revenue', y: ['pop']},
+    {op: 'add_widget', widget: 'none', kind: 'bar', dataset: 'Cities', x: 'city', y: ['pop'], filter: [{column: 'city', op: 'eq', value: 'Z'}]},
+    {op: 'add_widget', widget: 'err', kind: 'bar', dataset: 'Cities', x: 'nope'},
+    {op: 'add_widget', widget: 'txt', kind: 'text', text: 'We grew 45% to 1,200 users in 2024. {{ghost}}'}]);
+  const c = checkData(d);
+  const by = (where) => c.problems.filter((p) => p.where === where).map((p) => p.level + ': ' + p.message).join('\n');
+  assert.equal(c.passed, false);
+  assert.match(by('err'), /^error: .*No column "nope"/);
+  assert.match(by('pie'), /donut with 7 slices/);
+  assert.match(by('ln'), /line across categories/);
+  assert.match(by('rev'), /looks like money/);
+  assert.match(by('none'), /No data/);
+  assert.match(by('txt'), /\{\{ghost\}\} names no widget/);
+  assert.match(by('txt'), /Writes 45%, 1,200 by hand/);
+  assert.doesNotMatch(by('txt'), /2024 by hand/, 'a year is not a figure');
+  assert.match(by(d.datasets[0].id), /does not say where its rows come from/);
+  assert.match(by(d.datasets[1].id), /^note: .*sample data/);
+  assert.match(by('summary'), /No summary/);
+  const clean = sample();
+  applyOps(clean, [{op: 'set_source', dataset: 'Sales', source: {kind: 'file', file: 'sales.csv'}}, {op: 'add_widget', kind: 'bar', x: 'region', y: ['revenue']}]);
+  assert.equal(checkData(clean).passed, true);
+});
+
+test('rows from a connector answer', () => {
+  const issues = [{number: 1, title: 'A', user: {login: 'ana', id: 7}, labels: [{name: 'bug'}, {name: 'p1'}]}, {number: 2, title: 'B', user: {login: 'bo'}, labels: []}];
+  assert.deepEqual(rowsFromAnswer(issues)[0], {number: 1, title: 'A', 'user.login': 'ana', 'user.id': 7, labels: 'bug, p1'});
+  assert.deepEqual(rowsFromAnswer({total: 2, items: issues}, {fields: ['number', 'user.login as author']}), [{number: 1, author: 'ana'}, {number: 2, author: 'bo'}]);
+  assert.deepEqual(rowsFromAnswer(JSON.stringify({data: {repo: {issues: {nodes: [{n: 1}]}}}}), {path: 'data.repo.issues.nodes'}), [{n: 1}]);
+  assert.deepEqual(rowsFromAnswer({weird: [{a: 1}]}), [{a: 1}]);
+  assert.throws(() => rowsFromAnswer('plain text'), /text, not rows/);
+  assert.throws(() => rowsFromAnswer({a: {b: 1}}, {path: 'a.b'}), /No list of rows/);
+});
+
+test('charts: tooltips on every mark, a label for screen readers, horizontal and stacked bars, readable dates', () => {
+  const d = parseData({});
+  applyOps(d, [{op: 'add_dataset', name: 'S', csv: 'month,team,n\n2024-01,Alpha squadron north,3\n2024-01,Beta,2\n2024-02,Alpha squadron north,4\n2024-02,Beta,-1\n'}]);
+  applyOps(d, [{op: 'add_widget', widget: 'h', kind: 'bar', x: 'team', y: ['n'], horizontal: true}, {op: 'add_widget', widget: 's', kind: 'bar', x: 'month', y: ['n'], groupBy: 'team', stacked: true},
+    {op: 'add_widget', widget: 'l', kind: 'line', x: 'month', y: ['n'], groupBy: 'team'}]);
+  const res = computeAll(d);
+  const h = widgetSvg(res.h, {width: 360, height: 200});
+  assert.match(h, /aria-label="Bar chart: N by team\. Alpha squadron north 7; Beta 1\."/);
+  assert.match(h, /data-tip="Alpha squadron north\n7"/);
+  assert.match(h, />7<\/text>/, 'values printed at the end of the bars');
+  const st = widgetSvg(res.s, {width: 500, height: 260});
+  assert.match(st, /data-tip="Feb 2024\nAlpha squadron north: 4\nBeta: -1\nTotal: 3"/);
+  assert.match(st, />Jan &#39;24</);
+  const ln = widgetSvg(res.l, {width: 500, height: 260});
+  assert.equal((ln.match(/class="vx-hit"/g) ?? []).length, 2, 'one hit column per month');
+  assert.doesNotMatch(ln, /<title>/);
+  assert.equal(prettyLabel('2024-03-05'), '5 Mar 2024');
+  assert.equal(prettyLabel('2024-Q2'), 'Q2 2024');
+  assert.equal(prettyLabel('North'), 'North');
+  const narrow = widgetSvg({...computeWidget(d, {...d.widgets[0], kind: 'pie', horizontal: false}), kind: 'pie'}, {width: 300, height: 260});
+  assert.match(narrow, /Donut chart/);
+});
+
+test('the routes: refresh a live source through the connector, exports, one chart alone, charts at the drawn size', async (t) => {
+  const w = await world(t);
+  let answer = {payload: [{number: 1, title: 'One', state: 'open'}, {number: 2, title: 'Two', state: 'closed'}]};
+  const calls = [];
+  const connectors = {handle: async (input) => { calls.push(input); return typeof answer === 'function' ? answer() : {result: answer}; }};
+  const kind = createKind({service: w.service, where: async () => ({}), comments: createComments({home: w.home}), ask: async () => ({sessionId: 's'}), connectors});
+  const routes = new Map();
+  kind.routes((path, _m, fn) => routes.set(path, fn), async (r) => JSON.parse(await r.text()));
+  const call = async (path, input) => {
+    const url = new URL(path, 'http://localhost');
+    try {
+      const out = await routes.get(url.pathname)(new Request(url, input ? {method: 'POST', body: JSON.stringify(input)} : {}), url);
+      return out instanceof Response ? out : {status: 200, body: out};
+    } catch (e) { return {status: e.status ?? 500, body: {error: e.message}}; }
+  };
+  const made = await kind.run({action: 'create', title: 'Issues', datasets: [{name: 'Issues', rows: [{number: 1, title: 'One', state: 'open'}], source: {kind: 'connector', connector: 'github', tool: 'list_issues', args: {owner: 'acme', repo: 'infra'}}}],
+    widgets: [{widget: 'k', kind: 'kpi', title: 'Open issues', filter: [{column: 'state', op: 'eq', value: 'open'}]}, {kind: 'bar', x: 'state'}]});
+  const id = made.artifact.id;
+  assert.equal(made.datasets[0].source.kind, 'connector');
+  const r1 = await call('/api/artifacts/data/refresh', {id});
+  assert.equal(r1.status, 200);
+  assert.deepEqual(calls[0], {id, op: 'callTool', data: {server: 'github', tool: 'list_issues', args: {owner: 'acme', repo: 'infra'}}});
+  const dsId = r1.body.data.datasets[0].id;
+  assert.equal(r1.body.refreshed[dsId].ok, true);
+  assert.equal(r1.body.refreshed[dsId].changed, true);
+  assert.equal(r1.body.data.datasets[0].rows.length, 2);
+  assert.equal(r1.body.data.datasets[0].updated.by, 'refresh');
+  assert.equal(r1.body.artifact.versions.at(-1).label, 'Refreshed Issues');
+  const versions = r1.body.artifact.versions.length;
+  const r2 = await call('/api/artifacts/data/refresh', {id, dataset: dsId});
+  assert.equal(r2.body.refreshed[dsId].changed, false);
+  assert.equal(r2.body.artifact.versions.length, versions, 'the same rows make no version');
+  answer = () => ({error: {code: 'approval_required', message: 'This page needs your OK to use github.'}});
+  const r3 = await call('/api/artifacts/data/refresh', {id});
+  assert.equal(r3.body.refreshed[dsId].code, 'approval_required');
+  assert.equal(r3.body.refreshes[dsId].code, 'approval_required');
+  const read = await kind.run({action: 'read', id});
+  assert.equal(read.refreshes[dsId].code, 'approval_required');
+  assert.equal(read.datasets[0].updated.by, 'refresh');
+  const none = await kind.run({action: 'create', title: 'Static', datasets: [{name: 'S', csv: CSV}]});
+  assert.equal((await call('/api/artifacts/data/refresh', {id: none.artifact.id})).status, 400);
+
+  const csv = await call('/api/artifacts/data/export?id=' + id + '&format=csv&dataset=' + dsId);
+  assert.match(csv.headers.get('content-disposition'), /attachment; filename="issues.csv"/);
+  assert.equal(Buffer.from(await csv.arrayBuffer()).toString('utf8'), '﻿number,title,state\r\n1,One,open\r\n2,Two,closed\r\n');
+  const xlsx = await call('/api/artifacts/data/export?id=' + id + '&format=xlsx');
+  const sheets = await readXlsx(Buffer.from(await xlsx.arrayBuffer()), {values: true});
+  assert.deepEqual(sheets.map((x) => x.name), ['Issues', 'Sources']);
+  assert.deepEqual(sheets[0].rows[1], [1, 'One', 'open']);
+  assert.match(String(sheets[1].rows[1][1]), /Live from github \(list_issues\)/);
+  const html = await call('/api/artifacts/data/export?id=' + id + '&format=html');
+  assert.match(await html.text(), /<h1>Issues<\/h1>/);
+  assert.equal((await call('/api/artifacts/data/export?id=' + id + '&format=pdf')).status, 400);
+  const part = await call('/api/artifacts/data/part?id=' + id + '&widget=k');
+  assert.match(part.headers.get('content-security-policy'), /^sandbox allow-scripts/);
+  const partHtml = await part.text();
+  assert.match(partHtml, /id="w-k"/);
+  assert.doesNotMatch(partHtml, /<h1>/);
+  assert.equal((await call('/api/artifacts/data/part?id=' + id + '&widget=nope')).status, 404);
+  const bar = r1.body.data.widgets[1].id;
+  const sized = await call('/api/artifacts/data/svgs', {id, sizes: {[bar]: [380, 220], k: [100, 100]}});
+  assert.deepEqual(Object.keys(sized.body.svgs), [bar]);
+  assert.match(sized.body.svgs[bar], /viewBox="0 0 380 220"/);
+});
+
+test('an edit reports the headline numbers it moved, and the check', async (t) => {
+  const w = await world(t);
+  const kind = createKind({service: w.service, where: async () => ({}), comments: createComments({home: w.home}), ask: async () => ({sessionId: 's'})});
+  const made = await kind.run({action: 'create', title: 'Sales', datasets: [{name: 'Sales', csv: CSV, source: {kind: 'file', file: 'sales.csv'}}], widgets: [{widget: 'k', kind: 'kpi', title: 'Revenue', y: ['revenue'], format: 'currency'}]});
+  assert.equal(made.check.passed, true);
+  const edit = await kind.run({action: 'edit', id: made.artifact.id, ops: [{op: 'append_rows', dataset: 'Sales', csv: '2024-04,North,900,3'}, {op: 'add_widget', kind: 'pie', x: 'month', y: ['revenue'], agg: 'avg'}]});
+  assert.deepEqual(edit.moved, [{widget: 'k', title: 'Revenue', before: '$6,100', after: '$7,000'}]);
+  assert.equal(edit.check.passed, false);
+  assert.match(JSON.stringify(edit.check.problems), /must add up to a whole/);
 });

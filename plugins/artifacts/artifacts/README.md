@@ -156,6 +156,38 @@ Tests: `connectors.test.mjs`, `test.mjs` (store, tool, routes, renderer), `pages
 and `pages-runtime.test.mjs` (pinned dsh with a scripted model and Chromium, a local stand-in
 for the CDNs; `ARTIFACTS_SHOTS=<dir>` saves screenshots).
 
+## Data (kinds/data.js, data.client.js)
+
+The `dashboard` tool and the Data editor, as Claude's Data. Its skill is
+`skills/artifact-dashboard/SKILL.md` (finding data, sources, chart choice, KPI
+tiles, live numbers, check and hand-over); the tool description points to it.
+
+- Datasets carry where they come from: `source` {kind: connector (connector,
+  read tool, args, path, fields, refresh open | manual) | file | paste | agent |
+  sample}, `description`, `link`, `updated` {at, by person | agent | refresh} and
+  `staleAfterHours`. Calculated columns (`calcs`, `add_calc`) and per-group
+  `measures` use one formula language (`parseExpr`); date x axes group by `grain`.
+- Every result says how it was computed (`src`, `how`); KPI results add the
+  change from the period before (`change`, `period`, `vs`, `good`) and a
+  `target`. Text, the `summary` and sections take live tokens (`{{id}}`,
+  `{{id.change}}`, `{{id.top}}`...), drawn as `.vx-live` spans. Every chart mark
+  has a `data-tip` (no SVG `title`); `checkData` returns errors, warnings and
+  notes to the agent after each call.
+- Routes besides `/data`, `/data/ops`, `/data/version` and the others:
+  `POST /api/artifacts/data/refresh {id, dataset?, auto?}` re-runs connector
+  sources through the connector bridge (the person's access; the page's grant
+  first), a new version only when rows change, outcome in `refreshes`;
+  `POST /data/svgs {id, version?, sizes: {widget: [w, h]}}` draws charts at the
+  size the editor shows them; `GET /data/export?id=&format=csv | xlsx | json |
+  html&dataset=&version=` downloads; `GET /data/part?id=&widget=` is one widget
+  on a page of its own (view CSP). The published page has a Sources list, a
+  tooltip script, container queries for narrow widths and print styles.
+- Editor: a line under each card (dataset, freshness, the computation on hover)
+  opens the Sources panel (refresh, allow the connector, CSV, rows); live sources
+  refresh on open; an editable summary; calculated columns in the Data tab; the
+  grid follows the editor's width (container queries) and charts are redrawn at
+  their measured size; an Export menu (CSV, Excel, web page, JSON, print).
+
 ## Pins and share links (pins.js)
 
 As the Claude app:

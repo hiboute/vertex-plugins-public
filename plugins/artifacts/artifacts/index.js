@@ -266,6 +266,8 @@ export function apply(ctx) {
   const workspace = createWorkspace({service, optional, docs});
   workspace.routes(route, body);
   const kinds = KIND_MODULES.map((m) => m.createKind({service, where, optional, ask: docs.ask, comments: docs.comments, designSystemOf: workspace.designSystemOf, designSystemCss: workspace.designSystemCss}));
+
+  const kinds = KIND_MODULES.map((m) => m.createKind({service, where, optional, ask: docs.ask, comments: docs.comments, designSystemOf: workspace.designSystemOf, connectors}));
   for (const k of kinds) { k.routes(route, body); KIND_PAGES.set(k.type, k.page); }
   const pins = createPins({item: async (id) => {
     const store = service();
