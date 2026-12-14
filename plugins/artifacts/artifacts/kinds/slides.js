@@ -1069,7 +1069,7 @@ export function createKind({service, where, ask, comments, designSystemOf = asyn
       const system = version ? deck.system ?? null : await systemOf(id);
       const title = out.artifact.title || 'Untitled deck';
       const bytes = format === 'pptx' ? await deckPptx(deck, {title, system, fetchImage}) : await deckPdf(deck, {title, system, fetchImage});
-      const name = (title.replace(/[\\/:*?"<>|\u0000-\u001f]+/g, ' ').trim().slice(0, 120) || 'Deck') + '.' + format;
+      const name = (title.replace(/[\\/:*?"<>|\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120) || 'Deck') + '.' + format;
       return new Response(bytes, {headers: {'content-type': format === 'pptx' ? 'application/vnd.openxmlformats-officedocument.presentationml.presentation' : 'application/pdf',
         'content-disposition': 'attachment; filename="' + name.replace(/[^\x20-\x7e]/g, '_').replace(/"/g, '') + '"; filename*=UTF-8\'\'' + encodeURIComponent(name),
         'x-content-type-options': 'nosniff', 'cache-control': 'no-store'}});
