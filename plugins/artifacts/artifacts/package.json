@@ -31,6 +31,8 @@
     "render.js",
     "docs.js",
     "doc-routes.js",
+    "doc-diagram.js",
+    "doc-export.js",
     "kinds/*.js",
     "!kinds/*.client.js",
     "connectors.js",
