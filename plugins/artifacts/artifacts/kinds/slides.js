@@ -2,35 +2,48 @@
  * artifacts/kinds/slides.js: Slides, as Claude's Slides. A deck is an artifact of type `slides`
  * whose versions are JSON:
  *
- *   {format: 'vx-slides', v: 1, theme: {name, bg, fg, accent, font}, system?: {design system summary},
- *    slides: [{id, layout, notes, elements: [{id, kind: text|image|shape|chart|video|table, role?, x, y, w, h,
+ *   {format: 'vx-slides', v: 1, size?: '4:3', theme: {name, bg, fg, accent, font, heading?}, system?: {design system summary},
+ *    slides: [{id, layout, notes, bg?, transition?, build?, elements: [{id, kind: text|image|shape|chart|video|table, role?, x, y, w, h,
  *              text?, style: {size, bold, italic, color, align, fill, shape, list, header}, src?, alt?, chart?, rows?}]}]}
  *
- * Elements sit in a 1600 x 900 space (16:9). Text is the inline HTML subset of Docs (cleanInline),
- * lines split by <br>; a chart is the JSON of a Docs chart (chartSvg draws both); a video is an https
- * link to an mp4 or webm file, or a YouTube or Vimeo page; a table is rows of inline HTML cells. A
- * deck may have no slides (a new one starts empty). `system` is a copy of the deck's design system
- * (workspace.js designSystemOf), refreshed on every edit: its colours, fonts and radius override the
- * theme when the deck and its page are drawn. The person edits
- * the deck live (web: slides.client.js; iPhone, iPad and Mac: SlidesEditorView.swift); the agent
- * writes and reads it as Markdown, one slide between `---` lines, with the `slides` tool.
+ * Elements sit in a 1600 x 900 space (16:9), or 1200 x 900 when `size` is '4:3' (deckW). A slide's
+ * `bg` is invert, accent, muted or a #hex (unset: the deck's background); its text and accents follow
+ * it (slideLook). `transition` (fade or push) plays when Present moves onto the slide; `build` shows
+ * its elements one click at a time (list lines one by one). Text is the inline HTML subset of Docs
+ * (cleanInline), lines split by <br>; a chart is the JSON of a Docs chart, drawn at slide scale by
+ * slideChartSvg; a video is an https link to an mp4 or webm file, or a YouTube or Vimeo page; a table
+ * is rows of inline HTML cells. A deck may have no slides (a new one starts empty). `system` is a copy
+ * of the deck's design system (workspace.js designSystemOf), refreshed on every edit: its colours,
+ * fonts and radius override the theme when the deck and its page are drawn. The person edits the deck
+ * live (web: slides.client.js; iPhone, iPad and Mac: SlidesEditorView.swift); the agent writes and
+ * reads it as Markdown, one slide between `---` lines, with the `slides` tool, and gets `checks`
+ * (text that overflows its box, small text, low contrast) after each read and edit.
  *
  *   GET  /api/artifacts/slides?id=&stamp=   {deck, stamp, artifact, comments, charts, templates, themes} (or {same: true})
- *   POST /api/artifacts/slides/create       {title?, projectId?, markdown?, theme?}
+ *   GET  /api/artifacts/slides/export?id=&format=pptx|pdf&version=   the deck as a PowerPoint or PDF file (slides-export.js)
+ *   POST /api/artifacts/slides/create       {title?, projectId?, markdown?, theme?, size?}
  *   POST /api/artifacts/slides/ops          {id, ops, title?}: the person's live edits
  *   POST /api/artifacts/slides/restore      {id, version}
  *   POST /api/artifacts/slides/comment      {id, action: add|reply|resolve|reopen|delete, slide?, element?, ...}; @Vertex asks the agent
  *   POST /api/artifacts/slides/ask          {id, text, slide?, element?}
  */
 import { randomBytes } from 'node:crypto';
-import { chartSvg, cleanChart, cleanInline, inlineMd, MENTION, mdInline, safeHref, textOf } from '../docs.js';
+import { cleanChart, cleanInline, inlineMd, MENTION, mdInline, safeHref, textOf } from '../docs.js';
+import { chartSvg as slideChartSvg } from './slides-chart.js';
+import { deckPdf, deckPptx, fetchImage } from './slides-export.js';
 
 export const TYPE = 'slides';
 export const TOOL = 'slides';
 export const FORMAT = 'vx-slides';
 export const W = 1600;
 export const H = 900;
-export const LAYOUTS = ['title', 'title_body', 'two_column', 'section', 'image', 'chart', 'blank'];
+export const SIZES = {'16:9': 1600, '4:3': 1200};
+/** The width of a deck's slides in its coordinate space: 1600 (16:9) or 1200 (4:3); the height is always 900. */
+export const deckW = (deck) => (deck?.size === '4:3' ? 1200 : 1600);
+export const LAYOUTS = ['title', 'title_body', 'two_column', 'section', 'image', 'chart', 'quote', 'stats', 'cards', 'blank'];
+export const BACKGROUNDS = ['default', 'invert', 'accent', 'muted'];
+export const TRANSITIONS = ['none', 'fade', 'push'];
+export const ROLES = ['title', 'subtitle', 'body', 'body2', 'stat', 'caption', 'card', 'cardtext'];
 export const KINDS = ['text', 'image', 'shape', 'chart', 'video', 'table'];
 export const SHAPES = ['rect', 'round', 'ellipse', 'line', 'arrow'];
 const MAX_SLIDES = 300;
@@ -50,7 +63,9 @@ const color = (v) => (typeof v === 'string' && HEX.test(v.trim()) ? v.trim().toL
 
 // ------------------------------------------------------------------------ themes
 
-export const FONTS = {sans: '-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif', serif: 'ui-serif,Georgia,"Times New Roman",serif', mono: 'ui-monospace,SFMono-Regular,Menlo,monospace'};
+export const FONTS = {sans: '-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif', serif: 'ui-serif,Georgia,"Times New Roman",serif', mono: 'ui-monospace,SFMono-Regular,Menlo,monospace',
+  grotesk: '"Helvetica Neue",Helvetica,Arial,-apple-system,"Segoe UI",sans-serif', rounded: 'ui-rounded,"SF Pro Rounded","Nunito","Segoe UI",-apple-system,sans-serif'};
+/** Built-in themes: a background, a text colour, an accent, a body font and (optional) a heading font. */
 export const THEMES = {
   light: {name: 'light', bg: '#ffffff', fg: '#1f1f1f', accent: '#2a62d1', font: 'sans'},
   dark: {name: 'dark', bg: '#16181d', fg: '#f2f2f2', accent: '#7aa7ff', font: 'sans'},
@@ -58,6 +73,10 @@ export const THEMES = {
   ocean: {name: 'ocean', bg: '#0e2a3d', fg: '#eaf4fb', accent: '#3fc1c9', font: 'sans'},
   forest: {name: 'forest', bg: '#eef3ea', fg: '#1f3326', accent: '#2f7d4f', font: 'sans'},
   mono: {name: 'mono', bg: '#fafafa', fg: '#111111', accent: '#e4572e', font: 'mono'},
+  paper: {name: 'paper', bg: '#f6f3ee', fg: '#1d1b18', accent: '#b4442c', font: 'sans', heading: 'serif'},
+  slate: {name: 'slate', bg: '#f3f5f7', fg: '#16202a', accent: '#0f766e', font: 'grotesk'},
+  midnight: {name: 'midnight', bg: '#10141f', fg: '#eef1f6', accent: '#f2b84b', font: 'grotesk'},
+  studio: {name: 'studio', bg: '#fbfaf7', fg: '#1a1a2e', accent: '#6d4aff', font: 'rounded', heading: 'grotesk'},
 };
 
 /** A theme: a built-in one by name, or colours of its own (unknown values fall back to light's). */
@@ -65,8 +84,23 @@ export function cleanTheme(input) {
   if (typeof input === 'string') return {...(THEMES[input] ?? THEMES.light)};
   const t = input && typeof input === 'object' ? input : {};
   const base = THEMES[t.name] ?? THEMES.light;
-  return {name: THEMES[t.name] ? t.name : 'custom', bg: color(t.bg) ?? base.bg, fg: color(t.fg) ?? base.fg, accent: color(t.accent) ?? base.accent, font: FONTS[t.font] ? t.font : base.font};
+  const out = {name: THEMES[t.name] ? t.name : 'custom', bg: color(t.bg) ?? base.bg, fg: color(t.fg) ?? base.fg, accent: color(t.accent) ?? base.accent, font: FONTS[t.font] ? t.font : base.font};
+  const heading = FONTS[t.heading] ? t.heading : t.heading === undefined ? base.heading : undefined;
+  if (heading && heading !== out.font) out.heading = heading;
+  return out;
 }
+
+// ------------------------------------------------------------------------ colours
+
+const rgbOf = (hex) => { let v = String(hex).slice(1); if (v.length === 3) v = v.split('').map((c) => c + c).join(''); return [0, 2, 4].map((i) => parseInt(v.slice(i, i + 2), 16) || 0); };
+const hexOf = (c) => '#' + c.map((v) => Math.round(Math.max(0, Math.min(255, v))).toString(16).padStart(2, '0')).join('');
+/** a mixed toward b by t (0 to 1), as #rrggbb. */
+export const mix = (a, b, t) => { const x = rgbOf(a), y = rgbOf(b); return hexOf(x.map((v, i) => v + (y[i] - v) * t)); };
+const lum = (hex) => { const c = rgbOf(hex).map((v) => { const s = v / 255; return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4; }); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
+/** The WCAG contrast ratio of two #hex colours (1 to 21). */
+export const contrast = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+/** Near white or near black, whichever reads better on bg. */
+export const inkOn = (bg) => (contrast(bg, '#ffffff') >= contrast(bg, '#161616') ? '#ffffff' : '#161616');
 
 // ---------------------------------------------------------------- design systems
 
@@ -90,17 +124,34 @@ export function cleanSystem(input) {
 
 /**
  * How a deck looks: its theme, or its design system's colours, fonts and radius over the theme.
- * {bg, fg, accent, primary, muted, body, heading (CSS font families), radius (in the 1600 x 900 space), system}
+ * {bg, fg, accent, primary, muted, soft (#hex), body, heading (CSS font families), font, headingFont (FONTS keys,
+ * for the exports), radius (in the slide space), system}
  */
 export function deckLook(theme, system) {
   const t = cleanTheme(theme ?? 'light');
   const s = cleanSystem(system);
   // Single quotes only: the families go into style attributes.
   const q = (v) => v.replace(/"/g, "'");
-  if (!s) return {bg: t.bg, fg: t.fg, accent: t.accent, primary: t.fg, muted: 'rgba(128,128,128,.14)', body: q(FONTS[t.font]), heading: q(FONTS[t.font]), radius: 24, system: null};
+  if (!s) return {bg: t.bg, fg: t.fg, accent: t.accent, primary: t.fg, muted: mix(t.bg, t.fg, 0.07), soft: mix(t.fg, t.bg, 0.32), body: q(FONTS[t.font]), heading: q(FONTS[t.heading ?? t.font]),
+    font: t.font, headingFont: t.heading ?? t.font, radius: 24, system: null};
   const fam = (name) => q(name ? name + ',' + FONTS.sans : FONTS.sans);
-  return {bg: s.colors.background, fg: s.colors.text, accent: s.colors.accent, primary: s.colors.primary, muted: s.colors.muted,
-    body: fam(s.fonts.body), heading: fam(s.fonts.heading || s.fonts.body), radius: s.radius * 2, system: s.name};
+  const kind = (name) => (/mono|courier|menlo/i.test(name) ? 'mono' : /serif|georgia|times|garamond|playfair|merriweather|lora/i.test(name) && !/sans/i.test(name) ? 'serif' : 'sans');
+  return {bg: s.colors.background, fg: s.colors.text, accent: s.colors.accent, primary: s.colors.primary, muted: s.colors.muted, soft: mix(s.colors.text, s.colors.background, 0.32),
+    body: fam(s.fonts.body), heading: fam(s.fonts.heading || s.fonts.body), font: kind(s.fonts.body), headingFont: kind(s.fonts.heading || s.fonts.body), radius: s.radius * 2, system: s.name};
+}
+
+/**
+ * How one slide looks: the deck's look, or its own background (invert, accent, muted, #hex) with
+ * text, accent and card colours that read on it.
+ */
+export function slideLook(look, slide) {
+  const bg = slide?.bg;
+  if (!bg || bg === 'default') return look;
+  if (bg === 'muted') return {...look, bg: look.muted, muted: mix(look.muted, look.fg, 0.08)};
+  const b = bg === 'invert' ? look.fg : bg === 'accent' ? look.accent : bg;
+  const f = bg === 'invert' ? look.bg : contrast(look.fg, b) >= 4.5 ? look.fg : contrast(look.bg, b) >= 4.5 ? look.bg : inkOn(b);
+  const accent = bg !== 'accent' && contrast(look.accent, b) >= 3 ? look.accent : f;
+  return {...look, bg: b, fg: f, primary: contrast(look.primary, b) >= 4.5 ? look.primary : f, accent, muted: mix(b, f, 0.1), soft: mix(f, b, 0.3)};
 }
 
 // ---------------------------------------------------------------------- elements
@@ -151,12 +202,14 @@ const tableMd = (e) => {
   return rows.join('\n');
 };
 
+const COLOR_KEYS = ['accent', 'primary'];
+const FILL_KEYS = ['accent', 'primary', 'muted'];
 /** One element, cleaned: position clamped to the slide, text the inline subset, a style of known keys only. */
 export function cleanElement(input, keepId) {
   const e = input && typeof input === 'object' ? input : {};
   const kind = KINDS.includes(e.kind) ? e.kind : 'text';
   const out = {id: okId(keepId) ? keepId : okId(e.id) ? e.id : newId('e'), kind};
-  if (['title', 'subtitle', 'body', 'body2'].includes(e.role)) out.role = e.role;
+  if (ROLES.includes(e.role)) out.role = e.role;
   out.x = num(e.x, -W, W * 2, 100); out.y = num(e.y, -H, H * 2, 100);
   out.w = num(e.w, 10, W * 2, 600); out.h = num(e.h, 10, H * 2, 200);
   const s = e.style && typeof e.style === 'object' ? e.style : {};
@@ -164,10 +217,10 @@ export function cleanElement(input, keepId) {
   if (s.size !== undefined) style.size = num(s.size, 8, 300, 32);
   if (s.bold === true) style.bold = true;
   if (s.italic === true) style.italic = true;
-  if (color(s.color)) style.color = color(s.color);
+  if (color(s.color) || s.color === 'accent' || s.color === 'primary') style.color = COLOR_KEYS.includes(s.color) ? s.color : color(s.color);
   if (['left', 'center', 'right'].includes(s.align)) style.align = s.align;
   if (['top', 'middle', 'bottom'].includes(s.valign)) style.valign = s.valign;
-  if (color(s.fill) || s.fill === 'accent' || s.fill === 'primary') style.fill = s.fill === 'accent' || s.fill === 'primary' ? s.fill : color(s.fill);
+  if (color(s.fill) || FILL_KEYS.includes(s.fill)) style.fill = FILL_KEYS.includes(s.fill) ? s.fill : color(s.fill);
   if (kind === 'shape') style.shape = SHAPES.includes(s.shape) ? s.shape : 'rect';
   if (kind === 'text' && ['bullet', 'number'].includes(s.list)) style.list = s.list;
   if (kind === 'table' && s.header === true) style.header = true;
@@ -186,7 +239,17 @@ export function cleanSlide(input, keepId) {
   const elements = (Array.isArray(s.elements) ? s.elements : []).slice(0, MAX_ELEMENTS).map((e) => cleanElement(e));
   const seen = new Set();
   for (const e of elements) { if (seen.has(e.id)) e.id = newId('e'); seen.add(e.id); }
-  return {id: okId(keepId) ? keepId : okId(s.id) ? s.id : newId('s'), layout: LAYOUTS.includes(s.layout) ? s.layout : 'blank', elements, notes: String(s.notes ?? '').slice(0, 20_000)};
+  const out = {id: okId(keepId) ? keepId : okId(s.id) ? s.id : newId('s'), layout: LAYOUTS.includes(s.layout) ? s.layout : 'blank', elements, notes: String(s.notes ?? '').slice(0, 20_000)};
+  return Object.assign(out, slideProps(s));
+}
+/** A slide's background, transition and build, cleaned (defaults are left out). */
+export function slideProps(s) {
+  const out = {};
+  const bg = typeof s?.bg === 'string' ? s.bg.trim().toLowerCase() : '';
+  if (['invert', 'accent', 'muted'].includes(bg) || color(bg)) out.bg = color(bg) ?? bg;
+  if (['fade', 'push'].includes(s?.transition)) out.transition = s.transition;
+  if (s?.build === true) out.build = true;
+  return out;
 }
 
 /** A deck from its JSON text (or an empty one: no slides). */
@@ -196,12 +259,12 @@ export function parseDeck(text) {
   const slides = Array.isArray(value?.slides) ? value.slides.slice(0, MAX_SLIDES).map((s) => cleanSlide(s)) : [];
   const seen = new Set();
   for (const s of slides) { if (seen.has(s.id)) s.id = newId('s'); seen.add(s.id); }
-  const deck = {format: FORMAT, v: 1, theme: cleanTheme(value?.theme ?? 'light'), slides};
+  const deck = {format: FORMAT, v: 1, ...(value?.size === '4:3' ? {size: '4:3'} : {}), theme: cleanTheme(value?.theme ?? 'light'), slides};
   const system = cleanSystem(value?.system);
   if (system) deck.system = system;
   return deck;
 }
-export const deckText = (deck) => JSON.stringify({format: FORMAT, v: 1, theme: deck.theme, ...(deck.system ? {system: deck.system} : {}), slides: deck.slides});
+export const deckText = (deck) => JSON.stringify({format: FORMAT, v: 1, ...(deck.size === '4:3' ? {size: '4:3'} : {}), theme: deck.theme, ...(deck.system ? {system: deck.system} : {}), slides: deck.slides});
 /** The deck's copy of its design system, set (or removed) from the live one. */
 export function withSystem(deck, system) {
   const s = cleanSystem(system);
@@ -212,7 +275,7 @@ export const isDeckText = (text) => { try { return JSON.parse(text)?.format === 
 
 // ----------------------------------------------------------------------- layouts
 
-/** Where a layout puts its parts, in the 1600 x 900 space. */
+/** Where a layout puts its parts, in the 1600 x 900 space: [x, y, w, h, size, align]. A 4:3 deck scales x and w. */
 const BOX = {
   title: {title: [120, 290, 1360, 190, 96, 'center'], subtitle: [120, 500, 1360, 120, 40, 'center']},
   section: {title: [140, 340, 1320, 160, 80, 'left'], subtitle: [140, 510, 1320, 100, 36, 'left']},
@@ -220,23 +283,61 @@ const BOX = {
   two_column: {title: [100, 70, 1400, 130, 60, 'left'], body: [100, 230, 680, 600, 32, 'left'], body2: [820, 230, 680, 600, 32, 'left']},
   image: {title: [100, 50, 1400, 110, 52, 'left'], media: [100, 190, 1400, 650]},
   chart: {title: [100, 50, 1400, 110, 52, 'left'], media: [100, 190, 1400, 650]},
+  quote: {title: [180, 120, 1240, 60, 28, 'left'], body: [180, 210, 1240, 440, 60, 'left'], subtitle: [180, 680, 1240, 80, 30, 'left']},
+  stats: {title: [100, 70, 1400, 130, 60, 'left'], body: [100, 200, 1400, 70, 30, 'left']},
+  cards: {title: [100, 70, 1400, 130, 60, 'left'], body: [100, 200, 1400, 70, 30, 'left']},
   blank: {},
 };
-const textAt = (layout, role, html, list) => {
-  const [x, y, w, h, size, align] = BOX[layout][role];
-  return cleanElement({kind: 'text', role, x, y, w, h, text: html, style: {size, align, ...(role === 'title' ? {bold: true} : {}), ...(list ? {list} : {})}});
+const scaleBox = ([x, y, w, h, ...rest], width) => [Math.round(x * width / W), y, Math.round(w * width / W), h, ...rest];
+const textAt = (layout, role, html, list, width = W) => {
+  const [x, y, w, h, size, align] = scaleBox(BOX[layout][role], width);
+  const style = {size, align, ...(role === 'title' ? {bold: true} : {}), ...(list ? {list} : {})};
+  // A quote's title is an eyebrow over it; its body is the quote, in the heading font.
+  if (layout === 'quote' && role === 'title') Object.assign(style, {color: 'accent'});
+  if (layout === 'quote' && role === 'body') style.italic = true;
+  return cleanElement({kind: 'text', role, x, y, w, h, text: html, style});
 };
+const sectionBar = (layout, width) => cleanElement({kind: 'shape', x: Math.round((layout === 'quote' ? 120 : 140) * width / W), y: layout === 'quote' ? 220 : 300, w: layout === 'quote' ? 12 : Math.round(120 * width / W), h: layout === 'quote' ? 420 : 12, style: {shape: 'rect', fill: 'accent'}});
+
+/** Big numbers in a row: [{num, text}] (2 to 4) under a title. */
+function statsEls(items, width) {
+  const n = Math.max(1, Math.min(4, items.length));
+  const left = Math.round(100 * width / W), span = width - 2 * left, gap = 60;
+  const colW = Math.floor((span - (n - 1) * gap) / n);
+  const size = n <= 2 ? 160 : n === 3 ? 140 : 112;
+  return items.slice(0, 4).flatMap((it, i) => {
+    const x = left + i * (colW + gap);
+    return [cleanElement({kind: 'text', role: 'stat', x, y: 300, w: colW, h: 200, text: it.num, style: {size: Math.round(size * Math.min(1, width / W + 0.15)), bold: true}}),
+      cleanElement({kind: 'text', role: 'caption', x, y: 520, w: colW, h: 260, text: it.text, style: {size: 30}})];
+  });
+}
+/** A row of 2 to 4 cards: [{title, items}] (items: [{t, md}]). */
+function cardsEls(cards, width, top) {
+  const n = Math.max(1, Math.min(4, cards.length));
+  const left = Math.round(100 * width / W), span = width - 2 * left, gap = 40;
+  const colW = Math.floor((span - (n - 1) * gap) / n);
+  const bottom = 830;
+  return cards.slice(0, 4).flatMap((c, i) => {
+    const x = left + i * (colW + gap);
+    return [cleanElement({kind: 'shape', x, y: top, w: colW, h: bottom - top, style: {shape: 'round', fill: 'muted'}}),
+      cleanElement({kind: 'text', role: 'card', x: x + 36, y: top + 36, w: colW - 72, h: 110, text: mdInline(c.title), style: {size: 36, bold: true}}),
+      cleanElement({kind: 'text', role: 'cardtext', x: x + 36, y: top + 156, w: colW - 72, h: bottom - top - 192, text: colHtml(c.items), style: {size: 28, ...(c.items.length && colList(c.items) ? {list: colList(c.items)} : {})}})];
+  });
+}
 
 /** An empty slide of a layout: the editor's "New slide", and the deck a new artifact starts with. */
-export function layoutSlide(layout) {
+export function layoutSlide(layout, width = W) {
   const l = LAYOUTS.includes(layout) ? layout : 'title_body';
   const b = BOX[l];
   const elements = [];
-  if (b.title) elements.push(textAt(l, 'title', ''));
-  if (b.subtitle) elements.push(textAt(l, 'subtitle', ''));
-  if (b.body) elements.push(textAt(l, 'body', '', 'bullet'));
-  if (b.body2) elements.push(textAt(l, 'body2', '', 'bullet'));
-  if (l === 'section') elements.unshift(cleanElement({kind: 'shape', x: 140, y: 300, w: 120, h: 12, style: {shape: 'rect', fill: 'accent'}}));
+  if (b.title) elements.push(textAt(l, 'title', '', undefined, width));
+  if (b.subtitle && l !== 'quote') elements.push(textAt(l, 'subtitle', '', undefined, width));
+  if (b.body && l !== 'cards' && l !== 'stats') elements.push(textAt(l, 'body', '', l === 'quote' ? undefined : 'bullet', width));
+  if (l === 'quote') elements.push(textAt(l, 'subtitle', '', undefined, width));
+  if (b.body2) elements.push(textAt(l, 'body2', '', 'bullet', width));
+  if (l === 'section' || l === 'quote') elements.unshift(sectionBar(l, width));
+  if (l === 'stats') elements.push(...statsEls([{num: '', text: ''}, {num: '', text: ''}, {num: '', text: ''}], width));
+  if (l === 'cards') elements.push(...cardsEls([{title: '', items: []}, {title: '', items: []}, {title: '', items: []}], width, 240));
   return cleanSlide({layout: l, elements});
 }
 
@@ -255,14 +356,22 @@ export function splitSlides(source) {
   return out.map((l) => l.join('\n').trim()).filter((s, i, all) => s || all.length === 1);
 }
 
-/** The parts of one slide's Markdown: title, subtitle, one or two text columns, images, charts, notes, a layout asked for. */
+const STAT = /^\*\*([^*]{1,24})\*\*\s*[:,-]?\s*(.*)$/;
+/** The parts of one slide's Markdown: title, subtitle, columns, cards, a quote, images, charts, tables, notes, directives. */
 function slideParts(md) {
   const lines = String(md ?? '').replace(/\r\n?/g, '\n').split('\n');
-  const p = {title: '', subtitle: '', cols: [[]], images: [], charts: [], tables: [], notes: '', layout: null};
+  const p = {title: '', subtitle: '', cols: [[]], cards: [], quote: [], attribution: '', images: [], charts: [], tables: [], notes: '', layout: null, props: {}};
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
-    const layout = /^\s*<!--\s*layout\s*:\s*([a-z_]+)\s*-->\s*$/i.exec(line);
-    if (layout) { if (LAYOUTS.includes(layout[1].toLowerCase())) p.layout = layout[1].toLowerCase(); continue; }
+    const dir = /^\s*<!--\s*([a-z_]+)\s*(?::\s*([#\w-]+))?\s*-->\s*$/i.exec(line);
+    if (dir) {
+      const key = dir[1].toLowerCase(), value = (dir[2] ?? '').toLowerCase();
+      if (key === 'layout' && LAYOUTS.includes(value)) p.layout = value;
+      else if (key === 'bg' || key === 'background') p.props.bg = value === 'default' ? 'default' : value;
+      else if (key === 'transition') p.props.transition = value;
+      else if (key === 'build') p.props.build = value !== 'off' && value !== 'none' && value !== 'false';
+      continue;
+    }
     const fence = /^\s*(```|~~~)\s*([\w-]*)/.exec(line);
     if (fence) {
       const body = [];
@@ -281,30 +390,45 @@ function slideParts(md) {
       p.tables.push(mdTable(rows.join('\n')));
       continue;
     }
+    const q = /^\s*>\s?(.*)$/.exec(line);
+    if (q) { if (q[1].trim()) p.quote.push(q[1].trim()); continue; }
+    const by = /^\s*(?:--|\u2014|\u2013)\s*(\S.*)$/.exec(line);
+    if (by && p.quote.length && !p.attribution) { p.attribution = by[1]; continue; }
     const h = /^(#{1,6})\s+(.*?)\s*#*\s*$/.exec(line);
     if (h && h[1].length === 1 && !p.title) { p.title = h[2]; continue; }
-    if (h && h[1].length === 2 && !p.subtitle && p.cols.every((c) => !c.length)) { p.subtitle = h[2]; continue; }
+    if (h && h[1].length === 2 && !p.subtitle && p.cols.every((c) => !c.length) && !p.cards.length) { p.subtitle = h[2]; continue; }
+    if (h && h[1].length === 3) { p.cards.push({title: h[2], items: []}); continue; }
     const img = /^\s*!\[([^\]]*)\]\(([^)\s]+)\)\s*$/.exec(line);
     if (img) { p.images.push({alt: img[1], src: img[2], video: Boolean(videoInfo(img[2]))}); continue; }
     if (!line.trim()) continue;
     const item = /^\s*([-*+]|\d+[.)])\s+(.*)$/.exec(line);
-    if (item) p.cols.at(-1).push({t: /\d/.test(item[1]) ? 'number' : 'bullet', md: item[2]});
-    else if (h) p.cols.at(-1).push({t: 'p', md: '**' + h[2] + '**'});
-    else p.cols.at(-1).push({t: 'p', md: line.trim()});
+    const x = item ? {t: /\d/.test(item[1]) ? 'number' : 'bullet', md: item[2]} : h ? {t: 'p', md: '**' + h[2] + '**'} : {t: 'p', md: line.trim()};
+    (p.cards.length ? p.cards.at(-1).items : p.cols.at(-1)).push(x);
   }
+  // One ### heading is a bold line, not a card.
+  if (p.cards.length === 1 && p.layout !== 'cards') { const [c] = p.cards; p.cols.at(-1).push({t: 'p', md: '**' + c.title + '**'}, ...c.items); p.cards = []; }
   p.cols = p.cols.filter((c) => c.length);
   return p;
 }
 const colHtml = (items) => items.map((x) => mdInline(x.md)).join('<br>');
 const colList = (items) => (items.every((x) => x.t === 'bullet') ? 'bullet' : items.every((x) => x.t === 'number') ? 'number' : undefined);
+/** 2 to 4 lines that each start with a bold number ("**41%** faster ramp"): big numbers. */
+const statsOf = (items, forced) => {
+  if (!items || items.length < (forced ? 1 : 2) || items.length > 4) return null;
+  const out = items.map((x) => { const m = STAT.exec(x.md); return m && (forced || /\d/.test(m[1])) ? {num: mdInline(m[1]), text: mdInline(m[2])} : forced ? {num: mdInline(x.md.split(/\s+/)[0]), text: mdInline(x.md.split(/\s+/).slice(1).join(' '))} : null; });
+  return out.every(Boolean) ? out : null;
+};
 
 /** One slide's Markdown onto a layout (the one asked for with <!-- layout: x -->, or the one its parts fit). */
-export function mdSlide(md, {first = false, keepId, notes} = {}) {
+export function mdSlide(md, {first = false, keepId, notes, props, width = W} = {}) {
   const p = slideParts(md);
   const media = p.images.length ? 'image' : p.charts.length || p.tables.length ? 'chart' : null;
   let layout = p.layout;
   if (!layout) {
-    if (!p.title && !p.subtitle && !p.cols.length && !media) layout = 'blank';
+    if (p.quote.length && !media && !p.cols.length) layout = 'quote';
+    else if (p.cards.length >= 2 && !media) layout = 'cards';
+    else if (!media && p.cols.length === 1 && statsOf(p.cols[0], false)) layout = 'stats';
+    else if (!p.title && !p.subtitle && !p.cols.length && !media) layout = 'blank';
     else if (p.cols.length === 2 || (media && p.cols.length)) layout = 'two_column';
     else if (media) layout = media;
     else if (!p.cols.length || (p.subtitle && p.cols.length === 0)) layout = first ? 'title' : 'section';
@@ -312,39 +436,56 @@ export function mdSlide(md, {first = false, keepId, notes} = {}) {
   }
   const els = [];
   const b = BOX[layout];
-  if (layout === 'section') els.push(cleanElement({kind: 'shape', x: 140, y: 300, w: 120, h: 12, style: {shape: 'rect', fill: 'accent'}}));
-  if (b.title && (p.title || layout !== 'blank')) els.push(textAt(layout, 'title', mdInline(p.title)));
-  const bodyRoles = b.subtitle ? ['subtitle'] : ['body', 'body2'].filter((r) => b[r]);
-  const texts = [...(p.subtitle && !b.subtitle ? [[{t: 'p', md: '**' + p.subtitle + '**'}]] : []), ...p.cols];
-  if (b.subtitle) {
-    const all = [p.subtitle, ...p.cols.flat().map((x) => x.md)].filter(Boolean).join('\n');
-    els.push(textAt(layout, 'subtitle', mdInline(all)));
-  } else if (layout === 'two_column' && media) {
-    els.push(textAt(layout, 'body', colHtml(texts.flat()), colList(texts.flat())));
-  } else if (layout === 'blank') {
-    const items = [...(p.title ? [{t: 'p', md: '**' + p.title + '**'}] : []), ...texts.flat()];
-    if (items.length) els.push(cleanElement({kind: 'text', role: 'body', x: 100, y: 100, w: 1400, h: 700, text: colHtml(items), style: {size: 36, list: colList(items)}}));
+  const sx = (v) => Math.round(v * width / W);
+  if (layout === 'section' || layout === 'quote') els.push(sectionBar(layout, width));
+  if (b.title && (p.title || !['blank', 'quote'].includes(layout))) els.push(textAt(layout, 'title', mdInline(p.title), undefined, width));
+  if (layout === 'quote') {
+    els.push(textAt(layout, 'body', mdInline('\u201c' + p.quote.join('\n').replace(/^["\u201c]+|["\u201d]+$/g, '') + '\u201d'), undefined, width));
+    const by = p.attribution || p.subtitle || p.cols.flat().map((x) => x.md).join(' ');
+    els.push(textAt(layout, 'subtitle', by ? mdInline(by) : '', undefined, width));
+  } else if (layout === 'stats') {
+    if (p.subtitle) els.push(textAt(layout, 'body', mdInline(p.subtitle), undefined, width));
+    els.push(...statsEls(statsOf(p.cols.flat(), true) ?? [], width));
+  } else if (layout === 'cards') {
+    const lead = [...(p.subtitle ? [{t: 'p', md: p.subtitle}] : []), ...p.cols.flat()];
+    if (lead.length) els.push(textAt(layout, 'body', colHtml(lead), undefined, width));
+    els.push(...cardsEls(p.cards, width, lead.length ? 300 : 240));
   } else {
-    bodyRoles.forEach((role, i) => {
-      const items = layout === 'title_body' ? texts.flat() : i === bodyRoles.length - 1 ? texts.slice(i).flat() : texts[i] ?? [];
-      if (items.length || layout !== 'blank') els.push(textAt(layout, role, colHtml(items), items.length ? colList(items) : 'bullet'));
-    });
+    const bodyRoles = b.subtitle ? ['subtitle'] : ['body', 'body2'].filter((r) => b[r]);
+    const texts = [...(p.subtitle && !b.subtitle ? [[{t: 'p', md: '**' + p.subtitle + '**'}]] : []), ...p.cols];
+    if (b.subtitle) {
+      const all = [p.subtitle, ...p.cols.flat().map((x) => x.md)].filter(Boolean).join('\n');
+      els.push(textAt(layout, 'subtitle', mdInline(all), undefined, width));
+    } else if (layout === 'two_column' && media) {
+      els.push(textAt(layout, 'body', colHtml(texts.flat()), colList(texts.flat()), width));
+    } else if (layout === 'blank') {
+      const items = [...(p.title ? [{t: 'p', md: '**' + p.title + '**'}] : []), ...texts.flat()];
+      if (items.length) els.push(cleanElement({kind: 'text', role: 'body', x: sx(100), y: 100, w: sx(1400), h: 700, text: colHtml(items), style: {size: 36, list: colList(items)}}));
+    } else {
+      bodyRoles.forEach((role, i) => {
+        const items = layout === 'title_body' ? texts.flat() : i === bodyRoles.length - 1 ? texts.slice(i).flat() : texts[i] ?? [];
+        els.push(textAt(layout, role, colHtml(items), items.length ? colList(items) : 'bullet', width));
+      });
+    }
   }
   // Images and charts: the media box of image and chart layouts, the right column beside text, or stacked on a blank slide.
   const media2 = [...p.images.map((m) => ({kind: m.video ? 'video' : 'image', src: m.src, alt: m.alt})), ...p.charts.map((c) => ({kind: 'chart', chart: c})),
     ...p.tables.map((t) => ({kind: 'table', rows: t.rows, style: {size: 28, ...(t.header ? {header: true} : {})}}))];
-  const box = b.media ?? (layout === 'two_column' ? b.body2 : layout === 'blank' ? [100, 100, 1400, 700] : [820, 230, 680, 600]);
+  const box = scaleBox(b.media ?? (layout === 'two_column' ? b.body2 : layout === 'blank' ? [100, 100, 1400, 700] : [820, 230, 680, 600]), width);
   media2.forEach((m, i) => {
     const n = media2.length;
     const [x, y, w, h] = box;
     const ww = Math.floor((w - (n - 1) * 30) / n);
     els.push(cleanElement({...m, x: x + i * (ww + 30), y, w: ww, h}));
   });
-  return cleanSlide({id: keepId, layout, elements: els, notes: p.notes || notes || ''});
+  const kept = slideProps(props ?? {});
+  const own = p.props;
+  const merged = {bg: own.bg === 'default' ? undefined : own.bg ?? kept.bg, transition: own.transition ?? kept.transition, build: own.build ?? kept.build};
+  return cleanSlide({id: keepId, layout, elements: els, notes: p.notes || notes || '', ...merged});
 }
 
 /** A whole deck's Markdown to slides. */
-export function mdSlides(md) { return splitSlides(md).map((s, i) => mdSlide(s, {first: i === 0})).slice(0, MAX_SLIDES); }
+export function mdSlides(md, width = W) { return splitSlides(md).map((s, i) => mdSlide(s, {first: i === 0, width})).slice(0, MAX_SLIDES); }
 
 /** An element as Markdown lines (the agent's view of it). */
 function elementMd(e) {
@@ -359,20 +500,45 @@ function elementMd(e) {
   if (e.style?.list === 'number') return lines.map((l, i) => (i + 1) + '. ' + l).join('\n');
   return lines.join('\n');
 }
+const plainMd = (e) => inlineMd(e?.text ?? '').split('\n').filter((l) => l.trim());
 
-/** One slide as Markdown: the title first, the texts, a `||` between two columns, media, `Notes:`. */
+/** One slide as Markdown: directives, the title first, the texts, a `||` between two columns, media, `Notes:`. */
 export function slideMd(s) {
   const order = (e) => (e.role === 'title' ? 0 : e.role === 'subtitle' ? 1 : e.role === 'body' ? 2 : e.role === 'body2' ? 3 : 4);
-  const els = s.elements.filter((e) => e.kind !== 'shape' || textOf(e.text)).slice().sort((a, b) => order(a) - order(b) || a.y - b.y || a.x - b.x);
+  const byX = (a, b) => a.x - b.x || a.y - b.y;
   const parts = [];
+  let els = s.elements.filter((e) => e.kind !== 'shape' || textOf(e.text)).slice().sort((a, b) => order(a) - order(b) || a.y - b.y || a.x - b.x);
+  if (s.layout === 'quote') {
+    const title = els.find((e) => e.role === 'title'), body = els.find((e) => e.role === 'body'), by = els.find((e) => e.role === 'subtitle');
+    if (title && plainMd(title).length) parts.push('# ' + plainMd(title).join(' '));
+    if (body) parts.push(plainMd(body).map((l) => '> ' + l.replace(/^\u201c|\u201d$/g, '')).join('\n'));
+    if (by && plainMd(by).length) parts.push('-- ' + plainMd(by).join(' '));
+    els = els.filter((e) => ![title, body, by].includes(e));
+  } else if (s.layout === 'stats') {
+    const nums = els.filter((e) => e.role === 'stat').sort(byX), caps = els.filter((e) => e.role === 'caption').sort(byX);
+    const title = els.find((e) => e.role === 'title');
+    const lead = els.find((e) => e.role === 'body');
+    if (title && plainMd(title).length) parts.push('# ' + plainMd(title).join(' '));
+    if (lead && plainMd(lead).length) parts.push('## ' + plainMd(lead).join(' '));
+    if (nums.length) parts.push(nums.map((n, i) => '- **' + plainMd(n).join(' ') + '** ' + plainMd(caps[i]).join(' ')).join('\n'));
+    els = els.filter((e) => e !== title && e !== lead && e.role !== 'stat' && e.role !== 'caption');
+  } else if (s.layout === 'cards') {
+    const title = els.find((e) => e.role === 'title'), lead = els.find((e) => e.role === 'body');
+    const heads = els.filter((e) => e.role === 'card').sort(byX), bodies = els.filter((e) => e.role === 'cardtext').sort(byX);
+    if (title && plainMd(title).length) parts.push('# ' + plainMd(title).join(' '));
+    if (lead && plainMd(lead).length) parts.push(plainMd(lead).join('\n'));
+    for (const [i, hd] of heads.entries()) parts.push(['### ' + plainMd(hd).join(' '), elementMd(bodies[i] ?? {kind: 'text', text: ''})].filter(Boolean).join('\n'));
+    els = els.filter((e) => ![title, lead].includes(e) && e.role !== 'card' && e.role !== 'cardtext');
+  }
   for (const e of els) {
     const md = e.kind === 'shape' ? textOf(e.text) : elementMd(e);
     if (!md) continue;
     if (e.role === 'body2' && s.elements.some((x) => x.role === 'body' && textOf(x.text).trim())) parts.push('||');
     parts.push(md);
   }
-  const fixed = s.layout === 'title' || s.layout === 'section' || (s.layout === 'two_column' && !s.elements.some((e) => e.role === 'body2' && textOf(e.text).trim()) && !s.elements.some((e) => ['image', 'chart', 'video', 'table'].includes(e.kind)));
-  return [fixed ? '<!-- layout: ' + s.layout + ' -->' : null, ...parts, s.notes ? 'Notes: ' + s.notes : null].filter(Boolean).join('\n\n');
+  const fixed = ['title', 'section', 'quote', 'stats', 'cards'].includes(s.layout) || (s.layout === 'two_column' && !s.elements.some((e) => e.role === 'body2' && textOf(e.text).trim()) && !s.elements.some((e) => ['image', 'chart', 'video', 'table'].includes(e.kind)));
+  const dirs = [fixed ? '<!-- layout: ' + s.layout + ' -->' : null, s.bg ? '<!-- bg: ' + s.bg + ' -->' : null, s.transition ? '<!-- transition: ' + s.transition + ' -->' : null, s.build ? '<!-- build -->' : null].filter(Boolean);
+  return [dirs.join('\n') || null, ...parts, s.notes ? 'Notes: ' + s.notes : null].filter(Boolean).join('\n\n');
 }
 export const deckMd = (deck) => deck.slides.map(slideMd).join('\n\n---\n\n');
 
@@ -394,6 +560,23 @@ const guard = (deck) => {
   for (const s of deck.slides) if (s.elements.length > MAX_ELEMENTS) throw bad('A slide holds at most ' + MAX_ELEMENTS + ' elements.');
   return deck;
 };
+/** A slide's background, transition and build from an op: a key given as null or 'default' clears it. */
+function setProps(s, op) {
+  for (const key of ['bg', 'transition', 'build']) {
+    if (op[key] === undefined) continue;
+    delete s[key];
+    if (op[key] !== null && op[key] !== 'default' && op[key] !== 'none' && op[key] !== false) Object.assign(s, slideProps({[key]: op[key]}));
+  }
+}
+/** Changes a deck to 16:9 or 4:3: every element keeps its place and width in proportion. */
+export function resize(deck, size) {
+  if (!Object.hasOwn(SIZES, size)) throw bad('size is 16:9 or 4:3.');
+  const from = deckW(deck), to = SIZES[size];
+  if (size === '4:3') deck.size = '4:3'; else delete deck.size;
+  if (from === to) return deck;
+  for (const s of deck.slides) for (const e of s.elements) { e.x = Math.round(e.x * to / from); e.w = Math.max(10, Math.round(e.w * to / from)); }
+  return deck;
+}
 const fresh = (deck, slides) => { const ids = new Set(deck.slides.map((s) => s.id)); for (const s of slides) if (ids.has(s.id)) s.id = newId('s'); return slides; };
 /** An element's text from the agent's Markdown: lines (list marks dropped) joined by <br>. */
 const textMd = (md) => String(md ?? '').replace(/\r\n?/g, '\n').split('\n').map((l) => mdInline(l.replace(/^\s*(?:[-*+]|\d+[.)])\s+/, ''))).join('<br>').replace(/(?:<br>)+$/, '');
@@ -401,9 +584,9 @@ const textMd = (md) => String(md ?? '').replace(/\r\n?/g, '\n').split('\n').map(
 /**
  * The person's edits (the editor), slide and element level, so the agent and the person can work on
  * different slides at once: set_slide (a whole slide), insert_slide (after an id, or first),
- * delete_slide, move_slide (after an id, or first), set_notes, set_theme, set_element (a whole
- * element), add_element, delete_element, order_element (front or back). Ops on what someone else
- * deleted are dropped.
+ * delete_slide, move_slide (after an id, or first), set_notes, set_theme, set_layout, set_slide_props
+ * (bg, transition, build), set_size, set_element (a whole element), add_element, delete_element,
+ * order_element (front or back). Ops on what someone else deleted are dropped.
  */
 export function applyEditorOps(deck, ops) {
   if (!Array.isArray(ops) || ops.length > 500) throw bad('Send 1 to 500 ops.');
@@ -424,6 +607,8 @@ export function applyEditorOps(deck, ops) {
       deck.slides.splice(op.after ? (to < 0 ? deck.slides.length : to + 1) : 0, 0, slide);
     } else if (op.op === 'set_notes') { if (s) s.notes = String(op.notes ?? '').slice(0, 20_000); }
     else if (op.op === 'set_layout') { if (s && LAYOUTS.includes(op.layout)) s.layout = op.layout; }
+    else if (op.op === 'set_slide_props') { if (s) setProps(s, op); }
+    else if (op.op === 'set_size') resize(deck, op.size);
     else if (op.op === 'sync_system') { /* the route copies the live design system onto every edit */ }
     else if (op.op === 'set_theme') deck.theme = cleanTheme(op.theme);
     else if (op.op === 'set_element') { if (s) { const i = s.elements.findIndex((e) => e.id === op.element?.id); if (i >= 0) s.elements[i] = cleanElement(op.element, s.elements[i].id); } }
@@ -446,7 +631,8 @@ export function applyEditorOps(deck, ops) {
 /**
  * The agent's edits (the `slides` tool), in Markdown: replace_slide, insert_slide (after an id, or
  * start/end; markdown may hold several slides), delete_slide, move_slide (to a position, 1 is first),
- * set_theme, set_element (text in Markdown, x, y, w, h, style), add_element, delete_element, set_notes.
+ * set_theme, style_slide (bg, transition, build), set_size (16:9 or 4:3), set_element (text in Markdown, x, y, w, h, style),
+ * add_element, delete_element, set_notes.
  * Returns the slide ids it touched.
  */
 export function applyAgentOps(deck, ops) {
@@ -460,7 +646,7 @@ export function applyAgentOps(deck, ops) {
         const at = needSlide(deck, op.slide);
         const old = deck.slides[at];
         const parts = splitSlides(op.markdown ?? '');
-        const slides = parts.map((md, i) => mdSlide(md, {first: at === 0 && i === 0, keepId: i === 0 ? old.id : undefined, notes: i === 0 ? old.notes : ''}));
+        const slides = parts.map((md, i) => mdSlide(md, {first: at === 0 && i === 0, keepId: i === 0 ? old.id : undefined, notes: i === 0 ? old.notes : '', props: i === 0 ? old : undefined, width: deckW(deck)}));
         fresh({slides: deck.slides.filter((s) => s.id !== old.id)}, slides);
         deck.slides.splice(at, 1, ...slides);
         touched.push(...slides.map((s) => s.id));
@@ -468,7 +654,7 @@ export function applyAgentOps(deck, ops) {
         const after = op.after ?? 'end';
         const at = after === 'start' ? -1 : after === 'end' ? deck.slides.length - 1 : needSlide(deck, after);
         if (!String(op.markdown ?? '').trim()) throw bad('markdown is empty.');
-        const slides = fresh(deck, splitSlides(op.markdown).map((md, i) => mdSlide(md, {first: at < 0 && i === 0})));
+        const slides = fresh(deck, splitSlides(op.markdown).map((md, i) => mdSlide(md, {first: at < 0 && i === 0, width: deckW(deck)})));
         deck.slides.splice(at + 1, 0, ...slides);
         touched.push(...slides.map((s) => s.id));
       } else if (kind === 'delete_slide') {
@@ -482,6 +668,14 @@ export function applyAgentOps(deck, ops) {
       } else if (kind === 'set_theme') {
         if (!op.theme) throw bad('theme is missing: ' + Object.keys(THEMES).join(', ') + '.');
         deck.theme = cleanTheme(op.theme);
+      } else if (kind === 'style_slide') {
+        const s = deck.slides[needSlide(deck, op.slide)];
+        if (op.bg !== undefined && !['default', 'invert', 'accent', 'muted'].includes(op.bg) && !color(op.bg)) throw bad('bg is default, invert, accent, muted or a #hex colour.');
+        if (op.transition !== undefined && !TRANSITIONS.includes(op.transition)) throw bad('transition is none, fade or push.');
+        setProps(s, op);
+        touched.push(s.id);
+      } else if (kind === 'set_size') {
+        resize(deck, op.size);
       } else if (kind === 'set_notes') {
         const s = deck.slides[needSlide(deck, op.slide)];
         s.notes = String(op.notes ?? '').slice(0, 20_000);
@@ -504,7 +698,7 @@ export function applyAgentOps(deck, ops) {
         const s = deck.slides[needSlide(deck, op.slide)];
         s.elements = s.elements.filter((e) => e !== needElement(s, op.element));
         touched.push(s.id);
-      } else throw bad('op must be replace_slide, insert_slide, delete_slide, move_slide, set_theme, set_element, add_element, delete_element or set_notes.');
+      } else throw bad('op must be replace_slide, insert_slide, delete_slide, move_slide, set_theme, style_slide, set_size, set_element, add_element, delete_element or set_notes.');
     } catch (error) {
       throw bad('Edit ' + (k + 1) + ': ' + error.message);
     }
@@ -515,27 +709,44 @@ export function applyAgentOps(deck, ops) {
 
 // ------------------------------------------------------------------------- pages
 
-const fill = (v, look) => (v === 'accent' ? look.accent : v === 'primary' ? look.primary : v);
-/** An arrow from the left to the right of a w x h box, as SVG paths (the editor draws the same). */
-export function arrowSvg(w, h, stroke) {
+const fill = (v, look) => (v === 'accent' ? look.accent : v === 'primary' ? look.primary : v === 'muted' ? look.muted : v);
+/** The colour an element's text takes: its own (a #hex, accent or primary), or its role's in the slide's look. */
+export function textColor(e, look) {
+  const c = e.style?.color;
+  if (c) return fill(c, look);
+  if (e.role === 'stat') return look.accent;
+  if (e.role === 'caption') return look.soft ?? null;
+  if ((e.role === 'title' || e.role === 'card') && look.system) return look.primary;
+  return null;
+}
+/** Whether an element's text is set in the heading font. */
+export const headingRole = (e) => ['title', 'subtitle', 'stat', 'card'].includes(e.role);
+/** An arrow from the left to the right of a w x h box: its stroke width t, head length, the shaft's y and the head's corners. */
+export function arrowGeometry(w, h) {
   const t = Math.max(3, Math.round(Math.min(h, 60) / 6));
   const head = Math.min(w / 2, t * 4);
   const y = h / 2;
+  return {t, head, y, headPoints: [[w - head, y - head * 0.6], [w, y], [w - head, y + head * 0.6]]};
+}
+/** An arrow from the left to the right of a w x h box, as SVG paths (the editor draws the same). */
+export function arrowSvg(w, h, stroke) {
+  const {t, head, y} = arrowGeometry(w, h);
   return '<svg viewBox="0 0 ' + w + ' ' + h + '" preserveAspectRatio="none" style="width:100%;height:100%;overflow:visible"><path d="M0 ' + y + 'H' + (w - head * 0.8) + '" stroke="' + stroke + '" stroke-width="' + t + '" stroke-linecap="round" fill="none"/><path d="M' + (w - head) + ' ' + (y - head * 0.6) + 'L' + w + ' ' + y + 'L' + (w - head) + ' ' + (y + head * 0.6) + 'Z" fill="' + stroke + '"/></svg>';
 }
-/** An element as HTML inside a slide (percent boxes; font sizes in container units, so the page scales). */
-export function elementHtml(e, look) {
+/** An element as HTML inside a slide `width` units wide (percent boxes; font sizes in container units, so the page scales). */
+export function elementHtml(e, look, width = W) {
   const st = e.style ?? {};
-  const box = 'left:' + (e.x / W * 100).toFixed(3) + '%;top:' + (e.y / H * 100).toFixed(3) + '%;width:' + (e.w / W * 100).toFixed(3) + '%;height:' + (e.h / H * 100).toFixed(3) + '%;';
-  const color = st.color ?? (e.role === 'title' && look.system ? look.primary : null);
-  const font = 'font-size:' + ((st.size ?? 32) / 16).toFixed(3) + 'cqw;' + (st.bold ? 'font-weight:700;' : '') + (st.italic ? 'font-style:italic;' : '') + (color ? 'color:' + color + ';' : '') + 'text-align:' + (st.align ?? 'left') + ';'
-    + (e.role === 'title' || e.role === 'subtitle' ? 'font-family:' + look.heading + ';' : '')
+  const cq = (v) => (v / (width / 100)).toFixed(3) + 'cqw';
+  const box = 'left:' + (e.x / width * 100).toFixed(3) + '%;top:' + (e.y / H * 100).toFixed(3) + '%;width:' + (e.w / width * 100).toFixed(3) + '%;height:' + (e.h / H * 100).toFixed(3) + '%;';
+  const color = textColor(e, look);
+  const font = 'font-size:' + cq(st.size ?? 32) + ';' + (st.bold ? 'font-weight:700;' : '') + (st.italic ? 'font-style:italic;' : '') + (color ? 'color:' + color + ';' : '') + 'text-align:' + (st.align ?? 'left') + ';'
+    + (headingRole(e) ? 'font-family:' + look.heading + ';' : '') + (e.role === 'stat' ? 'line-height:1.05;letter-spacing:-.02em;' : '')
     + 'justify-content:' + ({top: 'flex-start', middle: 'center', bottom: 'flex-end'})[st.valign ?? (e.kind === 'shape' ? 'middle' : 'top')] + ';';
-  const radius = (k) => 'border-radius:' + (look.radius * k / 16).toFixed(3) + 'cqw;';
+  const radius = (k) => 'border-radius:' + cq(look.radius * k) + ';';
   const inline = (html) => String(html ?? '').replace(/<a href="/g, '<a target="_blank" rel="noopener noreferrer" href="');
   const lines = (html) => inline(html).split('<br>');
   if (e.kind === 'image') return e.src ? '<img class="el" style="' + box + 'object-fit:contain" src="' + esc(e.src) + '" alt="' + esc(e.alt ?? '') + '">' : '';
-  if (e.kind === 'chart') return '<div class="el chart" style="' + box + '">' + chartSvg(e.chart, {width: Math.max(200, e.w), height: Math.max(120, e.h)}) + '</div>';
+  if (e.kind === 'chart') return '<div class="el chart" style="' + box + '">' + slideChartSvg(e.chart, e.w, e.h, look) + '</div>';
   if (e.kind === 'video') {
     const v = videoInfo(e.src);
     if (!v) return '';
@@ -550,60 +761,136 @@ export function elementHtml(e, look) {
     const shape = st.shape ?? 'rect';
     const bg = fill(st.fill, look) ?? look.accent;
     if (shape === 'arrow') return '<div class="el" style="' + box + '">' + arrowSvg(e.w, e.h, bg) + '</div>';
-    const look2 = shape === 'line' ? 'border-top:' + Math.max(2, Math.round(e.h / 8)) / 16 + 'cqw solid ' + bg + ';height:0;' : 'background:' + bg + ';' + (shape === 'ellipse' ? 'border-radius:50%;' : shape === 'round' ? radius(1) : '');
+    const look2 = shape === 'line' ? 'border-top:' + cq(Math.max(2, Math.round(e.h / 8))) + ' solid ' + bg + ';height:0;' : 'background:' + bg + ';' + (shape === 'ellipse' ? 'border-radius:50%;' : shape === 'round' ? radius(1) : '');
     return '<div class="el text" style="' + box + look2 + font + '">' + (e.text ? '<div>' + inline(e.text) + '</div>' : '') + '</div>';
   }
   const back = st.fill ? 'background:' + fill(st.fill, look) + ';' : '';
   const body = st.list ? '<' + (st.list === 'number' ? 'ol' : 'ul') + '>' + lines(e.text).filter((l) => l.trim()).map((l) => '<li>' + l + '</li>').join('') + '</' + (st.list === 'number' ? 'ol' : 'ul') + '>' : '<div>' + inline(e.text) + '</div>';
   return '<div class="el text" style="' + box + back + font + '">' + body + '</div>';
 }
-export const slideHtml = (s, look) => '<section class="slide" style="background:' + look.bg + ';color:' + look.fg + ';font-family:' + look.body + ';--accent:' + look.accent + '">' + s.elements.map((e) => elementHtml(e, look)).join('') + '</section>';
+/** One slide as a <section> in the deck's look (its own background applied), `width` units wide. */
+export function slideHtml(s, deckLook2, width = W) {
+  const look = slideLook(deckLook2, s);
+  return '<section class="slide" style="aspect-ratio:' + width + '/' + H + ';background:' + look.bg + ';color:' + look.fg + ';font-family:' + look.body + ';--accent:' + look.accent + '">' + s.elements.map((e) => elementHtml(e, look, width)).join('') + '</section>';
+}
 
 const PAGE_CSS = ':root{color-scheme:light dark}body{margin:0;padding:32px clamp(12px,4vw,48px) 64px;background:#e9e8e4;font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#1f1f1f}'
   + 'header{max-width:1100px;margin:0 auto 20px}h1{font:500 28px/1.2 ui-serif,Georgia,serif;margin:0 0 4px}header span{color:#6b6b6b;font-size:12.5px}'
   + '.wrap{max-width:1100px;margin:0 auto 28px}.slide{position:relative;aspect-ratio:16/9;container-type:inline-size;overflow:hidden;border-radius:8px;box-shadow:0 2px 14px rgba(0,0,0,.14)}'
   + '.el{position:absolute;box-sizing:border-box;margin:0;display:flex;flex-direction:column;line-height:1.25;overflow:hidden;word-break:break-word}.el.text{padding:.4cqw .6cqw}.el ul,.el ol{margin:0;padding-left:1.3em}.el li{margin:.25em 0}.el li::marker{color:var(--accent)}.el a{color:var(--accent)}'
-  + '.el.chart svg{width:100%;height:100%}.el code{font-family:ui-monospace,Menlo,monospace;background:rgba(128,128,128,.18);border-radius:.2em;padding:0 .2em}'
-  + '.el.table{overflow:hidden}.el table{width:100%;height:100%;border-collapse:collapse}.el th,.el td{border:.08cqw solid color-mix(in srgb,var(--line) 45%,transparent);padding:.3em .5em;text-align:inherit;vertical-align:top}.el th{background:color-mix(in srgb,var(--line) 16%,transparent);font-weight:700}'
+  + '.el.chart{overflow:visible}.el.chart svg{width:100%;height:100%}.el code{font-family:ui-monospace,Menlo,monospace;background:rgba(128,128,128,.18);border-radius:.2em;padding:0 .2em}'
+  + '.el.table{overflow:hidden}.el table{width:100%;border-collapse:collapse}.el th,.el td{border:.08cqw solid color-mix(in srgb,var(--line) 45%,transparent);padding:.3em .5em;text-align:inherit;vertical-align:top}.el th{background:color-mix(in srgb,var(--line) 16%,transparent);font-weight:700}'
   + '.notes{margin:8px 4px 0;font-size:13px;color:#555;white-space:pre-wrap}.num{font-size:12px;color:#8a8f98;margin:0 4px 6px}.empty{max-width:1100px;margin:0 auto;color:#6b6b6b}'
   + '@media (prefers-color-scheme:dark){body{background:#151515;color:#e6e6e6}.notes{color:#aaa}}@media print{body{background:#fff;padding:0}.wrap{break-after:page;margin:0}.slide{box-shadow:none;border-radius:0}header,.num{display:none}}';
 
-/** A deck as a page of its own: every slide as a 16:9 section (in its design system when it has one), its notes under it. */
+/** A deck as a page of its own: every slide as a 16:9 (or 4:3) section (in its design system when it has one), its notes under it. */
 export function deckPage(deck, {title = 'Untitled deck', date = '', designSystem} = {}) {
   const when = date ? new Date(date).toLocaleDateString('en-GB', {day: 'numeric', month: 'short', year: 'numeric'}) : '';
   const look = deckLook(deck.theme, designSystem === undefined ? deck.system : designSystem);
+  const width = deckW(deck);
   return '<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' + esc(title) + '</title><style>' + PAGE_CSS + '</style></head><body>'
-    + '<header><h1>' + esc(title) + '</h1><span>' + deck.slides.length + ' slide' + (deck.slides.length === 1 ? '' : 's') + (when ? ' · ' + esc(when) : '') + (look.system ? ' · ' + esc(look.system) : '') + '</span></header>'
+    + '<header><h1>' + esc(title) + '</h1><span>' + deck.slides.length + ' slide' + (deck.slides.length === 1 ? '' : 's') + (when ? ' \u00b7 ' + esc(when) : '') + (look.system ? ' \u00b7 ' + esc(look.system) : '') + '</span></header>'
     + (deck.slides.length ? '' : '<p class="empty">This presentation has no slides yet.</p>')
-    + deck.slides.map((s, i) => '<div class="wrap"><div class="num">' + (i + 1) + '</div>' + slideHtml(s, look) + (s.notes ? '<p class="notes">' + esc(s.notes) + '</p>' : '') + '</div>').join('') + '</body></html>';
+    + deck.slides.map((s, i) => '<div class="wrap" id="slide-' + (i + 1) + '"><div class="num">' + (i + 1) + '</div>' + slideHtml(s, look, width) + (s.notes ? '<p class="notes">' + esc(s.notes) + '</p>' : '') + '</div>').join('') + '</body></html>';
 }
 
 /** The first slide as the Artifacts page's card draws it: the look and a few boxes. */
 export function deckPreview(deck) {
   const s = deck.slides[0];
-  const look = deckLook(deck.theme, deck.system);
+  const look = slideLook(deckLook(deck.theme, deck.system), s);
   return {
     count: deck.slides.length,
+    ...(deck.size === '4:3' ? {size: '4:3'} : {}),
     theme: {bg: look.bg, fg: look.fg, accent: look.accent, font: deck.system ? 'sans' : deck.theme.font},
     elements: (s?.elements ?? []).slice(0, 12).map((e) => {
       const st = e.style ?? {};
+      const ink = textColor(e, look);
       return {k: e.kind, x: e.x, y: e.y, w: e.w, h: e.h, ...(e.kind === 'text' || e.kind === 'shape' ? {t: textOf(e.text).slice(0, 140)} : {}), ...(e.kind === 'chart' ? {t: e.chart.title, chart: e.chart.kind} : {}),
-        ...(st.size ? {size: st.size} : {}), ...(st.bold ? {bold: true} : {}), ...(st.align ? {align: st.align} : {}), ...(st.color ? {color: st.color} : {}), ...(st.fill ? {fill: fill(st.fill, look)} : {}), ...(st.shape ? {shape: st.shape} : {}), ...(st.list ? {list: st.list} : {})};
+        ...(st.size ? {size: st.size} : {}), ...(st.bold ? {bold: true} : {}), ...(st.align ? {align: st.align} : {}), ...(ink ? {color: ink} : {}), ...(st.fill ? {fill: fill(st.fill, look)} : {}), ...(st.shape ? {shape: st.shape} : {}), ...(st.list ? {list: st.list} : {})};
     }),
   };
 }
 
+// ------------------------------------------------------------------------ checks
+
+const CHAR = 0.52;
+/** About how many lines a text takes in a box `inner` units wide at a size (word wrap). */
+function wrapLines(text, inner, size, bold) {
+  const per = size * (bold ? CHAR + 0.05 : CHAR);
+  let lines = 0;
+  for (const para of String(text).split('\n')) {
+    let line = 0;
+    lines++;
+    for (const word of para.split(/\s+/).filter(Boolean)) {
+      const wpx = word.length * per;
+      if (line && line + per + wpx > inner) { lines++; line = wpx; } else line += (line ? per : 0) + wpx;
+      while (line > inner) { lines++; line -= inner; }
+    }
+  }
+  return lines;
+}
+/** About how tall an element's text is (slide units), and how many lines it takes. */
+export function textHeight(e) {
+  const st = e.style ?? {};
+  const size = st.size ?? 32;
+  const items = textOf(e.text).split('\n').filter((l) => l.trim());
+  const inner = Math.max(10, e.w - 20 - (st.list ? size * 1.3 : 0));
+  const lines = items.reduce((n, l) => n + wrapLines(l, inner, size, st.bold), 0);
+  return {lines, height: Math.round(lines * size * (e.role === 'stat' ? 1.05 : 1.25) + (st.list ? items.length * size * 0.5 : 0) + 12)};
+}
+
+/**
+ * What to fix before the person sees it: text that overflows its box, text under 20 units (24px
+ * on a 1920 slide), more than 7 lines in a list, a table taller than its box, an element off the
+ * slide, text with too little contrast on its background. Short sentences, at most 30.
+ */
+export function deckChecks(deck, system) {
+  const look0 = deckLook(deck.theme, system === undefined ? deck.system : system);
+  const width = deckW(deck);
+  const out = [];
+  deck.slides.forEach((s, i) => {
+    const look = slideLook(look0, s);
+    const at = 'Slide ' + (i + 1) + ' (' + s.id + ')';
+    for (const e of s.elements) {
+      const words = textOf(e.text ?? '').replace(/\s+/g, ' ').trim();
+      const name = words ? '"' + (words.length > 32 ? words.slice(0, 31) + '\u2026' : words) + '"' : 'element ' + e.id;
+      if (e.x < -2 || e.y < -2 || e.x + e.w > width + 2 || e.y + e.h > H + 2) out.push(at + ': ' + name + ' runs off the slide (x ' + e.x + ', y ' + e.y + ', w ' + e.w + ', h ' + e.h + ' in ' + width + ' x ' + H + ').');
+      if ((e.kind === 'text' || e.kind === 'shape') && words) {
+        const size = e.style?.size ?? 32;
+        const {lines, height} = textHeight(e);
+        if (height > e.h + 16) out.push(at + ': ' + name + ' needs about ' + height + ' units of height (' + lines + ' lines at ' + size + ') but its box is ' + e.h + ': cut words, split the slide, or make the box taller.');
+        if (size < 20) out.push(at + ': ' + name + ' is ' + size + ' units: nothing under 20 reads from the back of a room.');
+        if (e.style?.list && textOf(e.text).split('\n').filter((l) => l.trim()).length > 7) out.push(at + ': ' + name + ' has more than 7 lines: make it a table, cards or two slides.');
+        const ink = textColor(e, look) ?? look.fg;
+        const back = e.kind === 'shape' ? fill(e.style?.fill, look) ?? look.accent : e.style?.fill ? fill(e.style.fill, look) : look.bg;
+        if (HEX.test(ink) && HEX.test(back) && contrast(ink, back) < (size >= 48 ? 3 : 4.5)) out.push(at + ': ' + name + ' has a contrast of ' + contrast(ink, back).toFixed(1) + ':1 on its background: use a darker or lighter text colour.');
+      }
+      if (e.kind === 'table') {
+        const size = e.style?.size ?? 28;
+        const cols = e.rows[0]?.length || 1;
+        const inner = e.w / cols - size;
+        const height = e.rows.reduce((sum, r) => sum + Math.max(...r.map((c) => wrapLines(textOf(c), inner, size, false))) * size * 1.25 + size * 0.7, 0);
+        if (height > e.h + 16) out.push(at + ': the table needs about ' + Math.round(height) + ' units of height but its box is ' + e.h + ': fewer rows, a smaller size (24 at least), or two slides.');
+      }
+    }
+  });
+  return out.slice(0, 30);
+}
+
 // --------------------------------------------------------------------- the kind
 
-export const SLIDES_DESCRIPTION = 'Slides, as Claude\'s Slides: a 16:9 deck the person edits with you (a talk, a pitch, a lesson, a review). '
-  + 'create {title, theme, markdown} makes a new deck; slides are separated by lines of ---. In a slide: # Title, ## subtitle, - bullets (or 1. numbered), plain lines, ![alt](https://...) images (a link to an .mp4 or .webm file or to a YouTube or Vimeo page becomes a video), a Markdown table (| a | b | lines), a ```chart fenced block of JSON {"kind":"bar|line|area|pie","title":"...","labels":["Q1","Q2"],"series":[{"name":"Revenue","values":[10,12]}]}, a line || between two text columns, and last a line "Notes: ..." for speaker notes (to the end of the slide). '
-  + 'Layouts come from what a slide holds (only a title: title or section slide; text: title and body; two columns or text with an image or chart: two_column; an image or chart alone: image or chart); force one with a line <!-- layout: title|title_body|two_column|section|image|chart|blank -->. '
-  + 'Themes: light, dark, warm, ocean, forest, mono. Keep slides short: a title and 3 to 6 bullets. '
-  + 'When the deck has a design system (read gives designSystem), follow it: its background, text, primary and accent colours, its heading and body fonts and its corner radius are applied to every slide; use fill primary or accent and its colours for anything you add, and no other palette. '
-  + 'read {id} gives each slide with its id, layout, Markdown and elements (id, kind, x, y, w, h in a 1600x900 space), and the open comment threads. Read before you edit: the person may have changed it. '
-  + 'edit {id, ops, label}: {op: replace_slide, slide, markdown}, {op: insert_slide, after (a slide id, or start/end), markdown}, {op: delete_slide, slide}, {op: move_slide, slide, to (position, 1 is first)}, {op: set_theme, theme}, '
-  + '{op: set_element, slide, element, text (Markdown) | table | x | y | w | h | style {size, bold, color, align, fill}}, {op: add_element, slide, kind: text|shape|image|video|table|chart, text|src|table|chart, x, y, w, h, style (shape: rect|round|ellipse|line|arrow)}, {op: delete_element, slide, element}, {op: set_notes, slide, notes}. '
-  + 'reply {id, comment, text, resolve} answers a comment thread (the person @mentions you in comments on a slide); resolve true when done. Every edit is a version the person can go back to.';
+export const SLIDES_DESCRIPTION = 'Slides, as Claude\'s Slides: a 16:9 (or 4:3) deck the person edits with you, presents with speaker notes, and downloads as PowerPoint or PDF (a talk, a pitch, a lesson, a review). '
+  + 'Before you make or substantially change a deck, load the skill artifact-slides: it holds the deck design rules (story, one idea per slide, type, colour, layouts, charts, notes). '
+  + 'create {title, markdown, theme, size} makes a deck; slides are separated by lines of ---. In a slide: # Title, ## subtitle, - bullets (1. numbered), plain lines, ### headings (2 to 4 make a row of cards), '
+  + 'lines "- **41%** caption" (2 to 4 make big numbers), > a quote (then -- who said it), ![alt](https://...) an image (an .mp4, .webm, YouTube or Vimeo link plays as a video), | a | table |, '
+  + 'a ```chart block of JSON {"kind":"bar|line|area|pie","title":"...","labels":[...],"series":[{"name":"...","values":[...]}],"unit":"%"}, a line || between two columns, '
+  + 'directives <!-- layout: title|title_body|two_column|section|image|chart|quote|stats|cards|blank -->, <!-- bg: invert|accent|muted|#hex -->, <!-- transition: fade|push -->, <!-- build --> (one click per element or line when presenting), '
+  + 'and last a line "Notes: ..." for the speaker notes. Themes: ' + Object.keys(THEMES).join(', ') + '. '
+  + 'When the deck has a design system (read gives designSystem), its colours, fonts and radius draw every slide: use fill primary, accent or muted and its colours, no other palette. '
+  + 'read {id} gives each slide (id, layout, Markdown, elements with x, y, w, h in a 1600x900 space, 1200x900 for 4:3), the open comment threads, and checks (text that overflows its box, small text, low contrast): fix every check. Read before you edit: the person may have changed it. '
+  + 'edit {id, ops, label}: replace_slide {slide, markdown}, insert_slide {after: a slide id, start or end; markdown}, delete_slide {slide}, move_slide {slide, to: position}, style_slide {slide, bg, transition, build}, set_theme {theme}, set_size {size}, '
+  + 'set_element {slide, element, text (Markdown) | table | chart | src | x | y | w | h | style}, add_element {slide, kind, ...}, delete_element {slide, element}, set_notes {slide, notes}. The result has checks too. '
+  + 'reply {id, comment, text, resolve} answers a comment thread (the person @mentions you on a slide); resolve true when done. Every edit is a version the person can go back to.';
 
 function slidesResult(view, extra = {}) {
   return {artifact: {id: view.id, title: view.title, type: TYPE, version: view.version, versions: view.versions.length, projectName: view.projectName || null, label: view.versions.at(-1)?.label || ''},
@@ -625,13 +912,17 @@ export function createKind({service, where, ask, comments, designSystemOf = asyn
   }
   const systemOf = async (id) => { try { return cleanSystem(await designSystemOf(id)); } catch { return null; } };
   const stampOf = async (view, system) => view.revision + '.' + await comments.stamp(view.id) + '.' + ((system === undefined ? await systemOf(view.id) : system)?.id ?? '');
-  const charts = (deck) => Object.fromEntries(deck.slides.flatMap((s) => s.elements.filter((e) => e.kind === 'chart').map((e) => [e.id, chartSvg(e.chart, {width: Math.max(200, e.w), height: Math.max(120, e.h)})])));
-  const templates = () => Object.fromEntries(LAYOUTS.map((l) => [l, layoutSlide(l)]));
+  // The charts drawn at slide scale in each slide's look, by element id (the editor shows them as they are).
+  const charts = (deck, system) => {
+    const look = deckLook(deck.theme, system === undefined ? deck.system : system);
+    return Object.fromEntries(deck.slides.flatMap((s) => s.elements.filter((e) => e.kind === 'chart').map((e) => [e.id, slideChartSvg(e.chart, e.w, e.h, slideLook(look, s))])));
+  };
+  const templates = (deck) => Object.fromEntries(LAYOUTS.map((l) => [l, layoutSlide(l, deckW(deck))]));
   const withComments = async (id) => (await comments.list(id)).map((c) => ({...c, ...anchorParts(c.blockId)}));
 
-  async function create({title, markdown, theme, projectId = '', sessionId, author, label}) {
-    const slides = markdown ? mdSlides(markdown) : [];
-    const deck = parseDeck({theme: theme ?? 'light', slides});
+  async function create({title, markdown, theme, size, projectId = '', sessionId, author, label}) {
+    const slides = markdown ? mdSlides(markdown, size === '4:3' ? 1200 : W) : [];
+    const deck = parseDeck({theme: theme ?? 'light', size, slides});
     const view = await store().publish({title: oneLine(title, 160) || 'Untitled deck', type: TYPE, content: deckText(deck), projectId, sessionId, author, label});
     if (sessionId) await comments.setSession(view.id, sessionId);
     return view;
@@ -647,14 +938,19 @@ export function createKind({service, where, ask, comments, designSystemOf = asyn
         id: {type: 'string', description: 'read, edit, reply: the deck id.'},
         title: {type: 'string', description: 'create: the title (edit: a new title, optional).'},
         theme: {type: 'string', enum: Object.keys(THEMES), description: 'create: the theme (default light).'},
+        size: {type: 'string', enum: ['16:9', '4:3'], description: 'create: the slide shape (default 16:9; 4:3 only when asked).'},
         markdown: {type: 'string', description: 'create: the whole deck in Markdown, slides separated by --- lines.'},
         ops: {type: 'array', description: 'edit: the changes, in order.', items: {type: 'object', additionalProperties: false, properties: {
-          op: {type: 'string', required: true, enum: ['replace_slide', 'insert_slide', 'delete_slide', 'move_slide', 'set_theme', 'set_element', 'add_element', 'delete_element', 'set_notes']},
+          op: {type: 'string', required: true, enum: ['replace_slide', 'insert_slide', 'delete_slide', 'move_slide', 'set_theme', 'style_slide', 'set_size', 'set_element', 'add_element', 'delete_element', 'set_notes']},
           slide: {type: 'string', description: 'A slide id.'},
           after: {type: 'string', description: 'insert_slide: a slide id, or start or end.'},
           to: {type: 'number', description: 'move_slide: the new position, 1 is first.'},
           markdown: {type: 'string', description: 'replace_slide, insert_slide: slides in Markdown.'},
           theme: {type: 'string', enum: Object.keys(THEMES)},
+          size: {type: 'string', enum: ['16:9', '4:3'], description: 'set_size: the slide shape; elements keep their places in proportion.'},
+          bg: {type: 'string', description: 'style_slide: the slide background, default, invert, accent, muted or #rrggbb.'},
+          transition: {type: 'string', enum: TRANSITIONS, description: 'style_slide: how Present moves onto this slide.'},
+          build: {type: 'boolean', description: 'style_slide: true shows the slide one element (or list line) per click when presenting.'},
           element: {type: 'string', description: 'set_element, delete_element: an element id.'},
           kind: {type: 'string', enum: ['text', 'shape', 'image', 'video', 'table', 'chart'], description: 'add_element: what it is.'},
           text: {type: 'string', description: 'set_element, add_element: the text in Markdown (one line per bullet).'},
@@ -663,11 +959,11 @@ export function createKind({service, where, ask, comments, designSystemOf = asyn
           chart: {type: 'string', description: 'add_element, set_element: a chart as JSON.'},
           x: {type: 'number'}, y: {type: 'number'}, w: {type: 'number'}, h: {type: 'number'},
           style: {type: 'object', additionalProperties: false, description: 'set_element, add_element: style to merge.', properties: {
-            size: {type: 'number', description: 'Font size in the 1600x900 space (body 32, title 60).'},
+            size: {type: 'number', description: 'Font size in the slide space (body 28 to 36, titles 52 to 60, never under 20).'},
             bold: {type: 'boolean'}, italic: {type: 'boolean'},
-            color: {type: 'string', description: 'Text colour, #rrggbb.'},
+            color: {type: 'string', description: 'Text colour, #rrggbb, accent or primary.'},
             align: {type: 'string', enum: ['left', 'center', 'right']},
-            fill: {type: 'string', description: 'Background or shape colour, #rrggbb, accent or primary.'},
+            fill: {type: 'string', description: 'Background or shape colour, #rrggbb, accent, primary or muted.'},
             shape: {type: 'string', enum: SHAPES},
             list: {type: 'string', enum: ['bullet', 'number', 'none']},
           }},
@@ -685,18 +981,22 @@ export function createKind({service, where, ask, comments, designSystemOf = asyn
         const {sessionId, projectId} = await where(session);
         if (args.action === 'create') {
           if (!args.title) throw new Error('A title is required.');
-          return slidesResult(await create({title: args.title, markdown: args.markdown ?? '', theme: args.theme, projectId: projectId ?? '', sessionId, author: 'agent', label: args.label}));
+          const view = await create({title: args.title, markdown: args.markdown ?? '', theme: args.theme, size: args.size, projectId: projectId ?? '', sessionId, author: 'agent', label: args.label});
+          const {deck} = await load(view.id);
+          return slidesResult(view, {slides: deck.slides.map((x, i) => ({id: x.id, n: i + 1, layout: x.layout})), checks: deckChecks(deck, await systemOf(view.id))});
         }
         const id = String(args.id ?? '');
         if (args.action === 'read') {
           const {view, deck} = await load(id);
           const system = await systemOf(id);
           const open = (await withComments(id)).filter((c) => !c.resolved).map((c) => ({id: c.id, slide: c.slide, element: c.element || undefined, quote: c.quote || undefined, messages: c.messages.map((m) => ({from: m.author === 'agent' ? 'you' : m.name || 'the person', text: m.text}))}));
-          return {id, title: view.title, version: view.version, theme: deck.theme.name, ...(system ? {designSystem: system} : {}), slides: deck.slides.map((s, i) => ({id: s.id, n: i + 1, layout: s.layout, markdown: slideMd(s),
-            elements: s.elements.map((e) => ({id: e.id, kind: e.kind, ...(e.role ? {role: e.role} : {}), x: e.x, y: e.y, w: e.w, h: e.h, ...(e.kind === 'text' || e.kind === 'shape' ? {text: inlineMd(e.text).slice(0, 200)} : {})}))})), openComments: open};
+          return {id, title: view.title, version: view.version, theme: deck.theme.name, size: deck.size ?? '16:9', ...(system ? {designSystem: system} : {}), slides: deck.slides.map((s, i) => ({id: s.id, n: i + 1, layout: s.layout, markdown: slideMd(s),
+            elements: s.elements.map((e) => ({id: e.id, kind: e.kind, ...(e.role ? {role: e.role} : {}), x: e.x, y: e.y, w: e.w, h: e.h, ...(e.kind === 'text' || e.kind === 'shape' ? {text: inlineMd(e.text).slice(0, 200)} : {})}))})), openComments: open,
+            checks: deckChecks(deck, system)};
         }
         if (args.action === 'edit') {
           let touched = [];
+          let after = null;
           // The tool's style list "none" clears a list.
           const ops = Array.isArray(args.ops) ? args.ops.map((o) => (o?.style?.list === 'none' ? {...o, style: {...o.style, list: undefined}} : o)) : args.ops;
           const system = await systemOf(id);
@@ -704,11 +1004,12 @@ export function createKind({service, where, ask, comments, designSystemOf = asyn
             if (view.type !== TYPE || !isDeckText(before)) throw bad('This artifact is not a deck: use the artifact tool.');
             const deck = withSystem(parseDeck(before), system);
             touched = applyAgentOps(deck, ops);
+            after = deck;
             return deckText(deck);
           }, {sessionId, author: 'agent', label: args.label || 'Edited by ' + AGENT_NAME});
           let view = out.view;
           if (args.title) view = await store().rename(id, args.title);
-          return slidesResult(view, {changedSlides: touched});
+          return slidesResult(view, {changedSlides: touched, checks: after ? deckChecks(after, system) : []});
         }
         if (args.action === 'reply') {
           const {view} = await load(id);
@@ -722,19 +1023,19 @@ export function createKind({service, where, ask, comments, designSystemOf = asyn
 
   function routes(route, body) {
     const base = '/api/artifacts/' + TYPE;
-    const full = async (view, deck) => { const system = await systemOf(view.id); return {stamp: await stampOf(view, system), artifact: view, deck, designSystem: system, comments: await withComments(view.id), charts: charts(deck)}; };
+    const full = async (view, deck) => { const system = await systemOf(view.id); return {stamp: await stampOf(view, system), artifact: view, deck, designSystem: system, comments: await withComments(view.id), charts: charts(deck, system), templates: templates(deck)}; };
     route(base, ['GET'], async (_r, url) => {
       const id = url.searchParams.get('id') ?? '';
       const {view, deck} = await load(id);
       const stamp = await stampOf(view);
       if (url.searchParams.get('stamp') === stamp) return {same: true, stamp};
-      return {...await full(view, deck), templates: templates(), themes: THEMES, sessionId: (await comments.sessionOf(id)) ?? view.sessionId ?? null};
+      return {...await full(view, deck), themes: THEMES, sessionId: (await comments.sessionOf(id)) ?? view.sessionId ?? null};
     });
     route(base + '/create', ['POST'], async (request) => {
       const input = await body(request);
-      const view = await create({title: input.title, markdown: typeof input.markdown === 'string' ? input.markdown : '', theme: typeof input.theme === 'string' ? input.theme : undefined, projectId: typeof input.projectId === 'string' ? input.projectId : '', author: 'person'});
+      const view = await create({title: input.title, markdown: typeof input.markdown === 'string' ? input.markdown : '', theme: typeof input.theme === 'string' ? input.theme : undefined, size: input.size === '4:3' ? '4:3' : undefined, projectId: typeof input.projectId === 'string' ? input.projectId : '', author: 'person'});
       const {deck} = await load(view.id);
-      return {...await full(view, deck), templates: templates(), themes: THEMES};
+      return {...await full(view, deck), themes: THEMES};
     });
     route(base + '/ops', ['POST'], async (request) => {
       const input = await body(request);
@@ -754,7 +1055,24 @@ export function createKind({service, where, ask, comments, designSystemOf = asyn
       if (typeof input.title === 'string' && input.title.trim()) view = await store().rename(id, input.title);
       if (!view || !deck) { const got = await load(id); view ??= got.view; deck ??= got.deck; }
       const system = await systemOf(id);
-      return {stamp: await stampOf(view, system), artifact: view, deck, designSystem: system, charts: charts(deck)};
+      return {stamp: await stampOf(view, system), artifact: view, deck, designSystem: system, charts: charts(deck, system), templates: templates(deck)};
+    });
+    // The deck (or one of its versions) as a PowerPoint or PDF file, in its design system when it has one.
+    route(base + '/export', ['GET'], async (_r, url) => {
+      const id = url.searchParams.get('id') ?? '';
+      const format = url.searchParams.get('format');
+      if (format !== 'pptx' && format !== 'pdf') throw bad('format is pptx or pdf.');
+      const version = Number(url.searchParams.get('version')) || undefined;
+      const out = await store().bytes(id, version);
+      if (out.artifact.type !== TYPE) throw bad('This artifact is not a deck.', 409);
+      const deck = parseDeck(out.bytes.toString('utf8'));
+      const system = version ? deck.system ?? null : await systemOf(id);
+      const title = out.artifact.title || 'Untitled deck';
+      const bytes = format === 'pptx' ? await deckPptx(deck, {title, system, fetchImage}) : await deckPdf(deck, {title, system, fetchImage});
+      const name = (title.replace(/[\\/:*?"<>|\u0000-\u001f]+/g, ' ').trim().slice(0, 120) || 'Deck') + '.' + format;
+      return new Response(bytes, {headers: {'content-type': format === 'pptx' ? 'application/vnd.openxmlformats-officedocument.presentationml.presentation' : 'application/pdf',
+        'content-disposition': 'attachment; filename="' + name.replace(/[^\x20-\x7e]/g, '_').replace(/"/g, '') + '"; filename*=UTF-8\'\'' + encodeURIComponent(name),
+        'x-content-type-options': 'nosniff', 'cache-control': 'no-store'}});
     });
     route(base + '/restore', ['POST'], async (request) => {
       const input = await body(request);

@@ -110,7 +110,7 @@ test('a design system draws the deck: colours, fonts and radius over the theme',
   assert.equal(parseDeck(deckText(deck)).system.colors.accent, '#c2410c');
   applyEditorOps(deck, [{op: 'add_element', slide: deck.slides[0].id, element: {kind: 'shape', style: {shape: 'round', fill: 'primary'}}}]);
   const html = deckPage(deck, {title: 'Talk'});
-  assert.match(html, /<section class="slide" style="background:#fbf8f3;color:#222222;font-family:Inter,[^"]*;--accent:#c2410c">/);
+  assert.match(html, /<section class="slide" style="aspect-ratio:1600\/900;background:#fbf8f3;color:#222222;font-family:Inter,[^"]*;--accent:#c2410c">/);
   assert.match(html, /color:#1b1b1b;text-align:left;font-family:Georgia,/);
   assert.match(html, /background:#1b1b1b;border-radius:0\.500cqw;/);
   assert.match(html, /Editorial/);
