@@ -248,12 +248,45 @@ test('design and design systems in pinned dsh', { timeout: 300_000 }, async (t) 
       await page.keyboard.press('Escape');
       assert.equal(await page.evaluate(() => { window.__vxOpenDesignSystem('builtin-editorial'); return true; }), true);
       await page.locator('[data-testid="design-system-viewer"]').waitFor({ timeout: 20_000 });
+      const viewer = page.locator('[data-testid="design-system-viewer"]');
+      // Without a Cover component, the cover is made from the tokens.
+      const cover = viewer.locator('[data-testid="design-system-cover"]');
+      await cover.waitFor();
+      assert.equal(await cover.getAttribute('data-auto'), '');
+      assert.match(await cover.innerText(), /Editorial/);
       await page.waitForTimeout(500);
       await shot(page, 'design-system-light');
       await page.emulateMedia({ colorScheme: 'dark' });
       await page.waitForTimeout(400);
       await shot(page, 'design-system-dark');
       await page.emulateMedia({ colorScheme: 'light' });
+      // Colours: every text colour on its backgrounds, per theme.
+      await viewer.locator('nav[aria-label="Sections"] button', { hasText: 'Colors' }).click();
+      const contrast = viewer.locator('[data-testid="design-system-contrast"]');
+      await contrast.waitFor();
+      assert.ok(await contrast.locator('tr[data-ok="yes"]').count() >= 4);
+      assert.equal(await contrast.locator('tr[data-ok="no"]').count(), 0);
+      await contrast.scrollIntoViewIfNeeded();
+      await shot(page, 'design-system-contrast-light');
+      await viewer.getByRole('button', { name: 'Dark', exact: true }).click();
+      await until('the dark theme pairs', async () => (await contrast.locator('.vxdsy-aa').first().evaluate((el) => getComputedStyle(el).backgroundColor)) === 'rgb(26, 24, 22)');
+      await page.emulateMedia({ colorScheme: 'dark' });
+      await page.waitForTimeout(300);
+      await shot(page, 'design-system-contrast-dark');
+      await page.emulateMedia({ colorScheme: 'light' });
+      // A system of the person's own: its Cover component is the cover; a weak muted text is flagged.
+      const made = (await api(page, '/api/artifacts/design-systems', { action: 'create', name: 'Fournil brand' })).system;
+      await api(page, '/api/artifacts/design-systems', { action: 'tokens', id: made.id, tokens: JSON.stringify({ name: 'Fournil brand', color: { tokens: [
+        { name: 'background', value: '#fbf8f3', usage: 'Page' }, { name: 'text', value: '#1b1b1b', usage: 'Body text' }, { name: 'text-muted', value: '#b5ada3', usage: 'Captions' }] } }) });
+      await api(page, '/api/artifacts/design-systems', { action: 'write', id: made.id, path: 'components/Cover/preview.html', content: '<!DOCTYPE html><html><body style="margin:0;height:100vh;display:grid;place-items:center;background:#1d6b4f;color:#fbf8f3;font:600 48px Georgia,serif"><h1 id="name">Fournil brand</h1></body></html>' });
+      await page.evaluate((id) => window.__vxOpenDesignSystem(id), made.id);
+      await until('the cover component', async () => (await viewer.locator('[data-testid="design-system-cover"] iframe').count()) === 1);
+      assert.equal(await page.frameLocator('[data-testid="design-system-cover"] iframe').locator('#name').innerText(), 'Fournil brand');
+      assert.equal(await viewer.locator('nav[aria-label="Sections"] button', { hasText: 'Components' }).locator('em').count(), 0, 'the cover is not listed as a component');
+      await shot(page, 'design-system-cover-light');
+      await viewer.locator('nav[aria-label="Sections"] button', { hasText: 'Colors' }).click();
+      await until('the weak pair flagged', async () => (await viewer.locator('[data-testid="design-system-contrast"] tr[data-ok="no"]').count()) === 1);
+      assert.match(await viewer.locator('[data-testid="design-system-contrast"] tr[data-ok="no"]').innerText(), /text-muted[\s\S]*background[\s\S]*Under 4.5:1/);
     });
     assert.deepEqual(errors, []);
   } catch (error) {

@@ -198,7 +198,8 @@ test('the workspace: meta, designSystemOf, the tool, and the old JSON store migr
   assert.equal(old.summary.notes, 'From before.');
   const tool = ws.tool();
   assert.equal(tool.name, 'design_system');
-  assert.deepEqual(tool.parameters.action.enum, ['list', 'get', 'read', 'write', 'tokens', 'create', 'use']);
+  assert.deepEqual(tool.parameters.action.enum, ['list', 'get', 'read', 'write', 'tokens', 'check', 'create', 'use']);
+  assert.match(tool.description, /load the skill artifact-design-system\b/);
   const listed = await tool.execute({action: 'list'});
   assert.equal(listed.systems.length, 6);
   const got = await tool.execute({action: 'get', id: 'builtin-editorial'});
@@ -211,11 +212,22 @@ test('the workspace: meta, designSystemOf, the tool, and the old JSON store migr
   assert.equal(tok.system.summary.colors.primary, '#ff6600');
   assert.equal(tok.system.summary.notes, 'Bold and bright.');
   await assert.rejects(tool.execute({action: 'write', id: 'builtin-mono', path: 'README.md', content: 'x'}), /read-only/);
+  // check: what the agent still has to do; a binary asset written from base64.
+  const first = await tool.execute({action: 'check', id: made.id});
+  assert.equal(first.ok, false);
+  assert.ok(first.issues.some((x) => /No cover/.test(x)) && first.issues.some((x) => /README.md is thin/.test(x)));
+  assert.deepEqual(first.tokensWithoutUsage, ['primary']);
+  await tool.execute({action: 'write', id: made.id, path: 'assets/Logos/mark.png', base64: Buffer.from([0x89, 0x50, 0x4e, 0x47, 0, 1, 2]).toString('base64')});
+  assert.deepEqual([...(await ws.designSystems.readFile(made.id, 'assets/Logos/mark.png'))], [0x89, 0x50, 0x4e, 0x47, 0, 1, 2]);
+  const editorial = await tool.execute({action: 'check', id: 'builtin-editorial'});
+  assert.ok(editorial.contrast.checked > 0);
+
   await tool.execute({action: 'use', artifact: 'a1', id: made.id});
   const sum = await ws.designSystemOf('a1');
   assert.deepEqual(Object.keys(sum).sort(), ['colors', 'fonts', 'id', 'name', 'notes', 'radius']);
   assert.equal(sum.id, made.id);
   assert.equal(sum.colors.primary, '#ff6600');
+  assert.match(await ws.designSystemCss('a1'), /#ff6600/, 'live artboards get the system\'s tokens.css');
   const metaGet = await routes.get('/api/artifacts/meta')(new Request('http://x/api/artifacts/meta?id=a1'), new URL('http://x/api/artifacts/meta?id=a1'));
   assert.equal(metaGet.designSystem.name, 'Agent made');
   const set = await routes.get('/api/artifacts/meta')(new Request('http://x/api/artifacts/meta', {method: 'POST', body: JSON.stringify({id: 'a1', designSystem: 'builtin-forest'})}), new URL('http://x/api/artifacts/meta'));
@@ -223,4 +235,32 @@ test('the workspace: meta, designSystemOf, the tool, and the old JSON store migr
   await assert.rejects(routes.get('/api/artifacts/meta')(new Request('http://x/api/artifacts/meta', {method: 'POST', body: JSON.stringify({id: 'a1', designSystem: 'ds-missing'})}), new URL('http://x/api/artifacts/meta')), /No such design system/);
   await tool.execute({action: 'use', artifact: 'a1', id: ''});
   assert.equal(await ws.designSystemOf('a1'), null);
+  assert.equal(await ws.designSystemCss('a1'), '');
+});
+
+test('contrast: every text colour on every background, per theme; on-x on x; controls at 3:1', async () => {
+  const {contrastPairs, contrastRatio} = await import('./design-systems.js');
+  assert.equal(Math.round(contrastRatio('#000000', '#ffffff') * 10) / 10, 21);
+  assert.equal(contrastRatio('#777777', '#777777'), 1);
+  const pairs = contrastPairs({color: {themes: [{id: 'light'}, {id: 'dark'}], tokens: [
+    {name: 'background', value: {light: '#ffffff', dark: '#111111'}},
+    {name: 'surface', value: {light: '#f5f5f5', dark: '#1c1c1c'}},
+    {name: 'text', value: {light: '#1f1f1f', dark: '#eeeeee'}},
+    {name: 'text-muted', value: {light: '#aaaaaa', dark: '#8a8a8a'}},
+    {name: 'primary', value: {light: '#2f6feb', dark: '#2f6feb'}},
+    {name: 'on-primary', value: {light: '#ffffff'}},
+    {name: 'accent', value: {light: 'rgba(255, 230, 0, 1)'}},
+  ]}});
+  const find = (fg, bg, theme) => pairs.find((p) => p.fg === fg && p.bg === bg && p.theme === theme);
+  assert.equal(find('text', 'background', 'light').ok, true);
+  assert.equal(find('text-muted', 'background', 'light').ok, false);
+  assert.equal(find('text-muted', 'surface', 'light').need, 4.5);
+  assert.equal(find('on-primary', 'primary', 'light').ok, true);
+  assert.equal(find('on-primary', 'background', 'light'), undefined, 'on-x is only checked on x');
+  assert.equal(find('primary', 'background', 'light').need, 3);
+  assert.equal(find('primary', 'surface', 'light'), undefined);
+  assert.equal(find('accent', 'background', 'light'), undefined, 'an accent is a highlight, not checked on its own');
+  assert.equal(find('text', 'background', 'dark').ok, true);
+  assert.equal(find('on-primary', 'primary', 'dark'), undefined, 'a theme without the colour has no pair');
+  assert.deepEqual(contrastPairs({}), []);
 });

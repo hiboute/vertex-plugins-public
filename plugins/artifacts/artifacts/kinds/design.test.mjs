@@ -1,14 +1,14 @@
 // Design (kinds/design.js): the frame and layer format, the agent's and the person's edits on one
 // design, the routes with comments that call the agent, the page and the card's thumbnail.
 import assert from 'node:assert/strict';
-import {mkdtemp, mkdir, rm} from 'node:fs/promises';
+import {mkdtemp, mkdir, readFile, rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import test from 'node:test';
 import {apply as applyMemory} from '../../../projects/project-memory/index.js';
 import {apply} from '../index.js';
 import {renderArtifact} from '../render.js';
-import {applyAgentOps, applyEditorOps, cleanColor, cleanLayer, cleanSystem, compactDesign, createKind, designPage, designPreview, designText, findLayer, fontCss, frameSvg, pageFrames, parseDesign, pathD, wrapText} from './design.js';
+import {ARTBOARD_BASE, ARTBOARD_EDIT, ARTBOARD_RUNTIME, DESCRIPTION, MAX_HTML, applyAgentOps, applyEditorOps, artboardDoc, cleanColor, cleanPictures, cleanProps, compactFrame, editHtml, pictureSlots, printPage, systemCss, cleanLayer, cleanSystem, compactDesign, createKind, designPage, designPreview, designText, findLayer, fontCss, frameSvg, pageFrames, parseDesign, pathD, wrapText} from './design.js';
 
 test('parse and clean never trust the input', () => {
   const d = parseDesign(JSON.stringify({frames: [
@@ -370,4 +370,124 @@ test('the design tool: create, read, edit, reply as the agent', async (t) => {
   assert.match(out.html, /Mine/);
   assert.match(k.page(text, {title: 'T'}), /font-family="Inter,/);
   assert.match(k.tool().description, /design system/);
+});
+
+test('live artboards: tweaks, picture slots and HTML edits are checked', () => {
+  const props = cleanProps([
+    {key: 'Accent Colour', type: 'color', value: '#C2410C'},
+    {key: 'gap', type: 'number', value: 900, min: 0, max: 64, step: 4, unit: 'px'},
+    {key: 'gap', type: 'text', value: 'dup'},
+    {key: 'layout', type: 'select', options: ['split', 'stacked', '<b>'], value: 'nope'},
+    {key: 'dark', value: true},
+    {key: 'headline', value: 'Fresh bread'},
+    {key: 'size', type: 'number', unit: 'vw', value: 3},
+    {key: '9bad', value: 1},
+    {key: 'empty', type: 'select', options: []},
+    {key: 'tone', type: 'color', value: 'javascript:x'},
+  ]);
+  assert.deepEqual(props.map((p) => p.key), ['accent-colour', 'gap', 'layout', 'dark', 'headline', 'size', 'bad', 'tone']);
+  const by = Object.fromEntries(props.map((p) => [p.key, p]));
+  assert.equal(by['accent-colour'].value, '#c2410c');
+  assert.deepEqual([by.gap.value, by.gap.unit, by.gap.step], [64, 'px', 4]);
+  assert.deepEqual([by.layout.options, by.layout.value], [['split', 'stacked'], 'split']);
+  assert.deepEqual([by.dark.type, by.dark.value], ['boolean', true]);
+  assert.equal(by.headline.type, 'text');
+  assert.equal(by.size.unit, '');
+  assert.equal(by.tone.value, '#000000');
+  assert.equal(cleanProps(Array.from({length: 40}, (_, i) => ({key: 'k' + i, value: i}))).length, 24);
+  assert.deepEqual(cleanPictures({hero: 'https://example.com/a.png', bad: 'javascript:alert(1)', 'no slot': 'https://example.com/b.png', team: 'data:image/png;base64,iVBORw0KGgo='}),
+    {hero: 'https://example.com/a.png', team: 'data:image/png;base64,iVBORw0KGgo='});
+  assert.deepEqual(pictureSlots('<div data-picture-slot="hero"></div><img data-picture-slot=\'team\'><i data-picture-slot=logo></i><b data-picture-slot="hero"></b><u data-picture-slot="a b"></u>'), ['hero', 'team', 'logo']);
+  assert.equal(editHtml('<h1>Hi</h1><p>Hi there</p>', [{old: '<h1>Hi</h1>', new: '<h1>Hello</h1>'}, {old: 'there', new: '$& you'}]), '<h1>Hello</h1><p>Hi $& you</p>');
+  assert.throws(() => editHtml('<p>a</p><p>a</p>', [{old: '<p>a</p>', new: ''}]), /found 2 times/);
+  assert.throws(() => editHtml('<p>a</p>', [{old: 'zz', new: ''}]), /found 0 times/);
+  assert.throws(() => editHtml('<p>a</p>', [{old: '<p>a</p>', new: ' '}]), /empty/);
+  assert.throws(() => editHtml('<p>a</p>', []), /1 to 50/);
+  assert.throws(() => editHtml('<p>a</p>', [{old: 'a', new: 'x'.repeat(MAX_HTML)}]), /at most/);
+});
+
+test('a live artboard is its HTML with the system, tweaks, pictures and runtime first in its head', () => {
+  const system = {id: 'builtin-editorial', name: 'Editorial', colors: {background: '#faf7f2', text: '#1f1f1f', primary: '#1d6b4f', secondary: '#555', accent: '#c2410c', muted: '#eee'}, fonts: {heading: 'Georgia', body: 'Inter'}, radius: 4, css: '.btn{color:red}</style><b>x</b>'};
+  const css = systemCss(system);
+  assert.match(css, /--ds-accent:#c2410c/);
+  assert.match(css, /--ds-radius:4px/);
+  assert.match(css, /--ds-font-heading:Georgia,/);
+  assert.ok(!css.includes('</style>'), 'the system CSS cannot close its style element');
+  assert.equal(systemCss(null), '');
+  const frame = {html: '<h1 data-prop="t">x</h1><p> </p>', props: [{key: 't', type: 'text', value: '</script><script>alert(1)</script>'}], pictures: {hero: 'https://example.com/a.png'}};
+  const doc = artboardDoc(frame, {system, edit: true});
+  assert.match(doc, /^<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">/);
+  assert.ok(doc.includes(ARTBOARD_RUNTIME) && doc.includes(ARTBOARD_BASE) && doc.includes(ARTBOARD_EDIT));
+  assert.equal(doc.match(/<\/script>/g).length, 1, 'tweak values cannot end the runtime script');
+  assert.ok(doc.indexOf('data-vx-system') < doc.indexOf('<h1'));
+  assert.ok(!artboardDoc(frame).includes(ARTBOARD_EDIT), 'only the editor marks the slots');
+  const full = artboardDoc({html: '<!DOCTYPE html><html lang="fr"><head><title>T</title></head><body>B</body></html>'}, {system});
+  assert.match(full, /<html lang="fr"><head><meta charset="utf-8">.*<title>T<\/title>/s);
+  assert.match(artboardDoc({html: '<html><body>B</body></html>'}), /^<html><head><meta charset/);
+});
+
+test('the agent and the person edit live artboards; drawn layers stay out of them', () => {
+  const d = parseDesign(JSON.stringify({frames: [{id: 'p', name: 'Landing', w: 1280, h: 900, responsive: true, html: '<a class="cta">Go</a><div data-picture-slot="hero"></div>', props: [{key: 'accent', type: 'color', value: '#123456'}], layers: [{kind: 'rect'}]}, {id: 'd', name: 'Poster', preset: 'a4'}]}));
+  const [live, drawn] = d.frames;
+  assert.deepEqual([live.responsive, live.layers.length, live.props[0].value], [true, 0, '#123456']);
+  assert.equal(drawn.html, undefined);
+  assert.equal(parseDesign(designText(d)).frames[0].html, live.html, 'the HTML survives a round trip');
+  applyAgentOps(d, [{op: 'edit_html', frame: 'p', edits: [{old: '>Go<', new: '>Book<'}]}, {op: 'update_frame', frame: 'p', props: [{key: 'accent', type: 'color', value: '#ff0000'}, {key: 'gap', type: 'number', value: 8}]}]);
+  assert.match(live.html, />Book</);
+  assert.deepEqual(live.props.map((p) => p.key), ['accent', 'gap']);
+  assert.throws(() => applyAgentOps(d, [{op: 'add_layers', frame: 'p', layers: [{kind: 'rect'}]}]), /live \(HTML\) artboard/);
+  assert.throws(() => applyAgentOps(d, [{op: 'edit_html', frame: 'd', edits: [{old: 'a', new: 'b'}]}]), /drawn with layers/);
+  applyAgentOps(d, [{op: 'add_frame', name: 'Sign up', w: 390, h: 844, html: '<main>Sign up</main>'}]);
+  assert.equal(d.frames.at(-1).html, '<main>Sign up</main>');
+  applyAgentOps(d, [{op: 'update_frame', frame: 'd', html: '<p>now live</p>'}]);
+  assert.deepEqual([drawn.html, drawn.layers.length], ['<p>now live</p>', 0]);
+  // The person's side: code, tweaks, a picture, the page switch.
+  applyEditorOps(d, [{op: 'set_html', id: 'p', html: '<a class="cta" href="#artboard-Sign up">Book</a><div data-picture-slot="hero"></div>'},
+    {op: 'set_props', id: 'p', values: {accent: '#00ff00', gap: 9999, unknown: 1}},
+    {op: 'set_picture', id: 'p', slot: 'hero', src: 'data:image/png;base64,iVBORw0KGgo='},
+    {op: 'set_picture', id: 'p', slot: 'bad slot', src: 'https://example.com/x.png'},
+    {op: 'set_frame', frame: {id: 'p', responsive: false}},
+    {op: 'add_layer', frame: 'p', layer: {kind: 'rect'}}]);
+  assert.match(live.html, /href="#artboard-Sign up"/);
+  assert.deepEqual(live.props.map((p) => p.value), ['#00ff00', 100]);
+  assert.deepEqual(live.pictures, {hero: 'data:image/png;base64,iVBORw0KGgo='});
+  assert.equal(live.responsive, undefined);
+  assert.equal(live.layers.length, 0);
+  assert.throws(() => applyEditorOps(d, [{op: 'set_html', id: 'p', html: '  '}]), /needs some HTML/);
+  applyEditorOps(d, [{op: 'set_picture', id: 'p', slot: 'hero', src: ''}]);
+  assert.equal(live.pictures, undefined);
+  // The agent reads the HTML, the tweaks and which slots are filled; the thumbnail stays small.
+  applyEditorOps(d, [{op: 'set_picture', id: 'p', slot: 'hero', src: 'https://example.com/h.png'}]);
+  const c = compactFrame(live);
+  assert.deepEqual([c.live, c.layers, c.pictureSlots], [true, undefined, [{name: 'hero', filled: true}]]);
+  assert.equal(compactFrame(drawn).html, '<p>now live</p>');
+  const svg = frameSvg(live, {width: 320});
+  assert.match(svg, /Live/);
+  assert.ok(!svg.includes('<a class'), 'the thumbnail does not carry the HTML');
+});
+
+test('the page shows live artboards sandboxed; the print page has one sheet per artboard', () => {
+  const d = parseDesign(JSON.stringify({frames: [{id: 'p', name: 'Landing', w: 1280, h: 900, responsive: true, html: '<h1>"Hi" & bye</h1>'}, {id: 's', name: 'Screen', w: 390, h: 844, html: '<p>s</p>'}, {id: 'd', name: 'Poster', preset: 'a4', layers: [{kind: 'text', text: 'Night market'}]}]}));
+  const page = designPage(d, {title: 'Fournil'});
+  assert.equal(page.match(/<iframe sandbox="allow-scripts allow-popups"/g).length, 2);
+  assert.ok(!page.includes('allow-same-origin'));
+  assert.match(page, /srcdoc="[^"]*&lt;h1>&quot;Hi&quot; &amp; bye/);
+  assert.match(page, /vxFit/);
+  assert.match(page, /id="artboard-p"/);
+  const print = printPage(d, {title: 'Fournil', auto: false});
+  assert.equal(print.match(/<section class="sheet/g).length, 3);
+  assert.match(print, /@page a0\{size:1280px 900px;margin:0\}/);
+  assert.match(print, /@page a2\{size:794px 1123px;margin:0\}/);
+  assert.ok(!print.includes('setTimeout(function(){print()}'));
+  assert.match(printPage(d, {frameId: 's'}), /1 page<\/b>.*setTimeout/s);
+  assert.match(printPage(d, {frameId: 'zz', auto: true}), /No artboards to print/);
+  assert.ok(!printPage(d, {frameId: 'zz', auto: true}).includes('setTimeout'));
+});
+
+test('the browser editor carries the same artboard runtime; the tool points to the skill', async () => {
+  const client = await readFile(new URL('./design.client.js', import.meta.url), 'utf8');
+  for (const v of [ARTBOARD_RUNTIME, ARTBOARD_BASE, ARTBOARD_EDIT]) assert.ok(client.includes(JSON.stringify(v)), 'design.client.js has a stale copy of the artboard runtime: copy it from design.js');
+  assert.match(client, /const LIVE_SANDBOX = 'allow-scripts allow-forms allow-popups';/);
+  assert.match(DESCRIPTION, /load the skill artifact-design\b/);
+  assert.ok(!DESCRIPTION.includes('—'));
 });

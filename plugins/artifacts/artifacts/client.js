@@ -1455,6 +1455,12 @@ window.__ModuleLoader__.load({
       + '.vxdsy-sw{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:14px}.vxdsy-swatch{border:1px solid var(--dsw-alias-border-l3,rgba(128,128,128,.2));border-radius:12px;overflow:hidden}.vxdsy-swatch div{height:72px;border-bottom:1px solid rgba(128,128,128,.15)}.vxdsy-swatch p{margin:0;padding:8px 10px;font-size:12.5px;line-height:1.4}.vxdsy-swatch p b{display:block;font-size:13px}.vxdsy-swatch p code{font:11.5px ui-monospace,Menlo,monospace;color:var(--dsw-alias-label-secondary,#6b7280)}.vxdsy-swatch p span{display:block;color:var(--dsw-alias-label-tertiary,#8a8f98)}'
       + '.vxdsy-type{padding:16px 0;border-bottom:1px solid var(--dsw-alias-border-l3,rgba(128,128,128,.15))}.vxdsy-type .vxdsy-sample{color:var(--dsw-alias-label-primary,#1f1f1f);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-bottom:4px}.vxdsy-meta{font-size:12px;color:var(--dsw-alias-label-tertiary,#8a8f98)}.vxdsy-meta b{color:var(--dsw-alias-label-secondary,#555);font-weight:600;margin-right:8px}'
       + '.vxdsy-tok{display:flex;align-items:center;gap:16px;padding:12px 0;border-bottom:1px solid var(--dsw-alias-border-l3,rgba(128,128,128,.15))}.vxdsy-tok .vxdsy-vis{flex:none;width:120px;display:flex;align-items:center;justify-content:flex-start;min-height:40px}.vxdsy-tok .vxdsy-txt{flex:1;min-width:0;font-size:13px}.vxdsy-tok code{font:12px ui-monospace,Menlo,monospace;color:var(--dsw-alias-label-secondary,#6b7280);margin-left:8px}'
+      + '.vxdsy-cover{position:relative;overflow:hidden;width:100%;max-width:960px;height:280px;border-radius:14px;border:1px solid var(--dsw-alias-border-l3,rgba(128,128,128,.2));margin:0 0 28px;display:flex;align-items:flex-end}'
+      + '.vxdsy-cover iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:#fff}.vxdsy-cover .vxdsy-blocks{position:absolute;right:0;top:0;bottom:0;display:flex;width:44%}.vxdsy-cover .vxdsy-blocks i{flex:1}'
+      + '.vxdsy-cover b{position:relative;padding:28px 32px;font-size:44px;line-height:1.05;font-weight:600;max-width:52%;overflow-wrap:anywhere}.vxdsy-cover small{position:absolute;left:32px;top:24px;font-size:12px;letter-spacing:.08em;text-transform:uppercase;opacity:.7}'
+      + '.vxdsy-cc{width:100%;border-collapse:collapse;font-size:13px;margin:6px 0 8px}.vxdsy-cc td,.vxdsy-cc th{padding:7px 8px;border-bottom:1px solid var(--dsw-alias-border-l3,rgba(128,128,128,.2));text-align:left;font-weight:400}.vxdsy-cc th{font-size:12px;color:var(--dsw-alias-label-secondary,#6b6b6b)}'
+      + '.vxdsy-cc .vxdsy-aa{display:inline-flex;align-items:center;justify-content:center;width:56px;height:34px;border-radius:8px;border:1px solid rgba(128,128,128,.3);font-size:16px;font-weight:600}.vxdsy-cc em{font-style:normal;font-size:12px;padding:2px 8px;border-radius:999px}'
+      + '.vxdsy-cc em.ok{background:rgba(26,127,55,.12);color:#1a7f37}.vxdsy-cc em.no{background:rgba(180,35,24,.12);color:#b42318}@media (prefers-color-scheme:dark){.vxdsy-cc em.ok{color:#56d364}.vxdsy-cc em.no{color:#ff8b7e}}'
       + '.vxdsy-frame{width:100%;height:180px;border:1px solid var(--dsw-alias-border-l3,rgba(128,128,128,.2));border-radius:10px;background:#fff}.vxdsy-assets{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:12px}.vxdsy-asset{border:1px solid var(--dsw-alias-border-l3,rgba(128,128,128,.2));border-radius:10px;overflow:hidden;font-size:12px}.vxdsy-asset div{height:100px;display:grid;place-items:center;background:repeating-conic-gradient(rgba(128,128,128,.12) 0 25%,transparent 0 50%) 0 0/16px 16px}.vxdsy-asset img{max-width:90%;max-height:90%}.vxdsy-asset p{margin:0;padding:6px 8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}'
       + '.vxdsy-files{display:flex;gap:0;height:100%;min-height:420px;border:1px solid var(--dsw-alias-border-l3,rgba(128,128,128,.2));border-radius:12px;overflow:hidden}.vxdsy-tree{width:280px;flex:none;overflow:auto;padding:6px;border-right:1px solid var(--dsw-alias-border-l3,rgba(128,128,128,.2));font-size:13px}.vxdsy-tree button{display:flex;align-items:center;gap:6px;width:100%;height:28px;border:0;border-radius:6px;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer;white-space:nowrap;overflow:hidden}.vxdsy-tree button:hover,.vxdsy-tree button[aria-current="true"]{background:var(--dsw-alias-interactive-bg-hover,rgba(128,128,128,.12))}'
       + '.vxdsy-prev{flex:1;min-width:0;display:flex;flex-direction:column}.vxdsy-prev header{display:flex;align-items:center;gap:8px;padding:8px 10px;border-bottom:1px solid var(--dsw-alias-border-l3,rgba(128,128,128,.2));font-size:13px}.vxdsy-prev header b{flex:1;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.vxdsy-prev pre{flex:1;margin:0;overflow:auto;padding:12px;font:12px/1.55 ui-monospace,Menlo,monospace;white-space:pre-wrap;word-break:break-word}.vxdsy-prev .vxdsy-img{flex:1;display:grid;place-items:center;overflow:auto;padding:12px}.vxdsy-prev .vxdsy-img img{max-width:100%}.vxdsy-prev iframe{flex:1;border:0;background:#fff}'
@@ -1724,20 +1730,24 @@ window.__ModuleLoader__.load({
       const duplicate = async () => { setBusy(true); try { const d = await dsyAction({action: 'create', from: id}); dsyOpen(d.system.id); } catch (e) { setError(e.message); } setBusy(false); };
       const ask = async (text) => { const d = await post(DSY, {action: 'ask', id, text}); setSent(d.sessionId || null); setAsking(false); };
       const counts = {colors: t.color.tokens.length, type: t.type.groups.reduce((n, g) => n + g.styles.length, 0), spacing: t.spacing.tokens.length, radius: t.radius.tokens.length, shadow: t.shadow.tokens.length,
-        size: t.size.tokens.length, border: t.border.tokens.length, components: data.components.length, assets: data.assets.reduce((n, g) => n + g.files.length, 0)};
+        size: t.size.tokens.length, border: t.border.tokens.length, components: data.components.filter((c) => !(c.name === 'Cover' && c.preview)).length, assets: data.assets.reduce((n, g) => n + g.files.length, 0)};
       const nav = h('nav', {className: 'vxdsy-nav', 'aria-label': 'Sections'},
         DSY_SECTIONS.map(([k, label]) => h('button', {key: k, type: 'button', 'aria-current': section === k, onClick: () => setSection(k)}, h('span', null, label), counts[k] ? h('em', null, counts[k]) : null)),
         h('hr'),
         h('button', {type: 'button', 'aria-current': section === 'files', onClick: () => setSection('files')}, h('span', null, 'Files'), h('em', null, data.files.length)));
       const themeSwitch = t.color.themes.length > 1 ? h('div', {className: 'vxa-seg', style: {marginBottom: 16}}, t.color.themes.map((x) => h('button', {key: x.id, type: 'button', 'aria-pressed': th === x.id, onClick: () => setTheme(x.id)}, x.name || x.id))) : null;
       let main;
-      if (section === 'overview') main = data.readme.trim() ? h(DsyMarkdown, {text: data.readme, sysId: id}) : h('p', {className: 'vxdsy-note'}, 'No README.md yet. Ask the agent to write the guidelines.');
+      const coverC = data.components.find((c) => c.name === 'Cover' && c.preview);
+      const shown = data.components.filter((c) => c !== coverC);
+      if (section === 'overview') main = [h(DsyCover, {key: 'c', id, sys, tokens: t, theme: th, cover: Boolean(coverC)}),
+        data.readme.trim() ? h(DsyMarkdown, {key: 'r', text: data.readme, sysId: id}) : h('p', {key: 'r', className: 'vxdsy-note'}, 'No README.md yet. Ask the agent to write the guidelines.')];
       else if (section === 'colors') {
         const groups = new Map();
         for (const c of t.color.tokens) { const g = c.name.includes('-') ? c.name.split('-')[0] : 'Core'; if (!groups.has(g)) groups.set(g, []); groups.get(g).push(c); }
         main = [h('h2', {key: 'h'}, 'Colors'), h('div', {key: 's'}, themeSwitch), !t.color.tokens.length ? h('p', {key: 'n', className: 'vxdsy-note'}, 'No colour tokens yet.') : null,
           ...[...groups.entries()].map(([g, list]) => h('div', {key: g}, groups.size > 1 ? h('h3', null, g === 'Core' ? 'Core' : g.charAt(0).toUpperCase() + g.slice(1)) : null,
-            h('div', {className: 'vxdsy-sw'}, list.map((c) => { const v = c.value[th] || Object.values(c.value)[0]; return h('div', {key: c.name, className: 'vxdsy-swatch'}, h('div', {style: {background: v}}), h('p', null, h('b', null, c.name), h('code', null, v), c.usage ? h('span', null, c.usage) : null)); }))))];
+            h('div', {className: 'vxdsy-sw'}, list.map((c) => { const v = c.value[th] || Object.values(c.value)[0]; return h('div', {key: c.name, className: 'vxdsy-swatch'}, h('div', {style: {background: v}}), h('p', null, h('b', null, c.name), h('code', null, v), c.usage ? h('span', null, c.usage) : null)); })))),
+          h(DsyContrast, {key: 'cc', pairs: (data.contrast || []).filter((p) => p.theme === th)})];
       } else if (section === 'type') {
         const fam = (f) => t.type.families[f] || f;
         main = [h('h2', {key: 'h'}, 'Typography'),
@@ -1762,8 +1772,8 @@ window.__ModuleLoader__.load({
           !g.tokens.length ? h('p', {key: 'e', className: 'vxdsy-note'}, 'No tokens yet.') : null,
           ...g.tokens.map((x) => h('div', {key: x.name, className: 'vxdsy-tok'}, h('div', {className: 'vxdsy-vis'}, vis(x)), h('div', {className: 'vxdsy-txt'}, h('b', null, x.name), h('code', null, String(x.value)), x.usage ? h('div', {className: 'vxdsy-meta'}, x.usage) : null)))];
       } else if (section === 'components') {
-        main = [h('h2', {key: 'h'}, 'Components'), !data.components.length ? h('p', {key: 'n', className: 'vxdsy-note'}, 'No components yet. Ask the agent to add some, each with a README.md and a preview.html.') : null,
-          data.components.length ? h(DsyComponents, {key: 't', id, components: data.components}) : null];
+        main = [h('h2', {key: 'h'}, 'Components'), !shown.length ? h('p', {key: 'n', className: 'vxdsy-note'}, 'No components yet. Ask the agent to add some, each with a README.md and a preview.html.') : null,
+          shown.length ? h(DsyComponents, {key: 't', id, components: shown}) : null];
       } else if (section === 'assets') {
         main = [h('h2', {key: 'h'}, 'Assets'), !data.assets.length ? h('p', {key: 'n', className: 'vxdsy-note'}, 'No assets yet. Logos and pictures go in assets/<Group>/.') : null,
           ...data.assets.map((g) => h('div', {key: g.group}, h('h3', null, g.group), h('div', {className: 'vxdsy-assets'}, g.files.map((f) => h('a', {key: f.path, className: 'vxdsy-asset', href: dsyFileUrl(id, f.path), target: '_blank', rel: 'noopener', style: {color: 'inherit', textDecoration: 'none'}},
@@ -1782,6 +1792,35 @@ window.__ModuleLoader__.load({
           asking && !sys.builtin ? h(AskBar, {id: null, onAsk: ask, onClose: () => setAsking(false), placeholder: 'Describe a change to this design system'}) : null,
           sent !== null ? h('div', {className: 'vxdsy-sent', role: 'status'}, 'Sent to the design system\'s chat.', sent && openChat ? h('button', {type: 'button', onClick: () => openChat(sent)}, 'Open chat') : null, h('button', {type: 'button', 'aria-label': 'Dismiss', onClick: () => setSent(null)}, '\u00d7')) : null,
           sys.builtin ? null : h('div', {className: 'vxdsy-bar'}, h(AskButton, {onClick: () => { setSent(null); setAsking((v) => !v); }}))));
+    }
+    /**
+     * The cover on the Overview: components/Cover/preview.html when the system has one, else one made
+     * from its tokens (its name in its heading font, on its background, beside blocks of its colours).
+     */
+    function DsyCover({id, sys, tokens, theme, cover}) {
+      if (cover) return h('div', {className: 'vxdsy-cover', 'data-testid': 'design-system-cover'}, h('iframe', {title: sys.name + ' cover', sandbox: 'allow-scripts', referrerPolicy: 'no-referrer', src: dsyFileUrl(id, 'components/Cover/preview.html')}));
+      const val = (n) => { const c = tokens.color.tokens.find((x) => x.name === n); return c ? c.value[theme] || Object.values(c.value)[0] : ''; };
+      const s = sys.summary;
+      const bg = val('background') || s.colors.background, fg = val('text') || s.colors.text;
+      const blocks = [...new Set(['primary', 'secondary', 'accent', 'surface', 'muted'].map((k) => val(k) || s.colors[k]).filter(Boolean))].slice(0, 5);
+      return h('div', {className: 'vxdsy-cover', 'data-testid': 'design-system-cover', 'data-auto': '', style: {background: bg, color: fg}},
+        h('small', {style: {fontFamily: s.fonts.body}}, 'Design system'),
+        h('b', {style: {fontFamily: s.fonts.heading}}, sys.name),
+        h('div', {className: 'vxdsy-blocks', 'aria-hidden': true}, blocks.map((c, i) => h('i', {key: i, style: {background: c}}))));
+    }
+    /** Each text colour on its backgrounds in the theme shown, with its contrast ratio against the minimum. */
+    function DsyContrast({pairs}) {
+      if (!pairs.length) return h('p', {className: 'vxdsy-note', style: {marginTop: 24}}, 'No text and background tokens to check: name colours by role (text, background, surface, on-primary).');
+      const failing = pairs.filter((p) => !p.ok).length;
+      return h('div', {style: {marginTop: 28}, 'data-testid': 'design-system-contrast'},
+        h('h3', null, 'Contrast'),
+        h('p', {className: 'vxdsy-note'}, failing ? failing + ' of ' + pairs.length + ' pairs are under their minimum: text needs 4.5:1, controls and large text 3:1.' : 'All ' + pairs.length + ' pairs meet their minimum: text 4.5:1, controls and large text 3:1.'),
+        h('table', {className: 'vxdsy-cc'}, h('thead', null, h('tr', null, h('th', null, 'Sample'), h('th', null, 'Colour'), h('th', null, 'On'), h('th', null, 'Ratio'), h('th', null, ''))),
+          h('tbody', null, pairs.map((p) => h('tr', {key: p.fg + '/' + p.bg, 'data-ok': p.ok ? 'yes' : 'no'},
+            h('td', null, h('span', {className: 'vxdsy-aa', style: {color: p.fgValue, background: p.bgValue}}, 'Aa')),
+            h('td', null, h('code', null, p.fg)), h('td', null, h('code', null, p.bg)),
+            h('td', null, p.ratio.toFixed(2) + ':1'),
+            h('td', null, h('em', {className: p.ok ? 'ok' : 'no'}, p.ok ? 'Passes ' + p.need + ':1' : 'Under ' + p.need + ':1')))))));
     }
     function DsyComponents({id, components}) {
       const [openName, setOpenName] = useState('');
