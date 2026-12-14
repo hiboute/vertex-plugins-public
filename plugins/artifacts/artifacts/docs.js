@@ -16,11 +16,12 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { chmod, mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
+import { diagramLines, diagramSvg, MAX_SOURCE as MAX_DIAGRAM } from './doc-diagram.js';
 
 export const DOC_MIME = 'application/json';
 export const DOC_EXT = 'doc.json';
 export const FORMAT = 'vx-doc';
-export const BLOCK_TYPES = ['p', 'title', 'h1', 'h2', 'h3', 'small', 'ul', 'ol', 'todo', 'toggle', 'quote', 'code', 'hr', 'table', 'image', 'chart', 'toc', 'date'];
+export const BLOCK_TYPES = ['p', 'title', 'h1', 'h2', 'h3', 'small', 'ul', 'ol', 'todo', 'toggle', 'quote', 'code', 'hr', 'table', 'image', 'chart', 'diagram', 'toc', 'date', 'pending'];
 const TEXT_TYPES = new Set(['p', 'title', 'h1', 'h2', 'h3', 'small', 'ul', 'ol', 'todo', 'toggle', 'quote']);
 const ALIGNABLE = ['p', 'title', 'h1', 'h2', 'h3', 'small', 'quote'];
 const ISO_DAY = /^\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])$/;
@@ -173,24 +174,70 @@ export function cleanBlock(input, keepId) {
     if (b.width) out.width = clampInt(b.width, 10, 100, 100);
   }
   if (t === 'chart') out.chart = cleanChart(b.chart);
+  if (t === 'diagram') out.src = shortText(b.src, MAX_DIAGRAM);
+  // A placeholder the agent plants where content will land (its intent), then replaces.
+  if (t === 'pending') out.html = cleanInline(b.html ?? '');
   return out;
+}
+
+// ------------------------------------------------------------------------- tabs
+// A doc holds one or more tabs, as Claude Docs. The first tab keeps its blocks in `blocks` (so
+// readers that know only one tab, such as the native editors, keep working) and its name in
+// `tab`; further tabs are `tabs: [{id, name, blocks}]`. Block ids are unique across all tabs.
+
+export const MAIN_TAB = 'main';
+export const MAX_TABS = 20;
+const tabName = (v, d) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, 80) || d;
+export const newTabId = () => 't' + randomBytes(4).toString('hex');
+
+/** Every tab of a doc, the first one included: [{id, name, blocks}] (blocks are the doc's own arrays). */
+export const allTabs = (doc) => [{id: MAIN_TAB, name: doc.tab || 'Tab 1', blocks: doc.blocks}, ...(doc.tabs ?? [])];
+
+/** A tab by id or name (case ignored); the first tab when `ref` is empty. Throws when there is none. */
+export function tabOf(doc, ref) {
+  const tabs = allTabs(doc);
+  if (ref == null || ref === '') return tabs[0];
+  const want = String(ref).trim().toLowerCase();
+  const tab = tabs.find((t) => t.id.toLowerCase() === want) ?? tabs.find((t) => t.name.toLowerCase() === want);
+  if (!tab) throw bad('No tab "' + ref + '" in this doc. Its tabs: ' + tabs.map((t) => t.name + ' (' + t.id + ')').join(', ') + '.');
+  return tab;
+}
+
+/** Where a block is: {tab, at}, or null. */
+export function findBlock(doc, id) {
+  for (const tab of allTabs(doc)) { const at = tab.blocks.findIndex((b) => b.id === id); if (at >= 0) return {tab, at}; }
+  return null;
 }
 
 /** A doc from its JSON text (or an empty one). */
 export function parseDoc(text) {
   let value = null;
   try { value = typeof text === 'string' ? JSON.parse(text) : text; } catch { value = null; }
-  const blocks = Array.isArray(value?.blocks) ? value.blocks.slice(0, MAX_BLOCKS).map((b) => cleanBlock(b)) : [];
   const seen = new Set();
-  for (const b of blocks) { if (seen.has(b.id)) b.id = newId(); seen.add(b.id); }
-  return {format: FORMAT, v: 1, ...(value?.wide === true ? {wide: true} : {}), blocks: blocks.length ? blocks : [cleanBlock({t: 'p', html: ''})]};
+  const blocksOf = (list) => {
+    const blocks = Array.isArray(list) ? list.slice(0, MAX_BLOCKS).map((b) => cleanBlock(b)) : [];
+    for (const b of blocks) { if (seen.has(b.id)) b.id = newId(); seen.add(b.id); }
+    return blocks.length ? blocks : [cleanBlock({t: 'p', html: ''})];
+  };
+  const doc = {format: FORMAT, v: 1, ...(value?.wide === true ? {wide: true} : {}), blocks: blocksOf(value?.blocks)};
+  if (typeof value?.tab === 'string' && value.tab.trim()) doc.tab = tabName(value.tab, 'Tab 1');
+  const ids = new Set([MAIN_TAB]);
+  const tabs = (Array.isArray(value?.tabs) ? value.tabs : []).slice(0, MAX_TABS - 1).filter((t) => t && typeof t === 'object').map((t, k) => {
+    let id = typeof t.id === 'string' && /^[A-Za-z0-9_-]{1,40}$/.test(t.id) && !ids.has(t.id) ? t.id : newTabId();
+    while (ids.has(id)) id = newTabId();
+    ids.add(id);
+    return {id, name: tabName(t.name, 'Tab ' + (k + 2)), blocks: blocksOf(t.blocks)};
+  });
+  if (tabs.length) doc.tabs = tabs;
+  return doc;
 }
-export const docText = (doc) => JSON.stringify({format: FORMAT, v: 1, ...(doc.wide ? {wide: true} : {}), blocks: doc.blocks});
+export const docText = (doc) => JSON.stringify({format: FORMAT, v: 1, ...(doc.wide ? {wide: true} : {}), ...(doc.tab ? {tab: doc.tab} : {}), blocks: doc.blocks, ...(doc.tabs?.length ? {tabs: doc.tabs} : {})});
 export const isDocText = (text) => { try { return JSON.parse(text)?.format === FORMAT; } catch { return false; } };
 
 // -------------------------------------------------------------- Markdown <-> doc
 
-const cells = (line) => line.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map((c) => c.trim());
+// A table row's cells; \| is a pipe inside a cell.
+const cells = (line) => line.trim().replace(/^\|/, '').replace(/(?<!\\)\|$/, '').split(/(?<!\\)\|/).map((c) => c.trim().replace(/\\\|/g, '|'));
 
 /** Markdown (as the agent writes a doc) to blocks. ```chart holds a chart's JSON. */
 export function mdBlocks(source) {
@@ -210,6 +257,8 @@ export function mdBlocks(source) {
         let chart = null;
         try { chart = JSON.parse(body.join('\n')); } catch { throw bad('A ```chart block must hold JSON: {"kind":"bar|line|pie|area","title":"...","labels":[...],"series":[{"name":"...","values":[...]}]}'); }
         out.push(cleanBlock({t: 'chart', chart}));
+      } else if (fence[2] === 'mermaid' || fence[2] === 'diagram') {
+        out.push(cleanBlock({t: 'diagram', src: body.join('\n')}));
       } else out.push(cleanBlock({t: 'code', text: body.join('\n'), lang: fence[2]}));
       continue;
     }
@@ -225,6 +274,8 @@ export function mdBlocks(source) {
       out.push(cleanBlock({t: 'toggle', html: mdInline((summary?.[1] ?? '').trim()), body: mdInline(rest)}));
       continue;
     }
+    const pending = /^\s*\[pending:\s*(.+?)\s*\]\s*$/i.exec(line);
+    if (pending) { flush(); out.push(cleanBlock({t: 'pending', html: mdInline(pending[1])})); i++; continue; }
     if (/^\s*\[TOC\]\s*$/i.test(line)) { flush(); out.push(cleanBlock({t: 'toc'})); i++; continue; }
     const day = /^\s*\[date:\s*(\d{4}-\d{2}-\d{2})\s*\]\s*$/i.exec(line);
     if (day) { flush(); out.push(cleanBlock({t: 'date', value: day[1]})); i++; continue; }
@@ -292,50 +343,111 @@ export function blockMd(b) {
     }
     case 'image': return '![' + (b.alt || '') + '](' + (b.src.startsWith('data:') ? 'data:...(an uploaded image)' : b.src) + ')';
     case 'chart': return '```chart\n' + JSON.stringify(b.chart) + '\n```';
+    case 'diagram': return '```mermaid\n' + b.src + '\n```';
+    case 'pending': return '[pending: ' + inlineMd(b.html).replace(/\n/g, ' ') + ']';
     default: return inlineMd(b.html);
   }
 }
-export const docMd = (doc) => doc.blocks.map(blockMd).join('\n\n');
+/** The whole doc as the agent's Markdown; a doc with several tabs marks each with <!-- tab: Name -->. */
+export function docMd(doc) {
+  const tabs = allTabs(doc);
+  const one = (blocks) => blocks.map(blockMd).join('\n\n');
+  return tabs.length === 1 ? one(doc.blocks) : tabs.map((t) => '<!-- tab: ' + t.name + ' -->\n\n' + one(t.blocks)).join('\n\n');
+}
 
 // ------------------------------------------------------------------------- ops
 
-const indexOf = (doc, id) => doc.blocks.findIndex((b) => b.id === id);
 function need(doc, id, what = 'block') {
-  const at = indexOf(doc, id);
-  if (at < 0) throw bad('No ' + what + ' "' + id + '" in this doc. Read it again (action read) for the block ids.');
-  return at;
+  const hit = findBlock(doc, id);
+  if (!hit) throw bad('No ' + what + ' "' + id + '" in this doc. Read it again (action read) for the block ids.');
+  return hit;
 }
-const guard = (doc) => { if (doc.blocks.length > MAX_BLOCKS) throw bad('A doc holds at most ' + MAX_BLOCKS + ' blocks.'); if (!doc.blocks.length) doc.blocks.push(cleanBlock({t: 'p', html: ''})); return doc; };
+const guard = (doc) => {
+  const tabs = allTabs(doc);
+  if (tabs.reduce((n, t) => n + t.blocks.length, 0) > MAX_BLOCKS) throw bad('A doc holds at most ' + MAX_BLOCKS + ' blocks.');
+  for (const t of tabs) if (!t.blocks.length) t.blocks.push(cleanBlock({t: 'p', html: ''}));
+  return doc;
+};
+// A tab's own blocks get new ids where they clash with a block elsewhere in the doc.
+function freshIds(doc, blocks) {
+  const seen = new Set(allTabs(doc).flatMap((t) => t.blocks.map((b) => b.id)));
+  for (const b of blocks) { while (seen.has(b.id)) b.id = newId(); seen.add(b.id); }
+  return blocks;
+}
+function addTab(doc, {id, name, blocks, after}) {
+  const tabs = doc.tabs ??= [];
+  if (tabs.length + 1 >= MAX_TABS) throw bad('A doc holds at most ' + MAX_TABS + ' tabs.');
+  let tid = typeof id === 'string' && /^[A-Za-z0-9_-]{1,40}$/.test(id) && id !== MAIN_TAB && !tabs.some((t) => t.id === id) ? id : newTabId();
+  while (tabs.some((t) => t.id === tid)) tid = newTabId();
+  const tab = {id: tid, name: tabName(name, 'Tab ' + (tabs.length + 2)), blocks: freshIds(doc, blocks?.length ? blocks : [cleanBlock({t: 'p', html: ''})])};
+  const at = after ? tabs.findIndex((t) => t.id === after) : -1;
+  tabs.splice(!after ? tabs.length : after === MAIN_TAB ? 0 : at < 0 ? tabs.length : at + 1, 0, tab);
+  return tab;
+}
+function renameTab(doc, ref, name) {
+  const tab = tabOf(doc, ref);
+  if (tab.id === MAIN_TAB) doc.tab = tabName(name, 'Tab 1'); else doc.tabs.find((t) => t.id === tab.id).name = tabName(name, tab.name);
+  return tab.id;
+}
+function deleteTab(doc, ref) {
+  const tab = tabOf(doc, ref);
+  if (!doc.tabs?.length) throw bad('A doc keeps at least one tab.');
+  if (tab.id === MAIN_TAB) {
+    // The second tab becomes the first.
+    const [next] = doc.tabs.splice(0, 1);
+    doc.blocks = next.blocks; doc.tab = next.name;
+  } else doc.tabs = doc.tabs.filter((t) => t.id !== tab.id);
+  if (!doc.tabs.length) delete doc.tabs;
+  return tab.id;
+}
 
 /**
  * The editor's changes, block by block (so the person and the agent can edit different
- * blocks at once): set (a whole block, by id), insert (after an id, or first), delete,
- * move, and wide (the page width). A set of a block someone else deleted is dropped; an
- * insert after a block that is gone lands at the end.
+ * blocks at once): set (a whole block, by id), insert (after an id, or first in `tab`), delete,
+ * move (after an id, or first in `tab`), wide (the page width), and the tabs: tab_add {tab:
+ * {id, name}, after}, tab_rename {tab, name}, tab_delete {tab}, tab_move {tab, after}. A set of
+ * a block someone else deleted is dropped; an insert after a block that is gone lands at the end
+ * of its tab.
  */
 export function applyEditorOps(doc, ops) {
   if (!Array.isArray(ops) || ops.length > 500) throw bad('Send 1 to 500 ops.');
+  const tabFor = (op) => { try { return tabOf(doc, op.tab); } catch { return null; } };
   for (const op of ops) {
     if (!op || typeof op !== 'object') throw bad('Each op is an object.');
     if (op.op === 'set') {
-      const at = indexOf(doc, op.block?.id);
-      if (at >= 0) doc.blocks[at] = cleanBlock(op.block, doc.blocks[at].id);
+      const hit = findBlock(doc, op.block?.id);
+      if (hit) hit.tab.blocks[hit.at] = cleanBlock(op.block, hit.tab.blocks[hit.at].id);
     } else if (op.op === 'insert') {
       const block = cleanBlock(op.block);
-      if (indexOf(doc, block.id) >= 0) block.id = newId();
-      const at = op.after ? indexOf(doc, op.after) : -1;
-      doc.blocks.splice(op.after ? (at < 0 ? doc.blocks.length : at + 1) : 0, 0, block);
+      if (findBlock(doc, block.id)) block.id = newId();
+      const hit = op.after ? findBlock(doc, op.after) : null;
+      const tab = hit?.tab ?? tabFor(op);
+      if (!tab) continue;
+      tab.blocks.splice(op.after ? (hit ? hit.at + 1 : tab.blocks.length) : 0, 0, block);
     } else if (op.op === 'delete') {
-      const at = indexOf(doc, op.id);
-      if (at >= 0) doc.blocks.splice(at, 1);
+      const hit = findBlock(doc, op.id);
+      if (hit) hit.tab.blocks.splice(hit.at, 1);
     } else if (op.op === 'move') {
-      const at = indexOf(doc, op.id);
-      if (at < 0) continue;
-      const [block] = doc.blocks.splice(at, 1);
-      const to = op.after ? indexOf(doc, op.after) : -1;
-      doc.blocks.splice(op.after ? (to < 0 ? doc.blocks.length : to + 1) : 0, 0, block);
+      const hit = findBlock(doc, op.id);
+      if (!hit) continue;
+      const [block] = hit.tab.blocks.splice(hit.at, 1);
+      const to = op.after ? findBlock(doc, op.after) : null;
+      const tab = to?.tab ?? (op.tab ? tabFor(op) : hit.tab) ?? hit.tab;
+      tab.blocks.splice(op.after ? (to ? to.at + 1 : tab.blocks.length) : 0, 0, block);
     } else if (op.op === 'wide') {
       if (op.wide === true) doc.wide = true; else delete doc.wide;
+    } else if (op.op === 'tab_add') {
+      addTab(doc, {id: op.tab?.id, name: op.tab?.name, after: op.after, blocks: Array.isArray(op.blocks) ? op.blocks.slice(0, MAX_BLOCKS).map((b) => cleanBlock(b)) : null});
+    } else if (op.op === 'tab_rename') {
+      if (tabFor(op)) renameTab(doc, op.tab, op.name);
+    } else if (op.op === 'tab_delete') {
+      if (tabFor(op) && doc.tabs?.length) deleteTab(doc, op.tab);
+    } else if (op.op === 'tab_move') {
+      const tab = tabFor(op);
+      if (!tab || tab.id === MAIN_TAB) continue;
+      const [moved] = doc.tabs.splice(doc.tabs.findIndex((t) => t.id === tab.id), 1);
+      const at = op.after && op.after !== MAIN_TAB ? doc.tabs.findIndex((t) => t.id === op.after) : -1;
+      doc.tabs.splice(at + 1, 0, moved);
     } else throw bad('Unknown op "' + op.op + '".');
   }
   return guard(doc);
@@ -344,8 +456,9 @@ export function applyEditorOps(doc, ops) {
 /**
  * The agent's edits (the `doc` tool), in Markdown: replace a block (with one or more
  * blocks), insert before or after one, append, delete, find and replace text found
- * exactly once, check a checklist item, align a block, make the page wide or not. Returns
- * the ids it touched.
+ * exactly once, check a checklist item, align a block, make the page wide or not, and add,
+ * rename or delete a tab. A block is found in whichever tab holds it; start, end, append and
+ * find_replace take an optional `tab` (id or name). Returns the ids it touched.
  */
 export function applyAgentOps(doc, ops) {
   if (!Array.isArray(ops) || !ops.length || ops.length > 100) throw bad('Send 1 to 100 edits.');
@@ -354,50 +467,70 @@ export function applyAgentOps(doc, ops) {
     const n = 'Edit ' + (k + 1) + ': ';
     try {
       const kind = op?.op;
-      const parsed = () => { const blocks = mdBlocks(op.markdown ?? ''); if (!blocks.length && kind !== 'replace') throw bad('markdown is empty.'); return blocks; };
+      const parsed = () => { const blocks = mdBlocks(op.markdown ?? ''); if (!blocks.length && kind !== 'replace') throw bad('markdown is empty.'); return freshIds(doc, blocks); };
       if (kind === 'replace') {
-        const at = need(doc, op.block);
+        const {tab, at} = need(doc, op.block);
+        const old = tab.blocks[at];
         const blocks = parsed();
-        if (blocks[0]) { blocks[0].id = doc.blocks[at].id; if (doc.blocks[at].align && blocks[0].t === doc.blocks[at].t) blocks[0].align = doc.blocks[at].align; }
-        doc.blocks.splice(at, 1, ...blocks);
+        if (blocks[0]) { blocks[0].id = old.id; if (old.align && blocks[0].t === old.t) blocks[0].align = old.align; }
+        tab.blocks.splice(at, 1, ...blocks);
         touched.push(...blocks.map((b) => b.id));
       } else if (kind === 'insert_after' || kind === 'insert_before') {
-        const at = op.block === 'start' ? -1 : op.block === 'end' ? doc.blocks.length - 1 : need(doc, op.block);
+        const edge = op.block === 'start' || op.block === 'end';
+        const hit = edge ? {tab: tabOf(doc, op.tab), at: 0} : need(doc, op.block);
+        if (op.block === 'start') hit.at = -1;
+        if (op.block === 'end') hit.at = hit.tab.blocks.length - 1;
         const blocks = parsed();
-        doc.blocks.splice(kind === 'insert_after' ? at + 1 : Math.max(0, at), 0, ...blocks);
+        hit.tab.blocks.splice(kind === 'insert_after' ? hit.at + 1 : Math.max(0, hit.at), 0, ...blocks);
         touched.push(...blocks.map((b) => b.id));
       } else if (kind === 'append') {
+        const tab = tabOf(doc, op.tab);
         const blocks = parsed();
-        // An empty first paragraph (a new doc) gives way to what is appended.
-        if (doc.blocks.length === 1 && doc.blocks[0].t === 'p' && !doc.blocks[0].html) doc.blocks.splice(0, 1);
-        doc.blocks.push(...blocks);
+        // An empty first paragraph (a new doc or tab) gives way to what is appended.
+        if (tab.blocks.length === 1 && tab.blocks[0].t === 'p' && !tab.blocks[0].html) tab.blocks.splice(0, 1);
+        tab.blocks.push(...blocks);
         touched.push(...blocks.map((b) => b.id));
       } else if (kind === 'delete') {
-        doc.blocks.splice(need(doc, op.block), 1);
+        const {tab, at} = need(doc, op.block);
+        tab.blocks.splice(at, 1);
       } else if (kind === 'find_replace') {
         const old = String(op.old ?? '');
         if (!old) throw bad('old is empty.');
         const hits = [];
-        doc.blocks.forEach((b, i) => { const md = blockMd(b); let from = md.indexOf(old); while (from >= 0) { hits.push(i); from = md.indexOf(old, from + 1); } });
+        for (const tab of op.tab ? [tabOf(doc, op.tab)] : allTabs(doc)) tab.blocks.forEach((b, i) => { const md = blockMd(b); let from = md.indexOf(old); while (from >= 0) { hits.push({tab, at: i}); from = md.indexOf(old, from + 1); } });
         if (!hits.length) throw bad('the old text is not in the doc. Read it again (action read) and retry.');
         if (hits.length > 1) throw bad('the old text is found ' + hits.length + ' times. Add surrounding text, or use replace on the block.');
-        const b = doc.blocks[hits[0]];
-        const blocks = mdBlocks(blockMd(b).replace(old, String(op.new ?? '')));
+        const {tab, at} = hits[0];
+        const b = tab.blocks[at];
+        const blocks = freshIds(doc, mdBlocks(blockMd(b).replace(old, () => String(op.new ?? ''))));
         if (blocks[0]) { blocks[0].id = b.id; if (b.align && blocks[0].t === b.t) blocks[0].align = b.align; }
-        doc.blocks.splice(hits[0], 1, ...blocks);
+        tab.blocks.splice(at, 1, ...blocks);
         touched.push(...blocks.map((x) => x.id));
       } else if (kind === 'check') {
-        const b = doc.blocks[need(doc, op.block)];
+        const {tab, at} = need(doc, op.block);
+        const b = tab.blocks[at];
         if (b.t !== 'todo') throw bad('block ' + b.id + ' is not a checklist item.');
         b.checked = op.checked !== false;
         touched.push(b.id);
       } else if (kind === 'align') {
-        const b = doc.blocks[need(doc, op.block)];
+        const {tab, at} = need(doc, op.block);
+        const b = tab.blocks[at];
         if (['center', 'right'].includes(op.align)) b.align = op.align; else delete b.align;
         touched.push(b.id);
       } else if (kind === 'wide') {
         if (op.wide === false) delete doc.wide; else doc.wide = true;
-      } else throw bad('op must be replace, insert_after, insert_before, append, delete, find_replace, check, align or wide.');
+      } else if (kind === 'add_tab') {
+        if (!String(op.name ?? '').trim()) throw bad('name is required.');
+        const blocks = op.markdown ? mdBlocks(op.markdown) : [];
+        const tab = addTab(doc, {name: op.name, blocks, after: op.after ? tabOf(doc, op.after).id : null});
+        touched.push(...tab.blocks.map((b) => b.id));
+      } else if (kind === 'rename_tab') {
+        if (!String(op.name ?? '').trim()) throw bad('name is required.');
+        renameTab(doc, op.tab, op.name);
+      } else if (kind === 'delete_tab') {
+        if (!op.tab) throw bad('tab is required.');
+        deleteTab(doc, op.tab);
+      } else throw bad('op must be replace, insert_after, insert_before, append, delete, find_replace, check, align, wide, add_tab, rename_tab or delete_tab.');
     } catch (error) {
       throw bad(n + error.message);
     }
@@ -493,6 +626,8 @@ export function blocksHtml(blocks) {
     else if (b.t === 'table') out.push('<table>' + b.rows.map((r, k) => '<tr>' + r.map((c) => k === 0 && b.header ? '<th>' + inline(c) + '</th>' : '<td>' + inline(c) + '</td>').join('') + '</tr>').join('') + '</table>');
     else if (b.t === 'image') out.push(b.src ? '<figure><img src="' + esc(b.src) + '" alt="' + esc(b.alt) + '"' + (b.width ? ' style="width:' + b.width + '%"' : '') + '>' + (b.caption ? '<figcaption>' + inline(b.caption) + '</figcaption>' : '') + '</figure>' : '');
     else if (b.t === 'chart') out.push('<figure class="chart">' + chartSvg(b.chart) + '</figure>');
+    else if (b.t === 'diagram') out.push('<figure class="diagram">' + diagramSvg(b.src).svg + '</figure>');
+    else if (b.t === 'pending') continue;
     else out.push('<p' + align + '>' + (inline(b.html) || '<br>') + '</p>');
   }
   return out.join('\n');
@@ -507,13 +642,17 @@ export const DOC_STYLE = ':root{color-scheme:light dark}body{margin:0;padding:48
   + 'body.wide{max-width:1100px}p.doc-title{font:500 2.1em/1.2 ui-serif,Georgia,"Times New Roman",serif;margin:.6em 0 .3em}p.small{font-size:.85em;color:#6b6b6b}'
   + 'details.toggle{margin:.6em 0}details.toggle summary{cursor:pointer}details.toggle>div{padding:.3em 0 0 1.4em}nav.toc{display:flex;flex-direction:column;gap:2px;margin:1em 0;padding:10px 14px;border-left:2px solid #e2e0da}nav.toc a{text-decoration:none}nav.toc a.l2{padding-left:1em}nav.toc a.l3{padding-left:2em}nav.toc span{color:#6b6b6b}'
   + 'time.date{display:inline-block;border:1px solid #e2e0da;border-radius:6px;padding:0 7px;font-size:.92em}'
-  + '@media (prefers-color-scheme:dark){body{color:#e6e6e6;background:#1e1e1e}a{color:#8ab4ff}code,pre,th{background:#2a2a2a}blockquote{border-color:#444;color:#bbb}th,td,hr,figure.chart,.meta span,nav.toc,time.date{border-color:#3a3a3a}p.small{color:#aaa}figure.chart svg{color:#e6e6e6}}';
+  + 'figure.diagram{margin:1.2em 0;overflow-x:auto;--vxd-diagram-bg:#fff}figure.diagram svg{max-width:100%;height:auto;color:#1f1f1f}p.tabname{font-size:12px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:#6b6b6b;margin:2.4em 0 .4em;padding-top:1.2em;border-top:1px solid #e2e0da}section.tab:first-of-type p.tabname{border-top:0;margin-top:0;padding-top:0}'
+  + '@media print{body{padding:0;max-width:none}section.tab.next{break-before:page}section.tab.next p.tabname{border-top:0;padding-top:0;margin-top:0}h1,h2,h3,p.doc-title{break-after:avoid}figure,table,pre{break-inside:avoid}a{color:inherit}}'
+  + '@media screen and (prefers-color-scheme:dark){body{color:#e6e6e6;background:#1e1e1e}a{color:#8ab4ff}code,pre,th{background:#2a2a2a}blockquote{border-color:#444;color:#bbb}th,td,hr,figure.chart,.meta span,nav.toc,time.date{border-color:#3a3a3a}p.small{color:#aaa}figure.chart svg,figure.diagram svg{color:#e6e6e6}figure.diagram{--vxd-diagram-bg:#1e1e1e}p.tabname{color:#aaa;border-color:#3a3a3a}}';
 
-/** A doc as a page of its own: the title, the date, then the blocks. */
+/** A doc as a page of its own: the title, the date, then the blocks (each tab under its name). */
 export function docPage(doc, {title = 'Untitled document', date = ''} = {}) {
   const when = date ? new Date(date).toLocaleDateString('en-GB', {day: 'numeric', month: 'short', year: 'numeric'}) : '';
+  const tabs = allTabs(doc);
+  const body = tabs.length === 1 ? blocksHtml(doc.blocks) : tabs.map((t, i) => '<section class="tab' + (i ? ' next' : '') + '"><p class="tabname">' + esc(t.name) + '</p>' + blocksHtml(t.blocks) + '</section>').join('\n');
   return '<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' + esc(title) + '</title><style>' + DOC_STYLE + '</style></head><body' + (doc.wide ? ' class="wide"' : '') + '>'
-    + '<h1 class="title">' + esc(title) + '</h1>' + (when ? '<div class="meta"><span>' + esc(when) + '</span></div>' : '') + blocksHtml(doc.blocks) + '</body></html>';
+    + '<h1 class="title">' + esc(title) + '</h1>' + (when ? '<div class="meta"><span>' + esc(when) + '</span></div>' : '') + body + '</body></html>';
 }
 
 /** The first lines of a doc as the Artifacts page's card draws them: [{k: h|p|li, t}]. */
@@ -522,7 +661,7 @@ export function docPreview(doc, max = 10) {
   for (const b of doc.blocks) {
     if (out.length >= max) break;
     if (b.t === 'toc') continue;
-    const t = b.t === 'code' ? b.text : b.t === 'table' ? b.rows[0]?.map(textOf).join('  ') : b.t === 'chart' ? '[chart] ' + (b.chart.title || '') : b.t === 'date' ? dayLabel(b.value) : textOf(b.html ?? b.caption ?? '');
+    const t = b.t === 'code' ? b.text : b.t === 'table' ? b.rows[0]?.map(textOf).join('  ') : b.t === 'chart' ? '[chart] ' + (b.chart.title || '') : b.t === 'diagram' ? '[diagram] ' + (diagramLines(b.src).title || '') : b.t === 'pending' ? '' : b.t === 'date' ? dayLabel(b.value) : textOf(b.html ?? b.caption ?? '');
     if (!t?.trim()) continue;
     out.push({k: /^h|^title$/.test(b.t) ? 'h' : ['ul', 'ol', 'todo', 'toggle'].includes(b.t) ? 'li' : 'p', t: t.trim().slice(0, 240)});
   }
