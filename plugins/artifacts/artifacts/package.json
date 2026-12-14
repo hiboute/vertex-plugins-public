@@ -39,6 +39,8 @@
     "design-systems.js",
     "xlsx.js",
     "zip.js",
+    "skills.js",
+    "skills/*/SKILL.md",
     "client.js",
     "cordis.patch.yml",
     "README.md"

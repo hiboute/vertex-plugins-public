@@ -31,6 +31,7 @@ import { createConnectorBridge } from './connectors.js';
 import { createDocs } from './doc-routes.js';
 import { KIND_MODULES, KIND_PAGES, KIND_TYPES } from './kinds/index.js';
 import { createPins } from './pins.js';
+import { registerSkills } from './skills.js';
 import { createWorkspace } from './workspace.js';
 import { renderArtifact, SHARED_CSP, VIEW_CSP } from './render.js';
 
@@ -147,6 +148,8 @@ export function artifactTool(service, where, docs = null) {
 }
 
 export function apply(ctx) {
+  // One skill per kind of artifact (skills/<name>/SKILL.md), as Claude's artifact types ship.
+  registerSkills(ctx);
   const optional = (name) => { try { return ctx.get(name); } catch { return undefined; } };
   const service = () => optional('projectKnowledge');
   // The chat's folder and project, as project-memory reads them.
