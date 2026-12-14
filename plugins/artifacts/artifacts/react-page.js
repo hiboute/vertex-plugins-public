@@ -37,17 +37,18 @@ export const TAILWIND_URL = 'https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4
 export const BABEL_URL = 'https://cdn.jsdelivr.net/npm/@babel/standalone@7.26.4/babel.min.js';
 const BUILTIN = new Set(['react', 'react-dom', 'react-dom/client', 'react/jsx-runtime', 'react/jsx-dev-runtime']);
 
-/** esbuild, from this package's resolution or beside dsh (a dependency of dsh-hmr); null when absent. */
+/** esbuild beside dsh (a dependency of dsh-hmr), found from the dsh launcher or this package; null when absent. */
 async function loadEsbuild() {
   const usable = (m) => (m?.transformSync ? m : m?.default?.transformSync ? m.default : null);
   if (process.env.VERTEX_ARTIFACTS_JSX === 'browser') return null;
-  try { const m = usable(await import('esbuild')); if (m) return m; } catch { /* not beside the plugin */ }
-  try {
-    const fromBin = createRequire(process.argv[1] || import.meta.url);
-    const hmr = fromBin.resolve('@deepseek-ai/dsh-hmr/package.json');
-    const m = usable(await import(pathToFileURL(createRequire(hmr).resolve('esbuild')).href));
-    if (m) return m;
-  } catch { /* dsh without dsh-hmr */ }
+  for (const from of [process.argv[1], import.meta.url]) {
+    if (!from) continue;
+    try {
+      const hmr = createRequire(from).resolve('@deepseek-ai/dsh-hmr/package.json');
+      const m = usable(await import(pathToFileURL(createRequire(hmr).resolve('esbuild')).href));
+      if (m) return m;
+    } catch { /* dsh-hmr not reachable from this path */ }
+  }
   return null;
 }
 let esbuild = await loadEsbuild();

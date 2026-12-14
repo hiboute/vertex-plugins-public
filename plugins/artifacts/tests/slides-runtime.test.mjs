@@ -114,7 +114,7 @@ test('slides in pinned dsh: real decks, the editor, downloads and presenting', {
       await fixture({ action: 'session.prompt', sessionId, text: 'DECK lecture' });
       lecture = await made('How tides work');
       const { calls } = await fixture({ action: 'calls' });
-      assert.match(calls[0].slidesDescription, /load the skill artifact-slides/);
+      assert.match(calls[0].slidesDescription, /read its guide artifact-slides/);
       assert.match(calls[0].slidesDescription, /PowerPoint/);
       const results = calls.filter((c) => c.last === 'tool').map((c) => JSON.parse(c.lastText));
       assert.equal(results.length, 2);

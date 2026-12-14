@@ -162,7 +162,7 @@ test('plain artifacts in pinned dsh: components, diagrams, errors and Try fixing
       const call = (await fixture({ action: 'calls' })).calls;
       assert.ok(Array.isArray(call));
       const desc = (await import('../artifacts/index.js')).DESCRIPTION;
-      assert.match(desc, /load the skill artifact-page/);
+      assert.match(desc, /read its guide artifact-page/);
       assert.match(desc, /react \(a JSX or TSX component/);
     });
 

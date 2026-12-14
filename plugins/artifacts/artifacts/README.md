@@ -109,7 +109,7 @@ tells the model how to make each type look finished and work offline where it ca
   `<!-- layout | bg | transition | build -->`. Titles and big numbers are set smaller
   until they fit; cards and quotes take the height of their content. Every create, read
   and edit returns `checks` (overflow, text under 20 units, long lists, contrast,
-  elements off the slide). The tool tells the model to load the skill `artifact-slides`
+  elements off the slide). The tool tells the model to read its guide `artifact-slides`
   (skills/artifact-slides/SKILL.md), the deck design guide.
 - Charts are drawn at slide scale in the slide's colours (slides-chart.js), as SVG in the
   editor and the page and as shapes in the exports.
