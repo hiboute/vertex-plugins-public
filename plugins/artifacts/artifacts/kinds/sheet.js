@@ -33,10 +33,10 @@ const MAX_INPUT = 5000;
 const DEFAULT_ROWS = 100;
 const DEFAULT_COLS = 26;
 export const ERRORS = ['#REF!', '#DIV/0!', '#NAME?', '#VALUE!', '#CYCLE!', '#N/A', '#NUM!', '#ERROR!'];
-export const NUMBER_FORMATS = ['general', 'number', 'percent', 'currency', 'date', 'text'];
+export const NUMBER_FORMATS = ['general', 'number', 'percent', 'currency', 'date', 'text', 'custom'];
 export const CELL_TYPES = ['checkbox', 'date', 'person', 'dropdown'];
 export const BORDER_MODES = ['all', 'outer', 'bottom', 'none'];
-export const CHART_TYPES = ['bar', 'line', 'pie'];
+export const CHART_TYPES = ['bar', 'hbar', 'stacked', 'line', 'area', 'scatter', 'pie', 'donut'];
 export const MAX_CHARTS = 20;
 const MAX_OPTIONS = 50;
 const MENTION = /(^|[\s(])@(?:claude|vertex|agent|assistant|ai)\b/i;
@@ -98,7 +98,7 @@ export function rawOf(value) {
   if (typeof value === 'boolean') return value ? 'TRUE' : 'FALSE';
   return String(value).replace(/\r\n?/g, '\n').slice(0, MAX_INPUT);
 }
-const STYLE_KEYS = ['b', 'i', 'u', 'c', 'f', 'a', 'bd', 'n', 'd', 'cur', 'ty', 'opts'];
+const STYLE_KEYS = ['b', 'i', 'u', 's', 'c', 'f', 'a', 'w', 'bd', 'n', 'd', 'cur', 'p', 'ty', 'opts'];
 /** Borders as kept: the sides of "trbl" that are drawn, in that order; '' when none. */
 export const cleanBorders = (v) => typeof v === 'string' ? ['t', 'r', 'b', 'l'].filter((k) => v.includes(k)).join('') : '';
 /** Dropdown choices: up to 50 distinct one-line texts. */
@@ -108,6 +108,8 @@ export function cleanOptions(v) {
   for (const x of list) { const t = oneLine(rawOf(x), 100); if (t && !out.includes(t) && out.length < MAX_OPTIONS) out.push(t); }
   return out;
 }
+/** A number pattern as kept: one line, at most 80 characters; '' when there is none. */
+export const cleanPattern = (v) => typeof v === 'string' ? v.replace(/[\r\n]/g, '').slice(0, 80) : '';
 /** A cell's style and type props, cleaned (only what is set). */
 export function cleanStyle(input) {
   const s = input && typeof input === 'object' ? input : {};
@@ -115,10 +117,13 @@ export function cleanStyle(input) {
   if (s.b === true) out.b = true;
   if (s.i === true) out.i = true;
   if (s.u === true) out.u = true;
+  if (s.s === true) out.s = true;
   const c = cleanColor(s.c); if (c) out.c = c;
   const f = cleanColor(s.f); if (f) out.f = f;
   if (['left', 'center', 'right'].includes(s.a)) out.a = s.a;
-  if (NUMBER_FORMATS.includes(s.n) && s.n !== 'general') out.n = s.n;
+  if (s.w === true) out.w = true;
+  if (NUMBER_FORMATS.includes(s.n) && s.n !== 'general' && (s.n !== 'custom' || cleanPattern(s.p))) out.n = s.n;
+  if (out.n === 'custom') out.p = cleanPattern(s.p);
   if (Number.isInteger(s.d) && s.d >= 0 && s.d <= 8) out.d = s.d;
   if (typeof s.cur === 'string' && s.cur.trim() && s.cur.length <= 4) out.cur = s.cur.trim();
   const bd = cleanBorders(s.bd); if (bd) out.bd = bd;
@@ -139,6 +144,47 @@ export function cleanChart(input) {
     range: addr(range.c1, range.r1) + ':' + addr(range.c2, range.r2), title: oneLine(ch.title, 120), at: addr(at.c, at.r),
     w: clampInt(ch.w, 200, 1200, 480), h: clampInt(ch.h, 150, 900, 300)};
 }
+export const RULE_TYPES = ['gt', 'gte', 'lt', 'lte', 'eq', 'ne', 'between', 'not_between', 'contains', 'not_contains', 'empty', 'not_empty', 'error', 'formula', 'top', 'bottom', 'duplicate', 'scale'];
+export const MAX_RULES = 50;
+const ruleId = () => 'r' + randomBytes(3).toString('hex');
+/** A conditional format rule's look: fill, text colour, bold, italic, strikethrough. */
+function cleanRuleStyle(input) {
+  const s = input && typeof input === 'object' ? input : {};
+  const out = {};
+  const f = cleanColor(s.f); if (f) out.f = f;
+  const c = cleanColor(s.c); if (c) out.c = c;
+  if (s.b === true) out.b = true;
+  if (s.i === true) out.i = true;
+  if (s.s === true) out.s = true;
+  return out;
+}
+/**
+ * A conditional format rule, cleaned; null when it is not one. {id, range, type, value?, value2?,
+ * formula? (relative to the range's top-left cell), count? (top, bottom), colors? (scale: 2 or 3),
+ * s: {f, c, b, i, s}}.
+ */
+export function cleanRule(input) {
+  const x = input && typeof input === 'object' ? input : {};
+  const range = parseRange(x.range);
+  if (!range || !RULE_TYPES.includes(x.type)) return null;
+  const out = {id: typeof x.id === 'string' && /^[A-Za-z0-9_-]{1,24}$/.test(x.id) ? x.id : ruleId(), range: addr(range.c1, range.r1) + ':' + addr(range.c2, range.r2), type: x.type};
+  if (['gt', 'gte', 'lt', 'lte', 'eq', 'ne', 'between', 'not_between', 'contains', 'not_contains'].includes(x.type)) {
+    const v = oneLine(rawOf(x.value), 200);
+    if (!v) return null;
+    out.value = v;
+    if (x.type === 'between' || x.type === 'not_between') { const w = oneLine(rawOf(x.value2), 200); if (!w) return null; out.value2 = w; }
+  }
+  if (x.type === 'formula') { const f = oneLine(rawOf(x.formula), 500); if (!f) return null; out.formula = f[0] === '=' ? f : '=' + f; }
+  if (x.type === 'top' || x.type === 'bottom') out.count = clampInt(x.count, 1, 1000, 3);
+  if (x.type === 'scale') {
+    const colors = (Array.isArray(x.colors) ? x.colors : []).map(cleanColor).filter(Boolean).slice(0, 3);
+    out.colors = colors.length >= 2 ? colors : ['#ffffff', '#57bb8a'];
+    return out;
+  }
+  const s = cleanRuleStyle(x.s);
+  out.s = Object.keys(s).length ? s : {f: '#d9f2df', c: '#1e5631'};
+  return out;
+}
 /** One cell, cleaned; null when it holds nothing. */
 export function cleanCell(input) {
   const cell = input && typeof input === 'object' ? input : {v: input};
@@ -157,6 +203,11 @@ function uniqueName(sheet, wanted, except = null) {
 }
 const clampInt = (v, lo, hi, d) => { const n = Math.round(Number(v)); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d; };
 
+/** Frozen rows and columns: {rows, cols}, at most 50 rows and 20 columns; null when none. */
+export function cleanFreeze(v) {
+  const rows = clampInt(v?.rows ?? 0, 0, 50, 0), cols = clampInt(v?.cols ?? 0, 0, 20, 0);
+  return rows || cols ? {rows, cols} : null;
+}
 /** One tab, cleaned: cells at valid addresses, the extent big enough for them. */
 export function cleanTab(input, keepId) {
   const t = input && typeof input === 'object' ? input : {};
@@ -182,7 +233,14 @@ export function cleanTab(input, keepId) {
     const clean = cleanChart(ch);
     if (clean && !charts.some((x) => x.id === clean.id)) charts.push(clean);
   }
-  return {id, name: cleanName(t.name) || 'Sheet1', rows: clampInt(t.rows, Math.max(1, maxR), MAX_ROWS, Math.max(DEFAULT_ROWS, maxR)), cols: clampInt(t.cols, Math.max(1, maxC), MAX_COLS, Math.max(DEFAULT_COLS, maxC)), widths, cells, ...(charts.length ? {charts} : {})};
+  const cf = [];
+  for (const rule of Array.isArray(t.cf) ? t.cf.slice(0, MAX_RULES) : []) {
+    const clean = cleanRule(rule);
+    if (clean && !cf.some((x) => x.id === clean.id)) cf.push(clean);
+  }
+  const freeze = cleanFreeze(t.freeze);
+  return {id, name: cleanName(t.name) || 'Sheet1', rows: clampInt(t.rows, Math.max(1, maxR), MAX_ROWS, Math.max(DEFAULT_ROWS, maxR)), cols: clampInt(t.cols, Math.max(1, maxC), MAX_COLS, Math.max(DEFAULT_COLS, maxC)), widths, cells,
+    ...(charts.length ? {charts} : {}), ...(cf.length ? {cf} : {}), ...(freeze ? {freeze} : {}), ...(t.grid === false ? {grid: false} : {})};
 }
 
 /** A sheet from its JSON text (or an empty one with one tab). */
@@ -226,14 +284,33 @@ export function sheetFromTabs(tabs) {
 // ---------------------------------------------------------------------- formulas
 
 /** An error value (#REF!, #DIV/0!, ...). */
-export class SheetError { constructor(code) { this.code = code; } toString() { return this.code; } }
-const E = (code) => new SheetError(code);
+export class SheetError { constructor(code, why = '') { this.code = code; this.why = why; this.at = null; } toString() { return this.code; } }
+const E = (code, why = '') => new SheetError(code, why);
+/** What each error code means, when nothing more precise is known. */
+export const ERROR_HELP = {
+  '#REF!': 'It points at a cell, range or tab that is not there (deleted, or past the edge of the sheet).',
+  '#DIV/0!': 'It divides by zero, or by an empty cell.',
+  '#NAME?': 'It uses a name that is not a function or a cell: check the spelling, and put text in double quotes.',
+  '#VALUE!': 'A value has the wrong type (text where a number is needed), or a function has the wrong number of arguments.',
+  '#CYCLE!': 'It depends on its own result, through the cells it reads.',
+  '#N/A': 'A lookup did not find the value it looks for.',
+  '#NUM!': 'The result is not a number a sheet can show (too large, or not defined).',
+  '#ERROR!': 'The formula cannot be read: check its brackets, commas and quotes.',
+};
 const isErr = (v) => v instanceof SheetError;
 
 const FUNCTIONS = new Set(['SUM', 'AVERAGE', 'MIN', 'MAX', 'COUNT', 'COUNTA', 'IF', 'AND', 'OR', 'NOT', 'ROUND', 'ABS', 'CONCAT', 'CONCATENATE', 'LEN', 'UPPER', 'LOWER', 'TODAY', 'IFERROR', 'SUMIF', 'COUNTIF', 'VLOOKUP',
   'SUMIFS', 'COUNTIFS', 'AVERAGEIF', 'AVERAGEIFS', 'MINIFS', 'MAXIFS', 'SUMPRODUCT', 'COUNTBLANK', 'MEDIAN',
-  'INDEX', 'MATCH', 'IFS', 'LEFT', 'RIGHT', 'MID', 'TRIM', 'INT', 'MOD', 'ROUNDUP', 'ROUNDDOWN']);
-export const FUNCTION_NAMES = [...FUNCTIONS].filter((f) => f !== 'CONCATENATE');
+  'INDEX', 'MATCH', 'IFS', 'LEFT', 'RIGHT', 'MID', 'TRIM', 'INT', 'MOD', 'ROUNDUP', 'ROUNDDOWN',
+  'PRODUCT', 'POWER', 'SQRT', 'EXP', 'LN', 'LOG', 'LOG10', 'PI', 'SIGN', 'CEILING', 'FLOOR', 'MROUND', 'TRUNC', 'QUOTIENT', 'LARGE', 'SMALL', 'RANK', 'RANK.EQ',
+  'STDEV', 'STDEV.S', 'STDEVP', 'STDEV.P', 'VAR', 'VAR.S', 'VARP', 'VAR.P', 'COUNTUNIQUE',
+  'IFNA', 'XOR', 'ISBLANK', 'ISNUMBER', 'ISTEXT', 'ISLOGICAL', 'ISERROR', 'ISNA', 'CHOOSE', 'SWITCH', 'ROW', 'COLUMN', 'ROWS', 'COLUMNS',
+  'XLOOKUP', 'HLOOKUP', 'FIND', 'SEARCH', 'SUBSTITUTE', 'REPLACE', 'PROPER', 'REPT', 'EXACT', 'TEXTJOIN', 'VALUE', 'TEXT',
+  'DATE', 'YEAR', 'MONTH', 'DAY', 'WEEKDAY', 'EDATE', 'EOMONTH', 'DAYS', 'DATEDIF', 'NETWORKDAYS', 'NOW', 'DATEVALUE',
+  'PMT', 'FV', 'PV', 'NPV', 'IRR']);
+/** Aliases kept in the list for Excel files but not offered as names of their own. */
+const ALIASES = new Set(['CONCATENATE', 'RANK.EQ', 'STDEV.S', 'STDEV.P', 'VAR.S', 'VAR.P']);
+export const FUNCTION_NAMES = [...FUNCTIONS].filter((f) => !ALIASES.has(f));
 
 /**
  * The tokens of a formula (the text after =), each with its span in the text: num, str, bool,
@@ -252,7 +329,7 @@ export function tokenize(src) {
     if (rest[0] === '"') {
       let j = 1, v = '';
       for (; j < rest.length; j++) { if (rest[j] === '"') { if (rest[j + 1] === '"') { v += '"'; j++; } else break; } else v += rest[j]; }
-      if (j >= rest.length) throw E('#ERROR!');
+      if (j >= rest.length) throw E('#ERROR!', 'A text in double quotes is not closed.');
       out.push({t: 'str', v, s: i, e: i + j + 1}); i += j + 1; continue;
     }
     if ((m = /^#(?:REF!|DIV\/0!|NAME\?|VALUE!|CYCLE!|N\/A|NUM!|ERROR!)/i.exec(rest))) { out.push({t: 'err', v: m[0].toUpperCase(), s: i, e: i + m[0].length}); i += m[0].length; continue; }
@@ -272,7 +349,7 @@ export function tokenize(src) {
       a = part({ac: m[1], col: m[2]}); b = part({ac: m[3], col: m[4]}); cols = true; len = m[0].length;
     }
     if (a) { out.push({t: 'ref', sheet, prefix, a, b, cols, s: i, e: i + prefix.length + len}); i += prefix.length + len; continue; }
-    if (prefix) throw E('#REF!');
+    if (prefix) throw E('#REF!', 'A tab name must be followed by a cell or a range, as Tab!A1.');
     if ((m = /^([A-Za-z_][A-Za-z0-9_.]*)\s*\(/.exec(rest))) { out.push({t: 'fn', v: m[1].toUpperCase(), s: i, e: i + m[0].length}); i += m[0].length; continue; }
     if ((m = /^[A-Za-z_][A-Za-z0-9_.]*/.exec(rest))) {
       const up = m[0].toUpperCase();
@@ -282,7 +359,7 @@ export function tokenize(src) {
     if ((m = /^(?:<=|>=|<>|[-+*/^&=<>%])/.exec(rest))) { out.push({t: 'op', v: m[0], s: i, e: i + m[0].length}); i += m[0].length; continue; }
     if (rest[0] === '(' || rest[0] === ')') { out.push({t: rest[0], s: i, e: i + 1}); i++; continue; }
     if (rest[0] === ',' || rest[0] === ';') { out.push({t: ',', s: i, e: i + 1}); i++; continue; }
-    throw E('#ERROR!');
+    throw E('#ERROR!', 'The character "' + rest[0] + '" cannot be read here.');
   }
   return out;
 }
@@ -300,14 +377,14 @@ export function parseFormula(src) {
   };
   const primary = () => {
     const tk = toks[p++];
-    if (!tk) throw E('#ERROR!');
+    if (!tk) throw E('#ERROR!', 'The formula ends too early: something is missing after the last operator or comma.');
     if (tk.t === 'num') return {k: 'num', v: tk.v};
     if (tk.t === 'str') return {k: 'str', v: tk.v};
     if (tk.t === 'bool') return {k: 'bool', v: tk.v};
     if (tk.t === 'err') return {k: 'err', v: tk.v};
     if (tk.t === 'ref') return {k: 'ref', sheet: tk.sheet, a: tk.a, b: tk.b, cols: tk.cols};
     if (tk.t === 'name') return {k: 'name', v: tk.v};
-    if (tk.t === '(') { const x = expr(); if (peek()?.t !== ')') throw E('#ERROR!'); p++; return x; }
+    if (tk.t === '(') { const x = expr(); if (peek()?.t !== ')') throw E('#ERROR!', 'A bracket is not closed.'); p++; return x; }
     if (tk.t === 'fn') {
       const args = [];
       if (peek()?.t === ')') { p++; return {k: 'fn', name: tk.v, args}; }
@@ -315,7 +392,7 @@ export function parseFormula(src) {
         args.push(peek()?.t === ',' || peek()?.t === ')' ? {k: 'blank'} : expr());
         const n = toks[p++];
         if (n?.t === ')') break;
-        if (n?.t !== ',') throw E('#ERROR!');
+        if (n?.t !== ',') throw E('#ERROR!', 'The arguments of ' + tk.v + ' need commas between them and a closing bracket.');
       }
       return {k: 'fn', name: tk.v, args};
     }
@@ -329,7 +406,7 @@ export function parseFormula(src) {
   const concat = level(add, ['&']);
   const expr = level(concat, ['=', '<>', '<', '>', '<=', '>=']);
   const tree = expr();
-  if (p < toks.length) throw E('#ERROR!');
+  if (p < toks.length) throw E('#ERROR!', 'There is something extra after the end of the formula, near "' + src.slice(toks[p].s, toks[p].s + 12) + '".');
   return tree;
 }
 
@@ -368,7 +445,7 @@ function toNum(v) {
   if (v === null || v === undefined || v === '') return 0;
   if (NUMERIC.test(v)) return Number(v);
   const lit = literal(v);
-  return typeof lit.v === 'number' ? lit.v : E('#VALUE!');
+  return typeof lit.v === 'number' ? lit.v : E('#VALUE!', 'It needs a number, but gets the text "' + String(v).slice(0, 40) + '".');
 }
 /** A number as general format shows it. */
 export function generalNumber(n) {
@@ -391,7 +468,7 @@ function toBool(v) {
   const u = String(v).trim().toUpperCase();
   if (u === 'TRUE') return true;
   if (u === 'FALSE') return false;
-  return E('#VALUE!');
+  return E('#VALUE!', 'It needs TRUE or FALSE, but gets the text "' + String(v).slice(0, 40) + '".');
 }
 const rank = (v) => typeof v === 'number' ? 0 : typeof v === 'string' ? 1 : 2;
 /** Compares two values as spreadsheets do: numbers < text < booleans, text case-insensitive. */
@@ -448,6 +525,7 @@ export function computeSheet(sheet) {
   const asts = new Map();
   let visiting = new Set();
   let depth = 0;
+  let here = null;
 
   const tabOf = (own, name) => name === null || name === undefined ? own : byName.get(String(name).toLowerCase()) ?? null;
   function cellValue(tab, c, r) {
@@ -455,11 +533,15 @@ export function computeSheet(sheet) {
     if (cache.has(key)) return cache.get(key);
     const cell = tab.cells[addr(c, r)];
     if (!cell?.v) { if (cell?.ty !== 'checkbox') return null; cache.set(key, false); return false; }
-    if (visiting.has(key)) return E('#CYCLE!');
+    if (visiting.has(key)) return E('#CYCLE!', 'It depends on its own result: ' + addr(c, r) + ' is read again while it is being computed.');
     if (depth > MAX_DEPTH) throw new Deep({tab, c, r});
     visiting.add(key); depth++;
     let value;
-    try { value = evalCell(tab, cell, key); } finally { visiting.delete(key); depth--; }
+    const outer = here;
+    here = {tab, c, r};
+    try { value = evalCell(tab, cell, key); } finally { visiting.delete(key); depth--; here = outer; }
+    // An error is told where it began: the first cell that computed it.
+    if (isErr(value) && !value.at) value.at = {tab: tab.id, cell: addr(c, r)};
     cache.set(key, value);
     return value;
   }
@@ -474,16 +556,16 @@ export function computeSheet(sheet) {
     }
     let tree = asts.get(raw);
     if (!tree) {
-      try { tree = parseFormula(raw.slice(1)); } catch (e) { tree = {k: 'err', v: isErr(e) ? e.code : '#ERROR!'}; }
+      try { tree = parseFormula(raw.slice(1)); } catch (e) { tree = {k: 'err', v: isErr(e) ? e.code : '#ERROR!', why: isErr(e) ? e.why : ''}; }
       asts.set(raw, tree);
     }
-    if (/\bTODAY\s*\(/i.test(raw)) hints.set(key, {hint: 'date'});
+    if (/^=\s*(?:TODAY|NOW|DATE|EDATE|EOMONTH|DATEVALUE)\s*\(/i.test(raw)) hints.set(key, {hint: 'date'});
     const v = scalar(evaluate(tree, tab));
     return v === null ? 0 : v;
   }
   function rangeOf(node, tab) {
     const t = tabOf(tab, node.sheet);
-    if (!t) return E('#REF!');
+    if (!t) return E('#REF!', 'There is no tab named "' + node.sheet + '".');
     if (node.a.c < 0 || node.a.c >= MAX_COLS || (node.b && (node.b.c < 0 || node.b.c >= MAX_COLS))) return E('#REF!');
     const c1 = Math.min(node.a.c, (node.b ?? node.a).c), c2 = Math.max(node.a.c, (node.b ?? node.a).c);
     let r1, r2;
@@ -491,13 +573,13 @@ export function computeSheet(sheet) {
       if (node.a.r >= MAX_ROWS || (node.b && node.b.r >= MAX_ROWS)) return E('#REF!');
       r1 = Math.min(node.a.r, (node.b ?? node.a).r); r2 = Math.max(node.a.r, (node.b ?? node.a).r);
     }
-    if ((r2 - r1 + 1) * (c2 - c1 + 1) > MAX_CELLS) return E('#VALUE!');
+    if ((r2 - r1 + 1) * (c2 - c1 + 1) > MAX_CELLS) return E('#VALUE!', 'The range is too large.');
     const rows = [];
     for (let r = r1; r <= r2; r++) { const row = []; for (let c = c1; c <= c2; c++) row.push(cellValue(t, c, r)); rows.push(row); }
     return new Range(rows);
   }
   const scalar = (v) => {
-    if (v instanceof Range) { if (v.rows.length === 1 && v.rows[0].length === 1) return v.rows[0][0]; return E('#VALUE!'); }
+    if (v instanceof Range) { if (v.rows.length === 1 && v.rows[0].length === 1) return v.rows[0][0]; return E('#VALUE!', 'A range of several cells is used where one value is needed: wrap it in SUM, INDEX or another function.'); }
     return v;
   };
   function binOp(op, l, r) {
@@ -515,9 +597,9 @@ export function computeSheet(sheet) {
     if (op === '+') out = x + y;
     else if (op === '-') out = x - y;
     else if (op === '*') out = x * y;
-    else if (op === '/') { if (y === 0) return E('#DIV/0!'); out = x / y; }
+    else if (op === '/') { if (y === 0) return E('#DIV/0!', 'It divides by zero: the divisor is 0 or an empty cell.'); out = x / y; }
     else out = Math.pow(x, y);
-    return Number.isFinite(out) ? out : E('#NUM!');
+    return Number.isFinite(out) ? out : E('#NUM!', 'The result is too large to show.');
   }
   // An argument of SUMPRODUCT, where operators work cell by cell on ranges: (A1:A5="x")*B1:B5.
   function arrayOf(node, tab) {
@@ -547,12 +629,12 @@ export function computeSheet(sheet) {
     switch (node.k) {
       case 'num': case 'str': case 'bool': return node.v;
       case 'blank': return null;
-      case 'err': return E(node.v);
-      case 'name': return E('#NAME?');
+      case 'err': return E(node.v, node.why || (node.v === '#REF!' ? 'It points at cells that were deleted.' : ''));
+      case 'name': return E('#NAME?', /^[A-Za-z]{1,3}\d+$/.test(node.v) ? '"' + node.v + '" is past the last column or row a sheet has.' : 'Unknown name "' + node.v + '": text needs double quotes, as "' + node.v + '".');
       case 'ref': {
         if (!node.b && !node.cols) {
           const t = tabOf(tab, node.sheet);
-          if (!t || node.a.c >= MAX_COLS || node.a.r >= MAX_ROWS) return E('#REF!');
+          if (!t || node.a.c >= MAX_COLS || node.a.r >= MAX_ROWS) return E('#REF!', t ? 'The cell is past the edge of the sheet.' : 'There is no tab named "' + node.sheet + '".');
           return cellValue(t, node.a.c, node.a.r);
         }
         return rangeOf(node, tab);
@@ -579,12 +661,14 @@ export function computeSheet(sheet) {
     return out;
   }
   function call(name, args, tab) {
-    if (!FUNCTIONS.has(name)) return E('#NAME?');
+    if (!FUNCTIONS.has(name)) return E('#NAME?', 'There is no function ' + name + ' in Vertex sheets.');
     const arg = (i) => args[i] ? scalar(evaluate(args[i], tab)) : null;
-    const need = (lo, hi) => args.length >= lo && args.length <= hi;
+    let wanted = null;
+    const need = (lo, hi) => { const ok = args.length >= lo && args.length <= hi; if (!ok) wanted = [lo, hi]; return ok; };
+    const arity = () => E('#VALUE!', name + ' takes ' + (!wanted ? 'other arguments' : wanted[0] === wanted[1] ? wanted[0] + ' argument' + (wanted[0] === 1 ? '' : 's') : wanted[0] + ' to ' + wanted[1] + ' arguments') + ', not ' + args.length + '.');
     switch (name) {
       case 'SUM': { const n = numbers(args, tab); return isErr(n) ? n : n.reduce((s, x) => s + x, 0); }
-      case 'AVERAGE': { const n = numbers(args, tab); if (isErr(n)) return n; return n.length ? n.reduce((s, x) => s + x, 0) / n.length : E('#DIV/0!'); }
+      case 'AVERAGE': { const n = numbers(args, tab); if (isErr(n)) return n; return n.length ? n.reduce((s, x) => s + x, 0) / n.length : E('#DIV/0!', 'AVERAGE has no numbers to average.'); }
       case 'MIN': { const n = numbers(args, tab); return isErr(n) ? n : n.length ? Math.min(...n) : 0; }
       case 'MAX': { const n = numbers(args, tab); return isErr(n) ? n : n.length ? Math.max(...n) : 0; }
       case 'COUNT': {
@@ -598,7 +682,7 @@ export function computeSheet(sheet) {
         return k;
       }
       case 'IF': {
-        if (!need(1, 3)) return E('#VALUE!');
+        if (!need(1, 3)) return arity();
         const c = toBool(arg(0));
         if (isErr(c)) return c;
         return c ? (args[1] ? arg(1) ?? 0 : true) : (args[2] ? arg(2) ?? 0 : false);
@@ -610,22 +694,22 @@ export function computeSheet(sheet) {
         if (!vals.length) return E('#VALUE!');
         return name === 'AND' ? vals.every(Boolean) : vals.some(Boolean);
       }
-      case 'NOT': { if (!need(1, 1)) return E('#VALUE!'); const b = toBool(arg(0)); return isErr(b) ? b : !b; }
+      case 'NOT': { if (!need(1, 1)) return arity(); const b = toBool(arg(0)); return isErr(b) ? b : !b; }
       case 'ROUND': {
-        if (!need(1, 2)) return E('#VALUE!');
+        if (!need(1, 2)) return arity();
         const x = toNum(arg(0)), d = toNum(arg(1));
         if (isErr(x)) return x;
         if (isErr(d)) return d;
         return round(x, d);
       }
-      case 'ABS': { if (!need(1, 1)) return E('#VALUE!'); const x = toNum(arg(0)); return isErr(x) ? x : Math.abs(x); }
+      case 'ABS': { if (!need(1, 1)) return arity(); const x = toNum(arg(0)); return isErr(x) ? x : Math.abs(x); }
       case 'CONCAT': case 'CONCATENATE': {
         let s = '';
         for (const a of args) { const v = evaluate(a, tab); for (const x of v instanceof Range ? v.flat() : [v]) { if (isErr(x)) return x; s += toStr(x); } }
         return s.length > 32767 ? E('#VALUE!') : s;
       }
       case 'LEN': case 'UPPER': case 'LOWER': {
-        if (!need(1, 1)) return E('#VALUE!');
+        if (!need(1, 1)) return arity();
         const v = arg(0);
         if (isErr(v)) return v;
         const s = toStr(v);
@@ -633,12 +717,12 @@ export function computeSheet(sheet) {
       }
       case 'TODAY': return args.length ? E('#VALUE!') : todaySerial();
       case 'IFERROR': {
-        if (!need(2, 2)) return E('#VALUE!');
+        if (!need(2, 2)) return arity();
         const v = arg(0);
         return isErr(v) ? arg(1) ?? 0 : v ?? 0;
       }
       case 'SUMIF': case 'COUNTIF': {
-        if (name === 'SUMIF' ? !need(2, 3) : !need(2, 2)) return E('#VALUE!');
+        if (name === 'SUMIF' ? !need(2, 3) : !need(2, 2)) return arity();
         const range = rangeArg(args[0], tab);
         if (!(range instanceof Range)) return isErr(range) ? range : E('#VALUE!');
         const test = criteria(arg(1));
@@ -661,7 +745,7 @@ export function computeSheet(sheet) {
         let target = null;
         const pairs = [];
         if (name === 'AVERAGEIF') {
-          if (!need(2, 3)) return E('#VALUE!');
+          if (!need(2, 3)) return arity();
           pairs.push([args[0], args[1]]);
           target = args[2] ?? args[0];
         } else {
@@ -698,7 +782,7 @@ export function computeSheet(sheet) {
         if (name === 'SUMIFS') return total;
         if (name === 'MINIFS') return count ? lo : 0;
         if (name === 'MAXIFS') return count ? hi : 0;
-        return count ? total / count : E('#DIV/0!');
+        return count ? total / count : E('#DIV/0!', name + ' found no numbers that meet the conditions.');
       }
       case 'SUMPRODUCT': {
         if (!args.length) return E('#VALUE!');
@@ -723,7 +807,7 @@ export function computeSheet(sheet) {
         return total;
       }
       case 'COUNTBLANK': {
-        if (!need(1, 1)) return E('#VALUE!');
+        if (!need(1, 1)) return arity();
         const v = rangeArg(args[0], tab);
         if (!(v instanceof Range)) return isErr(v) ? v : E('#VALUE!');
         return v.flat().filter((x) => x === null || x === '').length;
@@ -731,13 +815,13 @@ export function computeSheet(sheet) {
       case 'MEDIAN': {
         const n = numbers(args, tab);
         if (isErr(n)) return n;
-        if (!n.length) return E('#NUM!');
+        if (!n.length) return E('#NUM!', 'MEDIAN has no numbers.');
         n.sort((a, b) => a - b);
         const m = n.length >> 1;
         return n.length % 2 ? n[m] : (n[m - 1] + n[m]) / 2;
       }
       case 'INDEX': {
-        if (!need(2, 3)) return E('#VALUE!');
+        if (!need(2, 3)) return arity();
         const v = evaluate(args[0], tab);
         if (isErr(v)) return v;
         const rows = v instanceof Range ? v.rows : [[v]];
@@ -747,12 +831,12 @@ export function computeSheet(sheet) {
         r = Math.trunc(r); c = Math.trunc(c);
         if (rows.length === 1 && !args[2]) { c = r; r = 1; } else if ((rows[0]?.length ?? 0) === 1 && !args[2]) c = 1;
         if (r < 0 || c < 0) return E('#VALUE!');
-        if (r > rows.length || c > (rows[0]?.length ?? 0) || (r === 0 && c === 0)) return E('#REF!');
+        if (r > rows.length || c > (rows[0]?.length ?? 0) || (r === 0 && c === 0)) return E('#REF!', 'INDEX asks for row ' + r + ', column ' + c + ' of a range of ' + rows.length + ' by ' + (rows[0]?.length ?? 0) + '.');
         if (r === 0 || c === 0) return E('#VALUE!');
         return rows[r - 1][c - 1] ?? 0;
       }
       case 'MATCH': {
-        if (!need(2, 3)) return E('#VALUE!');
+        if (!need(2, 3)) return arity();
         const key = arg(0);
         if (isErr(key)) return key;
         const v = rangeArg(args[1], tab);
@@ -768,7 +852,7 @@ export function computeSheet(sheet) {
             test = (x) => typeof x === 'string' && re.test(x);
           }
           const i = list.findIndex((x) => x !== null && test(x));
-          return i < 0 ? E('#N/A') : i + 1;
+          return i < 0 ? E('#N/A', 'MATCH did not find "' + toStr(key) + '".') : i + 1;
         }
         let found = -1;
         for (let i = 0; i < list.length; i++) {
@@ -777,7 +861,7 @@ export function computeSheet(sheet) {
           const r = compare(x, key);
           if (type > 0 ? r <= 0 : r >= 0) found = i; else break;
         }
-        return found < 0 ? E('#N/A') : found + 1;
+        return found < 0 ? E('#N/A', 'MATCH did not find "' + toStr(key) + '" (or a smaller value in a sorted list).') : found + 1;
       }
       case 'IFS': {
         if (args.length < 2 || args.length % 2) return E('#VALUE!');
@@ -786,10 +870,10 @@ export function computeSheet(sheet) {
           if (isErr(c)) return c;
           if (c) return arg(i + 1) ?? 0;
         }
-        return E('#N/A');
+        return E('#N/A', 'No condition of IFS is TRUE.');
       }
       case 'LEFT': case 'RIGHT': case 'MID': {
-        if (name === 'MID' ? !need(3, 3) : !need(1, 2)) return E('#VALUE!');
+        if (name === 'MID' ? !need(3, 3) : !need(1, 2)) return arity();
         const v = arg(0);
         if (isErr(v)) return v;
         const s = toStr(v);
@@ -807,21 +891,21 @@ export function computeSheet(sheet) {
         return name === 'LEFT' ? s.slice(0, n) : n ? s.slice(-n) : '';
       }
       case 'TRIM': {
-        if (!need(1, 1)) return E('#VALUE!');
+        if (!need(1, 1)) return arity();
         const v = arg(0);
         return isErr(v) ? v : toStr(v).trim().replace(/ {2,}/g, ' ');
       }
-      case 'INT': { if (!need(1, 1)) return E('#VALUE!'); const x = toNum(arg(0)); return isErr(x) ? x : Math.floor(x); }
+      case 'INT': { if (!need(1, 1)) return arity(); const x = toNum(arg(0)); return isErr(x) ? x : Math.floor(x); }
       case 'MOD': {
-        if (!need(2, 2)) return E('#VALUE!');
+        if (!need(2, 2)) return arity();
         const x = toNum(arg(0)), d = toNum(arg(1));
         if (isErr(x)) return x;
         if (isErr(d)) return d;
-        if (d === 0) return E('#DIV/0!');
+        if (d === 0) return E('#DIV/0!', 'MOD divides by zero.');
         return x - d * Math.floor(x / d);
       }
       case 'ROUNDUP': case 'ROUNDDOWN': {
-        if (!need(1, 2)) return E('#VALUE!');
+        if (!need(1, 2)) return arity();
         const x = toNum(arg(0)), d = toNum(arg(1));
         if (isErr(x)) return x;
         if (isErr(d)) return d;
@@ -833,8 +917,285 @@ export function computeSheet(sheet) {
         const out = Math.sign(x) * shift(r, -k);
         return Number.isFinite(out) ? out : E('#NUM!');
       }
+      // ---- math
+      case 'PRODUCT': { const n = numbers(args, tab); return isErr(n) ? n : n.length ? n.reduce((p, x) => p * x, 1) : 0; }
+      case 'POWER': { if (!need(2, 2)) return arity(); const x = toNum(arg(0)), y = toNum(arg(1)); if (isErr(x)) return x; if (isErr(y)) return y; const out = Math.pow(x, y); return Number.isFinite(out) ? out : E('#NUM!', 'POWER gives no real number here.'); }
+      case 'SQRT': { if (!need(1, 1)) return arity(); const x = toNum(arg(0)); if (isErr(x)) return x; return x < 0 ? E('#NUM!', 'SQRT of a negative number.') : Math.sqrt(x); }
+      case 'EXP': { if (!need(1, 1)) return arity(); const x = toNum(arg(0)); if (isErr(x)) return x; const out = Math.exp(x); return Number.isFinite(out) ? out : E('#NUM!', 'EXP is too large.'); }
+      case 'LN': case 'LOG10': case 'LOG': {
+        if (name === 'LOG' ? !need(1, 2) : !need(1, 1)) return arity();
+        const x = toNum(arg(0)); if (isErr(x)) return x;
+        const b = name === 'LOG' && args[1] ? toNum(arg(1)) : name === 'LN' ? Math.E : 10; if (isErr(b)) return b;
+        if (x <= 0 || b <= 0 || b === 1) return E('#NUM!', name + ' needs a positive number' + (name === 'LOG' ? ' and a positive base other than 1' : '') + '.');
+        return name === 'LN' ? Math.log(x) : name === 'LOG10' ? Math.log10(x) : Math.log(x) / Math.log(b);
+      }
+      case 'PI': return args.length ? arity() : Math.PI;
+      case 'SIGN': { if (!need(1, 1)) return arity(); const x = toNum(arg(0)); return isErr(x) ? x : Math.sign(x); }
+      case 'CEILING': case 'FLOOR': case 'MROUND': {
+        if (name === 'MROUND' ? !need(2, 2) : !need(1, 2)) return arity();
+        const x = toNum(arg(0)); if (isErr(x)) return x;
+        const m = args[1] ? toNum(arg(1)) : 1; if (isErr(m)) return m;
+        if (m === 0) return 0;
+        if (x > 0 && m < 0) return E('#NUM!', name + ': the number and the multiple need the same sign.');
+        const q = x / m;
+        const k = name === 'CEILING' ? Math.ceil(round(q, 9)) : name === 'FLOOR' ? Math.floor(round(q, 9)) : Math.sign(q) * Math.round(Math.abs(q));
+        return round(k * m, 10);
+      }
+      case 'TRUNC': { if (!need(1, 2)) return arity(); const x = toNum(arg(0)), d = args[1] ? toNum(arg(1)) : 0; if (isErr(x)) return x; if (isErr(d)) return d; const f = Math.pow(10, Math.trunc(d)); return Math.trunc(round(x * f, 9)) / f; }
+      case 'QUOTIENT': { if (!need(2, 2)) return arity(); const x = toNum(arg(0)), y = toNum(arg(1)); if (isErr(x)) return x; if (isErr(y)) return y; return y === 0 ? E('#DIV/0!', 'QUOTIENT divides by zero.') : Math.trunc(x / y); }
+      case 'LARGE': case 'SMALL': {
+        if (!need(2, 2)) return arity();
+        const n = numbers([args[0]], tab); if (isErr(n)) return n;
+        const k = toNum(arg(1)); if (isErr(k)) return k;
+        const i = Math.ceil(k);
+        if (i < 1 || i > n.length) return E('#NUM!', name + ' asks for item ' + i + ' of ' + n.length + ' numbers.');
+        n.sort((a, b) => name === 'LARGE' ? b - a : a - b);
+        return n[i - 1];
+      }
+      case 'RANK': case 'RANK.EQ': {
+        if (!need(2, 3)) return arity();
+        const x = toNum(arg(0)); if (isErr(x)) return x;
+        const n = numbers([args[1]], tab); if (isErr(n)) return n;
+        const asc = args[2] ? toBool(arg(2)) : false; if (isErr(asc)) return asc;
+        if (!n.includes(x)) return E('#N/A', 'RANK: ' + generalNumber(x) + ' is not in the list.');
+        return 1 + n.filter((y) => asc ? y < x : y > x).length;
+      }
+      case 'STDEV': case 'STDEV.S': case 'STDEVP': case 'STDEV.P': case 'VAR': case 'VAR.S': case 'VARP': case 'VAR.P': {
+        const n = numbers(args, tab); if (isErr(n)) return n;
+        const pop = /P$/.test(name);
+        if (n.length < (pop ? 1 : 2)) return E('#DIV/0!', name + ' needs at least ' + (pop ? 'one number' : 'two numbers') + '.');
+        const mean = n.reduce((s, x) => s + x, 0) / n.length;
+        const v = n.reduce((s, x) => s + (x - mean) ** 2, 0) / (n.length - (pop ? 0 : 1));
+        return name.startsWith('VAR') ? v : Math.sqrt(v);
+      }
+      case 'COUNTUNIQUE': {
+        const seen = new Set();
+        for (const a of args) { const v = evaluate(a, tab); for (const x of v instanceof Range ? v.flat() : [v]) if (x !== null && x !== '' && !isErr(x)) seen.add(typeof x === 'string' ? 's' + x.toLowerCase() : typeof x + x); }
+        return seen.size;
+      }
+      // ---- logic and information
+      case 'IFNA': { if (!need(2, 2)) return arity(); const v = arg(0); return isErr(v) && v.code === '#N/A' ? arg(1) ?? 0 : v ?? 0; }
+      case 'XOR': {
+        if (!args.length) return arity();
+        let k = 0;
+        for (const a of args) { const v = evaluate(a, tab); for (const x of v instanceof Range ? v.flat() : [v]) { if (isErr(x)) return x; if (x === null || (v instanceof Range && typeof x === 'string')) continue; const b = toBool(x); if (isErr(b)) return b; if (b) k++; } }
+        return k % 2 === 1;
+      }
+      case 'ISBLANK': { if (!need(1, 1)) return arity(); const v = arg(0); return v === null; }
+      case 'ISNUMBER': { if (!need(1, 1)) return arity(); return typeof arg(0) === 'number'; }
+      case 'ISTEXT': { if (!need(1, 1)) return arity(); return typeof arg(0) === 'string'; }
+      case 'ISLOGICAL': { if (!need(1, 1)) return arity(); return typeof arg(0) === 'boolean'; }
+      case 'ISERROR': { if (!need(1, 1)) return arity(); return isErr(arg(0)); }
+      case 'ISNA': { if (!need(1, 1)) return arity(); const v = arg(0); return isErr(v) && v.code === '#N/A'; }
+      case 'CHOOSE': {
+        if (args.length < 2) return arity();
+        const i = toNum(arg(0)); if (isErr(i)) return i;
+        const k = Math.trunc(i);
+        if (k < 1 || k >= args.length) return E('#VALUE!', 'CHOOSE asks for choice ' + k + ' of ' + (args.length - 1) + '.');
+        return arg(k) ?? 0;
+      }
+      case 'SWITCH': {
+        if (args.length < 3) return arity();
+        const v = arg(0); if (isErr(v)) return v;
+        let i = 1;
+        for (; i + 1 < args.length; i += 2) { const c = arg(i); if (isErr(c)) return c; if (rank(c ?? 0) === rank(v ?? 0) && compare(c, v) === 0) return arg(i + 1) ?? 0; }
+        return i < args.length ? arg(i) ?? 0 : E('#N/A', 'SWITCH found no case for "' + toStr(v) + '" and has no default.');
+      }
+      case 'ROW': case 'COLUMN': {
+        if (!need(0, 1)) return arity();
+        if (!args.length) return here ? (name === 'ROW' ? here.r : here.c) + 1 : 1;
+        const node = args[0];
+        if (node.k !== 'ref') return E('#VALUE!', name + ' needs a cell reference.');
+        return name === 'ROW' ? (node.cols ? 1 : Math.min(node.a.r, (node.b ?? node.a).r) + 1) : Math.min(node.a.c, (node.b ?? node.a).c) + 1;
+      }
+      case 'ROWS': case 'COLUMNS': {
+        if (!need(1, 1)) return arity();
+        const v = rangeArg(args[0], tab);
+        if (!(v instanceof Range)) return isErr(v) ? v : 1;
+        return name === 'ROWS' ? v.rows.length : v.rows[0]?.length ?? 0;
+      }
+      // ---- lookup
+      case 'XLOOKUP': {
+        if (!need(3, 6)) return arity();
+        const key = arg(0); if (isErr(key)) return key;
+        const look = rangeArg(args[1], tab), ret = rangeArg(args[2], tab);
+        if (!(look instanceof Range)) return isErr(look) ? look : E('#VALUE!', 'XLOOKUP needs a range to look in.');
+        if (!(ret instanceof Range)) return isErr(ret) ? ret : E('#VALUE!', 'XLOOKUP needs a range to return from.');
+        const vertical = look.rows.length > 1 || (look.rows[0]?.length ?? 0) === 1;
+        const list = look.flat();
+        const span = vertical ? ret.rows.length : ret.rows[0]?.length ?? 0;
+        if (span !== list.length) return E('#VALUE!', 'XLOOKUP: the range to look in and the range to return from are not the same size.');
+        const mode = args[4] ? toNum(arg(4)) : 0, dir = args[5] ? toNum(arg(5)) : 1;
+        if (isErr(mode)) return mode;
+        if (isErr(dir)) return dir;
+        const order = list.map((_x, i) => i);
+        if (dir < 0) order.reverse();
+        let found = -1;
+        const wild = mode === 2 && typeof key === 'string' ? criteria('=' + key) : null;
+        for (const i of order) { const x = list[i]; if (x === null) continue; if (wild ? wild(x) : rank(x) === rank(key) && compare(x, key) === 0) { found = i; break; } }
+        if (found < 0 && (mode === -1 || mode === 1)) {
+          let best = -1;
+          for (const i of order) { const x = list[i]; if (x === null || rank(x) !== rank(key)) continue; const c = compare(x, key); if (mode === -1 ? c < 0 && (best < 0 || compare(x, list[best]) > 0) : c > 0 && (best < 0 || compare(x, list[best]) < 0)) best = i; }
+          found = best;
+        }
+        if (found < 0) return args[3] && args[3].k !== 'blank' ? arg(3) ?? 0 : E('#N/A', 'XLOOKUP did not find "' + toStr(key) + '".');
+        return (vertical ? ret.rows[found][0] : ret.rows[0][found]) ?? 0;
+      }
+      case 'HLOOKUP': {
+        if (!need(3, 4)) return arity();
+        const key = arg(0); if (isErr(key)) return key;
+        const table = evaluate(args[1], tab);
+        if (!(table instanceof Range)) return isErr(table) ? table : E('#VALUE!', 'HLOOKUP needs a range.');
+        const row = toNum(arg(2)); if (isErr(row)) return row;
+        const k = Math.trunc(row);
+        if (k < 1) return E('#VALUE!', 'HLOOKUP row index starts at 1.');
+        if (k > table.rows.length) return E('#REF!', 'HLOOKUP asks for row ' + k + ' of a range ' + table.rows.length + ' rows tall.');
+        const approx = args[3] ? toBool(arg(3)) : true; if (isErr(approx)) return approx;
+        let found = -1;
+        const top = table.rows[0] ?? [];
+        for (let i = 0; i < top.length; i++) {
+          const v = top[i];
+          if (v === null) continue;
+          if (!approx) { if (rank(v) === rank(key) && compare(v, key) === 0) { found = i; break; } continue; }
+          if (rank(v) !== rank(key)) continue;
+          if (compare(v, key) <= 0) found = i; else break;
+        }
+        if (found < 0) return E('#N/A', 'HLOOKUP did not find "' + toStr(key) + '" in the first row.');
+        return table.rows[k - 1][found] ?? 0;
+      }
+      // ---- text
+      case 'FIND': case 'SEARCH': {
+        if (!need(2, 3)) return arity();
+        const n = arg(0), hay = arg(1); if (isErr(n)) return n; if (isErr(hay)) return hay;
+        const at = args[2] ? toNum(arg(2)) : 1; if (isErr(at)) return at;
+        const a = toStr(hay), b = toStr(n);
+        const i = name === 'FIND' ? a.indexOf(b, Math.max(0, at - 1)) : a.toLowerCase().indexOf(b.toLowerCase(), Math.max(0, at - 1));
+        return i < 0 ? E('#VALUE!', name + ' did not find "' + b + '" in "' + a.slice(0, 40) + '".') : i + 1;
+      }
+      case 'SUBSTITUTE': {
+        if (!need(3, 4)) return arity();
+        const t = arg(0), o = arg(1), nw = arg(2); for (const v of [t, o, nw]) if (isErr(v)) return v;
+        const s = toStr(t), from = toStr(o), to = toStr(nw);
+        if (!from) return s;
+        if (!args[3]) return s.split(from).join(to);
+        const k = toNum(arg(3)); if (isErr(k)) return k;
+        let idx = -1;
+        for (let j = 0; j < Math.trunc(k); j++) { idx = s.indexOf(from, idx + 1); if (idx < 0) return s; }
+        return s.slice(0, idx) + to + s.slice(idx + from.length);
+      }
+      case 'REPLACE': {
+        if (!need(4, 4)) return arity();
+        const t = arg(0), at = toNum(arg(1)), len = toNum(arg(2)), nw = arg(3);
+        for (const v of [t, at, len, nw]) if (isErr(v)) return v;
+        if (at < 1 || len < 0) return E('#VALUE!', 'REPLACE needs a start of 1 or more and a length of 0 or more.');
+        const s = toStr(t);
+        return s.slice(0, Math.trunc(at) - 1) + toStr(nw) + s.slice(Math.trunc(at) - 1 + Math.trunc(len));
+      }
+      case 'PROPER': { if (!need(1, 1)) return arity(); const v = arg(0); return isErr(v) ? v : toStr(v).toLowerCase().replace(/(^|[^\p{L}\p{N}'])(\p{L})/gu, (_m, a, b) => a + b.toUpperCase()); }
+      case 'REPT': { if (!need(2, 2)) return arity(); const v = arg(0), k = toNum(arg(1)); if (isErr(v)) return v; if (isErr(k)) return k; if (k < 0) return E('#VALUE!', 'REPT needs a count of 0 or more.'); const s = toStr(v); return s.length * Math.trunc(k) > 32767 ? E('#VALUE!', 'REPT makes a text too long.') : s.repeat(Math.trunc(k)); }
+      case 'EXACT': { if (!need(2, 2)) return arity(); const a = arg(0), b = arg(1); if (isErr(a)) return a; if (isErr(b)) return b; return toStr(a) === toStr(b); }
+      case 'TEXTJOIN': {
+        if (args.length < 3) return arity();
+        const d = arg(0), skip = toBool(arg(1)); if (isErr(d)) return d; if (isErr(skip)) return skip;
+        const parts = [];
+        for (const a of args.slice(2)) { const v = evaluate(a, tab); for (const x of v instanceof Range ? v.flat() : [v]) { if (isErr(x)) return x; const t = toStr(x); if (skip && t === '') continue; parts.push(t); } }
+        const out = parts.join(toStr(d));
+        return out.length > 32767 ? E('#VALUE!', 'TEXTJOIN makes a text too long.') : out;
+      }
+      case 'VALUE': { if (!need(1, 1)) return arity(); const v = arg(0); if (isErr(v)) return v; if (typeof v === 'number') return v; const lit = literal(toStr(v).trim()); return typeof lit.v === 'number' ? lit.v : E('#VALUE!', 'VALUE cannot read "' + toStr(v).slice(0, 40) + '" as a number.'); }
+      case 'TEXT': { if (!need(2, 2)) return arity(); const v = arg(0), p = arg(1); if (isErr(v)) return v; if (isErr(p)) return p; if (typeof v !== 'number') { const n = toNum(v); if (isErr(n)) return toStr(v); return formatPattern(n, toStr(p)).t; } return formatPattern(v, toStr(p)).t; }
+      // ---- dates
+      case 'DATE': {
+        if (!need(3, 3)) return arity();
+        const y = toNum(arg(0)), m = toNum(arg(1)), d = toNum(arg(2)); for (const v of [y, m, d]) if (isErr(v)) return v;
+        const yy = Math.trunc(y) < 1900 && Math.trunc(y) >= 0 ? Math.trunc(y) + 1900 : Math.trunc(y);
+        return Math.round((Date.UTC(yy, Math.trunc(m) - 1, Math.trunc(d)) - EPOCH) / 86400000);
+      }
+      case 'YEAR': case 'MONTH': case 'DAY': case 'WEEKDAY': {
+        if (name === 'WEEKDAY' ? !need(1, 2) : !need(1, 1)) return arity();
+        const n = toNum(arg(0)); if (isErr(n)) return n;
+        const d = new Date(EPOCH + Math.floor(n) * 86400000);
+        if (name === 'YEAR') return d.getUTCFullYear();
+        if (name === 'MONTH') return d.getUTCMonth() + 1;
+        if (name === 'DAY') return d.getUTCDate();
+        const type = args[1] ? toNum(arg(1)) : 1; if (isErr(type)) return type;
+        const w = d.getUTCDay();
+        return type === 2 ? (w + 6) % 7 + 1 : type === 3 ? (w + 6) % 7 : w + 1;
+      }
+      case 'EDATE': case 'EOMONTH': {
+        if (!need(2, 2)) return arity();
+        const n = toNum(arg(0)), k = toNum(arg(1)); if (isErr(n)) return n; if (isErr(k)) return k;
+        const d = new Date(EPOCH + Math.floor(n) * 86400000);
+        const y = d.getUTCFullYear(), m = d.getUTCMonth() + Math.trunc(k);
+        if (name === 'EOMONTH') return Math.round((Date.UTC(y, m + 1, 0) - EPOCH) / 86400000);
+        const last = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
+        return Math.round((Date.UTC(y, m, Math.min(d.getUTCDate(), last)) - EPOCH) / 86400000);
+      }
+      case 'DAYS': { if (!need(2, 2)) return arity(); const a = toNum(arg(0)), b = toNum(arg(1)); if (isErr(a)) return a; if (isErr(b)) return b; return Math.floor(a) - Math.floor(b); }
+      case 'DATEDIF': {
+        if (!need(3, 3)) return arity();
+        const a = toNum(arg(0)), b = toNum(arg(1)), u = arg(2); if (isErr(a)) return a; if (isErr(b)) return b; if (isErr(u)) return u;
+        if (b < a) return E('#NUM!', 'DATEDIF needs the start date before the end date.');
+        const d1 = new Date(EPOCH + Math.floor(a) * 86400000), d2 = new Date(EPOCH + Math.floor(b) * 86400000);
+        let months = (d2.getUTCFullYear() - d1.getUTCFullYear()) * 12 + d2.getUTCMonth() - d1.getUTCMonth();
+        if (d2.getUTCDate() < d1.getUTCDate()) months--;
+        const unit = toStr(u).toUpperCase();
+        if (unit === 'D') return Math.floor(b) - Math.floor(a);
+        if (unit === 'M') return months;
+        if (unit === 'Y') return Math.floor(months / 12);
+        if (unit === 'YM') return months % 12;
+        if (unit === 'MD') { const anchor = Date.UTC(d2.getUTCFullYear(), d2.getUTCMonth() - (d2.getUTCDate() < d1.getUTCDate() ? 1 : 0), d1.getUTCDate()); return Math.round((d2 - anchor) / 86400000); }
+        if (unit === 'YD') { let anchor = Date.UTC(d2.getUTCFullYear(), d1.getUTCMonth(), d1.getUTCDate()); if (anchor > d2.getTime()) anchor = Date.UTC(d2.getUTCFullYear() - 1, d1.getUTCMonth(), d1.getUTCDate()); return Math.round((d2 - anchor) / 86400000); }
+        return E('#NUM!', 'DATEDIF unit is "D", "M", "Y", "YM", "MD" or "YD".');
+      }
+      case 'NETWORKDAYS': {
+        if (!need(2, 2)) return arity();
+        let a = toNum(arg(0)), b = toNum(arg(1)); if (isErr(a)) return a; if (isErr(b)) return b;
+        a = Math.floor(a); b = Math.floor(b);
+        const sign = b < a ? -1 : 1; if (b < a) [a, b] = [b, a];
+        if (b - a > 200000) return E('#NUM!', 'NETWORKDAYS: the dates are too far apart.');
+        let k = 0;
+        for (let n = a; n <= b; n++) { const w = new Date(EPOCH + n * 86400000).getUTCDay(); if (w !== 0 && w !== 6) k++; }
+        return sign * k;
+      }
+      case 'NOW': { if (args.length) return arity(); const d = new Date(); return todaySerial() + (d.getHours() * 3600 + d.getMinutes() * 60 + d.getSeconds()) / 86400; }
+      case 'DATEVALUE': { if (!need(1, 1)) return arity(); const v = arg(0); if (isErr(v)) return v; const lit = literal(toStr(v).trim()); return lit.hint === 'date' ? lit.v : E('#VALUE!', 'DATEVALUE reads dates written as YYYY-MM-DD, not "' + toStr(v).slice(0, 40) + '".'); }
+      // ---- finance
+      case 'PMT': case 'FV': case 'PV': {
+        if (!need(3, 5)) return arity();
+        const r = toNum(arg(0)), n = toNum(arg(1)), x = toNum(arg(2)), y = args[3] ? toNum(arg(3)) : 0, t = args[4] ? toNum(arg(4)) : 0;
+        for (const v of [r, n, x, y, t]) if (isErr(v)) return v;
+        const g = Math.pow(1 + r, n), w = t ? 1 : 0;
+        let out;
+        if (name === 'PMT') out = r === 0 ? -(x + y) / n : -(r * (x * g + y)) / ((1 + r * w) * (g - 1));
+        else if (name === 'FV') out = r === 0 ? -(y + x * n) : -(y * g + x * (1 + r * w) * (g - 1) / r);
+        else out = r === 0 ? -(y + x * n) : -(y + x * (1 + r * w) * (g - 1) / r) / g;
+        return Number.isFinite(out) ? out : E('#NUM!', name + ' cannot be computed with these values (a period count of 0?).');
+      }
+      case 'NPV': {
+        if (args.length < 2) return arity();
+        const r = toNum(arg(0)); if (isErr(r)) return r;
+        const n = numbers(args.slice(1), tab); if (isErr(n)) return n;
+        return n.reduce((s, x, i) => s + x / Math.pow(1 + r, i + 1), 0);
+      }
+      case 'IRR': {
+        if (!need(1, 2)) return arity();
+        const n = numbers([args[0]], tab); if (isErr(n)) return n;
+        if (!n.some((x) => x > 0) || !n.some((x) => x < 0)) return E('#NUM!', 'IRR needs at least one negative and one positive cash flow.');
+        let r = args[1] ? toNum(arg(1)) : 0.1; if (isErr(r)) return r;
+        for (let k = 0; k < 100; k++) {
+          let f = 0, df = 0;
+          n.forEach((x, i) => { f += x / Math.pow(1 + r, i); df -= i * x / Math.pow(1 + r, i + 1); });
+          if (!df) break;
+          const next = r - f / df;
+          if (!Number.isFinite(next)) break;
+          if (Math.abs(next - r) < 1e-10) return next;
+          r = next;
+        }
+        return E('#NUM!', 'IRR did not settle on a rate: try a guess as the second argument.');
+      }
       case 'VLOOKUP': {
-        if (!need(3, 4)) return E('#VALUE!');
+        if (!need(3, 4)) return arity();
         const key = arg(0);
         if (isErr(key)) return key;
         const table = evaluate(args[1], tab);
@@ -843,7 +1204,7 @@ export function computeSheet(sheet) {
         if (isErr(col)) return col;
         const k = Math.trunc(col);
         if (k < 1) return E('#VALUE!');
-        if (k > (table.rows[0]?.length ?? 0)) return E('#REF!');
+        if (k > (table.rows[0]?.length ?? 0)) return E('#REF!', 'VLOOKUP asks for column ' + k + ' of a range ' + (table.rows[0]?.length ?? 0) + ' columns wide.');
         const approx = args[3] ? toBool(arg(3)) : true;
         if (isErr(approx)) return approx;
         let found = -1;
@@ -854,7 +1215,7 @@ export function computeSheet(sheet) {
           if (rank(v) !== rank(key)) continue;
           if (compare(v, key) <= 0) found = i; else break;
         }
-        if (found < 0) return E('#N/A');
+        if (found < 0) return E('#N/A', 'VLOOKUP did not find "' + toStr(key) + '" in the first column' + (approx ? ' (with TRUE or no 4th argument it looks in a sorted list for the largest value up to it: pass FALSE for an exact match)' : '') + '.');
         return table.rows[found][k - 1] ?? 0;
       }
       default: return E('#NAME?');
@@ -888,7 +1249,14 @@ export function computeSheet(sheet) {
     const [c, r] = rc.split(',').map(Number);
     (hinted[tabId] ??= {})[addr(c, r)] = h;
   }
-  return {values: result, hints: hinted};
+  // A formula of no cell (a conditional format's), computed as if it sat at (c, r) of the tab.
+  const evalAt = (tab, raw, c, r) => {
+    let tree = asts.get(raw);
+    if (!tree) { try { tree = parseFormula(String(raw).replace(/^=/, '')); } catch (e) { tree = {k: 'err', v: isErr(e) ? e.code : '#ERROR!'}; } asts.set(raw, tree); }
+    visiting = new Set(); depth = 0; here = {tab, c, r};
+    try { return scalar(evaluate(tree, tab)); } catch { return E('#ERROR!'); } finally { here = null; }
+  };
+  return {values: result, hints: hinted, evalAt};
 }
 
 // -------------------------------------------------------------------- display
@@ -898,9 +1266,153 @@ function grouped(n, decimals) {
   const [int, frac] = fixed.split('.');
   return (n < 0 && Number(fixed) !== 0 ? '-' : '') + int.replace(/\B(?=(\d{3})+(?!\d))/g, ',') + (frac ? '.' + frac : '');
 }
+const PATTERN_COLORS = {red: '#c0392b', green: '#1e8449', blue: '#2a62d1', black: '#1f1f1f', white: '#ffffff', magenta: '#c2417a', yellow: '#b7950b', cyan: '#16a085'};
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+/** A pattern's sections (positive;negative;zero;text), split on ; outside quotes. */
+function patternSections(p) {
+  const out = [];
+  let cur = '', q = false;
+  for (let i = 0; i < p.length; i++) {
+    const ch = p[i];
+    if (ch === '\\' && !q) { cur += ch + (p[i + 1] ?? ''); i++; continue; }
+    if (ch === '"') q = !q;
+    if (ch === ';' && !q) { out.push(cur); cur = ''; continue; }
+    cur += ch;
+  }
+  out.push(cur);
+  return out;
+}
+/** A section as tokens: {lit} literal text, {num} a run of digit placeholders, {dt} a date or time part. */
+function patternTokens(sec) {
+  const toks = [];
+  const lit = (t) => { if (toks.at(-1)?.lit !== undefined) toks.at(-1).lit += t; else toks.push({lit: t}); };
+  const unquoted = sec.replace(/"[^"]*"/g, '').replace(/\\./g, '');
+  const isDate = /[yYdDhHsS]|[mM]/.test(unquoted) && !/[0#?]/.test(unquoted.replace(/\.0+/g, ''));
+  let i = 0;
+  while (i < sec.length) {
+    const ch = sec[i];
+    const rest = sec.slice(i);
+    if (ch === '"') { let j = sec.indexOf('"', i + 1); if (j < 0) j = sec.length; lit(sec.slice(i + 1, j)); i = j + 1; continue; }
+    if (ch === '\\') { lit(sec[i + 1] ?? ''); i += 2; continue; }
+    if (ch === '_') { lit(' '); i += 2; continue; }
+    if (ch === '*') { i += 2; continue; }
+    let m;
+    if (isDate) {
+      if ((m = /^(?:AM\/PM|A\/P)/i.exec(rest))) { toks.push({dt: 'ampm'}); i += m[0].length; continue; }
+      if ((m = /^(?:y+|m+|d+|h+|s+)/i.exec(rest))) { toks.push({dt: m[0].toLowerCase()}); i += m[0].length; continue; }
+      if ((m = /^\.0+/.exec(rest)) && toks.at(-1)?.dt?.[0] === 's') { toks.push({dt: m[0]}); i += m[0].length; continue; }
+      lit(ch); i++; continue;
+    }
+    if ((m = /^(?:[0#?]|\.[0#?]|,[0#?])[0#?,.]*(?:[eE][+-][0#]+)?,*/.exec(rest)) && !toks.some((t) => t.num)) { toks.push({num: m[0]}); i += m[0].length; continue; }
+    lit(ch); i++;
+  }
+  // m right after h, or right before s, is minutes.
+  toks.forEach((t, k) => {
+    if (!t.dt || t.dt[0] !== 'm' || t.dt.length > 2) return;
+    const prev = toks.slice(0, k).reverse().find((x) => x.dt), next = toks.slice(k + 1).find((x) => x.dt);
+    if (prev?.dt[0] === 'h' || next?.dt[0] === 's') t.dt = t.dt === 'mm' ? 'MM' : 'M';
+  });
+  return toks;
+}
+function formatDigits(v, run) {
+  const scale = /,+$/.exec(run)?.[0].length ?? 0;
+  const core = run.slice(0, run.length - scale);
+  const sci = /[eE]([+-])([0#]+)$/.exec(core);
+  const body = sci ? core.slice(0, sci.index) : core;
+  const dot = body.indexOf('.');
+  const intPat = (dot < 0 ? body : body.slice(0, dot));
+  const fracPat = dot < 0 ? '' : body.slice(dot + 1).replace(/[^0#?]/g, '');
+  const group = intPat.includes(',');
+  const minInt = (intPat.match(/0/g) ?? []).length;
+  const fracMax = fracPat.length, fracMin = (fracPat.match(/0/g) ?? []).length;
+  let x = v / Math.pow(1000, scale);
+  let exp = '';
+  if (sci) {
+    const e = x === 0 ? 0 : Math.floor(Math.log10(x));
+    x = x / Math.pow(10, e);
+    if (round(x, fracMax) >= 10) { x /= 10; exp = e + 1; } else exp = e;
+    exp = 'E' + (exp < 0 ? '-' : sci[1] === '+' ? '+' : '') + String(Math.abs(exp)).padStart(sci[2].length, '0');
+  }
+  let s = round(x, fracMax).toFixed(fracMax);
+  let [i, f = ''] = s.split('.');
+  while (f.length > fracMin && f.endsWith('0')) f = f.slice(0, -1);
+  if (i === '0' && minInt === 0) i = '';
+  i = i.padStart(minInt, '0');
+  if (group) i = i.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  return i + (f || (dot >= 0 && fracMin) ? '.' + f : '') + exp;
+}
+function formatDate(v, toks) {
+  const ms = EPOCH + Math.round(v * 86400000);
+  const d = new Date(ms);
+  const Y = d.getUTCFullYear(), Mo = d.getUTCMonth(), D = d.getUTCDate(), W = d.getUTCDay();
+  const ampm = toks.some((t) => t.dt === 'ampm');
+  let H = d.getUTCHours();
+  const pad = (n, k = 2) => String(n).padStart(k, '0');
+  return toks.map((t) => {
+    if (t.lit !== undefined) return t.lit;
+    const k = t.dt;
+    if (k[0] === 'y') return k.length <= 2 ? pad(Y % 100) : String(Y);
+    if (k === 'm') return String(Mo + 1);
+    if (k === 'mm') return pad(Mo + 1);
+    if (k === 'mmm') return MONTHS[Mo].slice(0, 3);
+    if (k.startsWith('mmmm')) return k.length === 5 ? MONTHS[Mo][0] : MONTHS[Mo];
+    if (k === 'd') return String(D);
+    if (k === 'dd') return pad(D);
+    if (k === 'ddd') return DAYS[W].slice(0, 3);
+    if (k.startsWith('dddd')) return DAYS[W];
+    if (k[0] === 'h') { const h = ampm ? (H % 12 || 12) : H; return k.length > 1 ? pad(h) : String(h); }
+    if (k === 'M') return String(d.getUTCMinutes());
+    if (k === 'MM') return pad(d.getUTCMinutes());
+    if (k[0] === 's') return k.length > 1 ? pad(d.getUTCSeconds()) : String(d.getUTCSeconds());
+    if (k[0] === '.') return String(d.getUTCMilliseconds()).padStart(3, '0').slice(0, k.length - 1).replace(/^/, '.');
+    if (k === 'ampm') return H < 12 ? 'AM' : 'PM';
+    return '';
+  }).join('');
+}
+/**
+ * A number shown by a spreadsheet number pattern, as Excel and Google Sheets write them:
+ * 0, 0.00, #,##0, 0%, 0.0E+00, "text", \x, sections pos;neg;zero, [Red] colours, a trailing ,
+ * that divides by 1000, and dates and times (yyyy, mmm, d, dddd, hh:mm:ss, AM/PM).
+ * -> {t, c?} (c: the colour of a [Colour] tag).
+ */
+export function formatPattern(value, pattern) {
+  const secs = patternSections(String(pattern ?? '').slice(0, 120));
+  let sec = secs[0], own = false;
+  if (value < 0 && secs.length >= 2 && secs[1] !== '') { sec = secs[1]; own = true; }
+  else if (value === 0 && secs.length >= 3 && secs[2] !== '') sec = secs[2];
+  let color;
+  sec = sec.replace(/\[\$([^\]-]*)(?:-[^\]]*)?\]/g, (_m, sym) => '"' + sym + '"')
+    .replace(/\[([A-Za-z]+)\]/g, (m, name) => { const c = PATTERN_COLORS[name.toLowerCase()]; if (c) { color = c; return ''; } return /^h+$|^m+$|^s+$/i.test(name) ? name : ''; });
+  const toks = patternTokens(sec);
+  if (toks.some((t) => t.dt)) return {t: Number.isFinite(value) && Math.abs(value) < 3e6 ? formatDate(value, toks) : generalNumber(value), ...(color ? {c: color} : {})};
+  const pct = toks.some((t) => t.lit?.includes('%'));
+  let v = Math.abs(value) * (pct ? Math.pow(100, toks.reduce((n, t) => n + (t.lit?.split('%').length - 1 || 0), 0)) : 1);
+  const num = toks.find((t) => t.num);
+  let text = toks.map((t) => t.lit ?? (t.num ? formatDigits(v, t.num) : '')).join('');
+  if (!num) text = toks.map((t) => t.lit ?? '').join('');
+  const zero = !num || !/[1-9]/.test(formatDigits(v, num.num));
+  if (value < 0 && !own && !zero) text = '-' + text;
+  return {t: text, ...(color ? {c: color} : {})};
+}
+/** The Excel number format code of a cell's style (for .xlsx files). */
+export function excelFormat(style = {}, hint = null) {
+  const n = style.n ?? (style.ty === 'date' ? 'date' : null) ?? hint?.hint ?? null;
+  const d = style.d;
+  const dec = (k) => k ? '.' + '0'.repeat(k) : '';
+  if (n === 'custom' && style.p) return style.p;
+  if (n === 'number') return '#,##0' + dec(d ?? 2);
+  if (n === 'percent') return '0' + dec(d ?? (style.n ? 2 : 0)) + '%';
+  if (n === 'currency') { const cur = (style.cur ?? hint?.cur ?? '$').replace(/"/g, ''); return '"' + cur + '"#,##0' + dec(d ?? 2) + ';-"' + cur + '"#,##0' + dec(d ?? 2); }
+  if (n === 'date') return 'yyyy-mm-dd';
+  if (n === 'text') return '@';
+  if (d !== undefined) return '0' + dec(d);
+  return null;
+}
 /** A value as the cell shows it, with its style and its hint: the text, and its kind (n, s, b, e). */
 export function display(value, style = {}, hint = null) {
   if (isErr(value)) return {t: value.code, k: 'e'};
+  if (style.n === 'custom' && style.p && typeof value === 'number') { const f = formatPattern(value, style.p); return {t: f.t, k: 'n', ...(f.c ? {c: f.c} : {})}; }
   if (value === null || value === undefined) return {t: '', k: 's'};
   if (typeof value === 'boolean') return {t: value ? 'TRUE' : 'FALSE', k: 'b'};
   if (typeof value === 'string') return {t: value, k: 's'};
@@ -913,13 +1425,97 @@ export function display(value, style = {}, hint = null) {
   if (n === 'date') return Number.isFinite(value) && Math.abs(value) < 3e6 ? {t: serialDate(value), k: 'n'} : {t: generalNumber(value), k: 'n'};
   return {t: d !== undefined ? grouped(value, d).replace(/,/g, '') : generalNumber(value), k: 'n'};
 }
-/** What clients draw: {tabId: {A1: {t, k}}} for every cell with a value. */
-export function computedView(sheet) {
-  const {values, hints} = computeSheet(sheet);
+/** Why a cell shows an error, in a sentence: where it began and what went wrong. */
+export function errorWhy(sheet, tab, key, value) {
+  const why = value.why || ERROR_HELP[value.code] || '';
+  if (!value.at || (value.at.tab === tab.id && value.at.cell === key)) return {why};
+  const from = sheet.tabs.find((t) => t.id === value.at.tab);
+  const where = (from && from !== tab ? quoteName(from.name) : '') + value.at.cell;
+  return {why: 'It reads ' + where + ', which shows ' + value.code + '. ' + why, src: where};
+}
+const interpolate = (a, b, t) => {
+  const p = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+  const x = p(a), y = p(b);
+  return '#' + x.map((v, i) => Math.round(v + (y[i] - v) * t).toString(16).padStart(2, '0')).join('');
+};
+/**
+ * The conditional formats of a tab, applied: {A1: {f, c, b, i, s}} for each cell a rule matches.
+ * Rules go in order; the first that matches a cell gives its look (a colour scale only fills).
+ */
+export function ruleLooks(sheet, tab, computed) {
+  const out = {};
+  const vals = computed.values[tab.id] ?? {};
+  for (const rule of tab.cf ?? []) {
+    const range = parseRange(rule.range);
+    if (!range || (range.r2 - range.r1 + 1) * (range.c2 - range.c1 + 1) > 50000) continue;
+    const cells = [];
+    for (let r = range.r1; r <= Math.min(range.r2, tab.rows - 1); r++) for (let c = range.c1; c <= Math.min(range.c2, tab.cols - 1); c++) cells.push({c, r, key: addr(c, r), v: vals[addr(c, r)] ?? null});
+    const nums = cells.map((x) => x.v).filter((v) => typeof v === 'number');
+    const operand = (raw, x) => {
+      if (raw[0] === '=') return computed.evalAt(tab, offsetFormula(raw, x.c - range.c1, x.r - range.r1), x.c, x.r);
+      return literal(raw).v;
+    };
+    let test;
+    if (rule.type === 'scale') {
+      if (!nums.length) continue;
+      const lo = Math.min(...nums), hi = Math.max(...nums), [c1, c2, c3] = rule.colors;
+      for (const x of cells) {
+        if (typeof x.v !== 'number' || out[x.key]) continue;
+        const t = hi === lo ? 1 : (x.v - lo) / (hi - lo);
+        out[x.key] = {f: c3 ? (t < 0.5 ? interpolate(c1, c2, t * 2) : interpolate(c2, c3, (t - 0.5) * 2)) : interpolate(c1, c2, t)};
+      }
+      continue;
+    }
+    if (rule.type === 'top' || rule.type === 'bottom') {
+      const sorted = [...nums].sort((a, b) => rule.type === 'top' ? b - a : a - b);
+      const edge = sorted[Math.min(sorted.length, rule.count) - 1];
+      test = (x) => typeof x.v === 'number' && (rule.type === 'top' ? x.v >= edge : x.v <= edge);
+    } else if (rule.type === 'duplicate') {
+      const seen = new Map();
+      for (const x of cells) if (x.v !== null && x.v !== '' && !isErr(x.v)) { const k = typeof x.v === 'string' ? 's' + x.v.toLowerCase() : typeof x.v + x.v; seen.set(k, (seen.get(k) ?? 0) + 1); }
+      test = (x) => x.v !== null && x.v !== '' && !isErr(x.v) && seen.get(typeof x.v === 'string' ? 's' + x.v.toLowerCase() : typeof x.v + x.v) > 1;
+    } else if (rule.type === 'empty') test = (x) => x.v === null || x.v === '';
+    else if (rule.type === 'not_empty') test = (x) => x.v !== null && x.v !== '';
+    else if (rule.type === 'error') test = (x) => isErr(x.v);
+    else if (rule.type === 'formula') test = (x) => { const v = operand(rule.formula, x); return !isErr(v) && toBool(v) === true; };
+    else if (rule.type === 'contains' || rule.type === 'not_contains') {
+      test = (x) => { const v = operand(rule.value, x); const has = x.v !== null && !isErr(x.v) && toStr(x.v).toLowerCase().includes(toStr(v).toLowerCase()); return rule.type === 'contains' ? has : !has && x.v !== null; };
+    } else {
+      test = (x) => {
+        if (x.v === null || x.v === '' || isErr(x.v)) return false;
+        const a = operand(rule.value, x);
+        if (isErr(a)) return false;
+        if (rule.type === 'between' || rule.type === 'not_between') {
+          const b = operand(rule.value2, x);
+          if (isErr(b)) return false;
+          const lo = compare(a, b) <= 0 ? a : b, hi = lo === a ? b : a;
+          const inside = rank(x.v) === rank(lo) && compare(x.v, lo) >= 0 && compare(x.v, hi) <= 0;
+          return rule.type === 'between' ? inside : !inside;
+        }
+        if (rank(x.v) !== rank(a ?? 0)) return rule.type === 'ne';
+        const c = compare(x.v, a);
+        return rule.type === 'gt' ? c > 0 : rule.type === 'gte' ? c >= 0 : rule.type === 'lt' ? c < 0 : rule.type === 'lte' ? c <= 0 : rule.type === 'eq' ? c === 0 : c !== 0;
+      };
+    }
+    for (const x of cells) if (!out[x.key] && test(x)) out[x.key] = rule.s;
+  }
+  return out;
+}
+/**
+ * What clients draw: {tabId: {A1: {t, k, why?, src?, c?, x?}}} for every cell with a value: the
+ * text, its kind (n number, s text, b boolean, e error), why an error (and the cell it began in),
+ * the colour of a [Red] pattern, and x the look of a conditional format.
+ */
+export function computedView(sheet, computed = computeSheet(sheet)) {
+  const {values, hints} = computed;
   const out = {};
   for (const tab of sheet.tabs) {
     const row = {};
-    for (const [key, v] of Object.entries(values[tab.id] ?? {})) row[key] = display(v, tab.cells[key] ?? {}, hints[tab.id]?.[key]);
+    for (const [key, v] of Object.entries(values[tab.id] ?? {})) {
+      row[key] = display(v, tab.cells[key] ?? {}, hints[tab.id]?.[key]);
+      if (isErr(v)) Object.assign(row[key], errorWhy(sheet, tab, key, v));
+    }
+    if (tab.cf?.length) for (const [key, look] of Object.entries(ruleLooks(sheet, tab, computed))) row[key] = {...(row[key] ?? {t: '', k: 's'}), x: look};
     out[tab.id] = row;
   }
   return out;
@@ -947,6 +1543,26 @@ function rewriteFormulas(sheet, fn) {
       if (changed) tab.cells[key] = {...cell, v: ('=' + out + cell.v.slice(1).slice(at)).slice(0, MAX_INPUT)};
     }
   }
+}
+/**
+ * A formula moved by dc columns and dr rows, as copy and paste moves it: its relative references
+ * follow ($ parts stay), and one pushed off the sheet becomes #REF!.
+ */
+export function offsetFormula(raw, dc, dr) {
+  if (typeof raw !== 'string' || raw[0] !== '=' || (!dc && !dr)) return raw;
+  let toks;
+  try { toks = tokenize(raw.slice(1)); } catch { return raw; }
+  const src = raw.slice(1);
+  let out = '', at = 0;
+  for (const tk of toks) {
+    if (tk.t !== 'ref') continue;
+    const move = (p) => ({...p, c: p.ac ? p.c : p.c + dc, r: tk.cols || p.ar ? p.r : p.r + dr});
+    const a = move(tk.a), b = tk.b ? move(tk.b) : null;
+    const off = [a, b].some((p) => p && (p.c < 0 || p.c >= MAX_COLS || (!tk.cols && (p.r < 0 || p.r >= MAX_ROWS))));
+    out += src.slice(at, tk.s) + (off ? '#REF!' : tk.prefix + partText(a, tk.cols) + (b ? ':' + partText(b, tk.cols) : ''));
+    at = tk.e;
+  }
+  return ('=' + out + src.slice(at)).slice(0, MAX_INPUT);
 }
 const pointsAt = (tk, own, target) => (tk.sheet === null ? own : null) === target || (tk.sheet !== null && tk.sheet.toLowerCase() === target.name.toLowerCase());
 
@@ -993,24 +1609,34 @@ export function shiftTab(sheet, tab, axis, at, count) {
   tab.cells = cells;
   // Charts follow their data: the range grows, shrinks or moves like a formula's range, and a
   // chart whose whole range was deleted goes with it; the anchor cell moves with its cell.
+  const shiftRange = (text) => {
+    const [s1, s2 = s1] = String(text ?? '').split(':');
+    const p1 = parseAddr(s1), p2 = parseAddr(s2);
+    if (!p1 || !p2) return text;
+    const lo = Math.min(p1[key], p2[key]), hi = Math.max(p1[key], p2[key]);
+    let nlo = move(lo), nhi = move(hi);
+    if (count < 0) {
+      if (nlo === null) nlo = at;
+      if (nhi === null) nhi = at - 1;
+      if (nlo > nhi) return null;
+    } else if (nhi >= limit) nhi = limit - 1;
+    const a = {...p1, [key]: nlo}, b = {...p2, [key]: nhi};
+    return addr(Math.min(a.c, b.c), Math.min(a.r, b.r)) + ':' + addr(Math.max(a.c, b.c), Math.max(a.r, b.r));
+  };
   if (Array.isArray(tab.charts)) {
     tab.charts = tab.charts.flatMap((ch) => {
-      const [s1, s2 = s1] = String(ch.range ?? '').split(':');
-      const p1 = parseAddr(s1), p2 = parseAddr(s2);
-      if (!p1 || !p2) return [ch];
-      const lo = Math.min(p1[key], p2[key]), hi = Math.max(p1[key], p2[key]);
-      let nlo = move(lo), nhi = move(hi);
-      if (count < 0) {
-        if (nlo === null) nlo = at;
-        if (nhi === null) nhi = at - 1;
-        if (nlo > nhi) return [];
-      } else if (nhi >= limit) nhi = limit - 1;
-      const a = {...p1, [key]: nlo}, b = {...p2, [key]: nhi};
-      const next = {...ch, range: addr(Math.min(a.c, b.c), Math.min(a.r, b.r)) + ':' + addr(Math.max(a.c, b.c), Math.max(a.r, b.r))};
+      const range = shiftRange(ch.range);
+      if (range === null) return [];
+      const next = {...ch, range};
       const pa = parseAddr(String(ch.at ?? ''));
       if (pa) { const v = move(pa[key]); pa[key] = v === null ? at : Math.min(v, limit - 1); next.at = addr(pa.c, pa.r); }
       return [next];
     });
+  }
+  // Conditional formats follow their cells the same way; a rule whose cells were all deleted goes.
+  if (Array.isArray(tab.cf)) {
+    tab.cf = tab.cf.flatMap((rule) => { const range = shiftRange(rule.range); return range === null ? [] : [{...rule, range}]; });
+    if (!tab.cf.length) delete tab.cf;
   }
   if (axis === 'col') {
     const widths = {};
@@ -1129,6 +1755,83 @@ function updateChart(tab, id, change) {
   return next;
 }
 
+/**
+ * The rows of a range sorted by its columns (by: [{col: 'B' or index, desc}]); header keeps the
+ * first row in place. Whole cells move (values and looks) inside the range's columns, and a moved
+ * formula's relative references follow it, as in a spreadsheet. Empty keys go last.
+ */
+export function sortRange(sheet, tab, range, by, header = false) {
+  const keys = (Array.isArray(by) ? by : [by]).filter(Boolean).slice(0, 5).map((k) => {
+    const c = typeof k.col === 'number' ? k.col : colIndex(String(k.col ?? k.column ?? '').trim());
+    if (c < range.c1 || c > range.c2) throw bad('sort by a column inside the range (' + colName(range.c1) + ' to ' + colName(range.c2) + ').');
+    return {c, desc: k.desc === true || k.order === 'desc' || k.order === 'descending'};
+  });
+  if (!keys.length) throw bad('sort needs by: [{column: "B", desc: false}].');
+  const r0 = range.r1 + (header ? 1 : 0);
+  if (r0 >= range.r2 + 1) return;
+  if ((range.r2 - r0 + 1) * (range.c2 - range.c1 + 1) > MAX_CELLS) throw bad('That range is too big to sort.');
+  const values = computeSheet(sheet).values[tab.id] ?? {};
+  const rows = [];
+  for (let r = r0; r <= range.r2; r++) {
+    const cells = [];
+    for (let c = range.c1; c <= range.c2; c++) cells.push(tab.cells[addr(c, r)]);
+    rows.push({r, cells, keys: keys.map((k) => { const v = values[addr(k.c, r)]; return v === undefined || v === '' || isErr(v) ? null : v; })});
+  }
+  rows.sort((x, y) => {
+    for (let i = 0; i < keys.length; i++) {
+      const a = x.keys[i], b = y.keys[i];
+      if (a === null && b === null) continue;
+      if (a === null) return 1;
+      if (b === null) return -1;
+      const c = compare(a, b) * (keys[i].desc ? -1 : 1);
+      if (c) return c;
+    }
+    return x.r - y.r;
+  });
+  rows.forEach((row, i) => {
+    const r = r0 + i;
+    row.cells.forEach((cell, j) => {
+      const key = addr(range.c1 + j, r);
+      if (!cell) { delete tab.cells[key]; return; }
+      tab.cells[key] = cell.v && cell.v[0] === '=' ? {...cell, v: offsetFormula(cell.v, 0, r - row.r)} : cell;
+    });
+  });
+}
+/**
+ * Cells copied from one range to another of a tab, as copy and paste (or fill down) does: the
+ * source repeats over the target, values and looks, formulas moved with their references.
+ * -> the range written.
+ */
+export function copyRange(sheet, tab, from, to, source = tab) {
+  const w = from.c2 - from.c1 + 1, h = from.r2 - from.r1 + 1;
+  const tw = Math.max(w, Math.floor((to.c2 - to.c1 + 1) / w) * w), th = Math.max(h, Math.floor((to.r2 - to.r1 + 1) / h) * h);
+  const out = {c1: to.c1, r1: to.r1, c2: Math.min(MAX_COLS - 1, to.c1 + tw - 1), r2: Math.min(MAX_ROWS - 1, to.r1 + th - 1)};
+  if ((out.c2 - out.c1 + 1) * (out.r2 - out.r1 + 1) > MAX_CELLS) throw bad('That range is too big.');
+  const snapshot = {};
+  for (let r = from.r1; r <= from.r2; r++) for (let c = from.c1; c <= from.c2; c++) snapshot[addr(c, r)] = source.cells[addr(c, r)];
+  for (let r = out.r1; r <= out.r2; r++) for (let c = out.c1; c <= out.c2; c++) {
+    const sc = from.c1 + (c - out.c1) % w, sr = from.r1 + (r - out.r1) % h;
+    const cell = snapshot[addr(sc, sr)];
+    const key = addr(c, r);
+    if (!cell) { delete tab.cells[key]; continue; }
+    tab.cells[key] = cell.v && cell.v[0] === '=' ? {...cell, v: offsetFormula(cell.v, c - sc, r - sr)} : {...cell};
+  }
+  tab.rows = Math.max(tab.rows, out.r2 + 1); tab.cols = Math.max(tab.cols, out.c2 + 1);
+  return out;
+}
+function addRule(tab, input) {
+  if ((tab.cf ?? []).length >= MAX_RULES) throw bad('A tab holds at most ' + MAX_RULES + ' conditional format rules.');
+  const rule = cleanRule(input);
+  if (!rule) throw bad('A rule needs a range and a type (' + RULE_TYPES.join(', ') + '), with value (and value2 for between), formula, or count as its type needs.');
+  if ((tab.cf ?? []).some((r) => r.id === rule.id)) rule.id = ruleId();
+  tab.cf = [...(tab.cf ?? []), rule];
+  return rule;
+}
+function setFreeze(tab, rows, cols) {
+  const next = cleanFreeze({rows: rows ?? tab.freeze?.rows ?? 0, cols: cols ?? tab.freeze?.cols ?? 0});
+  if (next) tab.freeze = next; else delete tab.freeze;
+}
+
 // ------------------------------------------------------------------------- ops
 
 /**
@@ -1142,8 +1845,13 @@ function updateChart(tab, id, change) {
  *   {op: width, tab, col, w}, {op: extent, tab, rows, cols} (the grid grows)
  *   {op: insert_rows|delete_rows, tab, at (row number), count}, {op: insert_cols|delete_cols, tab, at (letter), count}
  *   {op: add_tab, id?, name, after?}, {op: rename_tab, tab, name}, {op: delete_tab, tab}, {op: move_tab, tab, to (index)}
+ *   {op: freeze, tab, rows, cols}, {op: grid, tab, show}
+ *   {op: add_rule, tab, rule: {id?, range, type, value, value2, formula, count, colors, s}}, {op: update_rule, tab, rule (full)}, {op: delete_rule, tab, rule (id)}
+ *   {op: sort, tab, range, by: [{col, desc}], header}, {op: copy, tab, from, to, fromTab?}
+ *   {op: paste, tab, at, from?, rows}  raw inputs from `at`; formulas move from `from` (where they were copied) to `at`
  */
-const EDITOR_OPS = new Set(['set', 'style', 'borders', 'add_chart', 'update_chart', 'delete_chart', 'clear', 'width', 'extent', 'insert_rows', 'delete_rows', 'insert_cols', 'delete_cols', 'add_tab', 'rename_tab', 'delete_tab', 'move_tab']);
+const EDITOR_OPS = new Set(['set', 'style', 'borders', 'add_chart', 'update_chart', 'delete_chart', 'clear', 'width', 'extent', 'insert_rows', 'delete_rows', 'insert_cols', 'delete_cols', 'add_tab', 'rename_tab', 'delete_tab', 'move_tab',
+  'freeze', 'grid', 'add_rule', 'update_rule', 'delete_rule', 'sort', 'copy', 'paste']);
 export function applyEditorOps(sheet, ops) {
   if (!Array.isArray(ops) || ops.length > 2000) throw bad('Send 1 to 2000 ops.');
   for (const op of ops) {
@@ -1167,6 +1875,8 @@ export function applyEditorOps(sheet, ops) {
         if (!(k in s)) continue;
         if (s[k] === null || s[k] === false) change[k] = null;
         else if (k === 'opts') { const o = cleanOptions(s[k]); change[k] = o.length ? o : null; }
+        else if (k === 'p') change.p = cleanPattern(s.p) || null;
+        else if (k === 'n' && s.n === 'custom') change.n = 'custom';
         else change[k] = cleanStyle({[k]: s[k]})[k] ?? null;
       }
       styleRange(tab, range, change);
@@ -1202,6 +1912,34 @@ export function applyEditorOps(sheet, ops) {
     } else if (op.op === 'move_tab') {
       const to = clampInt(op.to, 0, sheet.tabs.length - 1, 0);
       sheet.tabs.splice(sheet.tabs.indexOf(tab), 1); sheet.tabs.splice(to, 0, tab);
+    } else if (op.op === 'freeze') {
+      setFreeze(tab, op.rows, op.cols);
+    } else if (op.op === 'grid') {
+      if (op.show === false) tab.grid = false; else delete tab.grid;
+    } else if (op.op === 'add_rule') {
+      addRule(tab, op.rule);
+    } else if (op.op === 'update_rule') {
+      const i = (tab.cf ?? []).findIndex((r) => r.id === op.rule?.id);
+      const next = i >= 0 ? cleanRule(op.rule) : null;
+      if (next) tab.cf[i] = next;
+    } else if (op.op === 'delete_rule') {
+      tab.cf = (tab.cf ?? []).filter((r) => r.id !== op.rule);
+      if (!tab.cf.length) delete tab.cf;
+    } else if (op.op === 'sort') {
+      const range = parseRange(op.range);
+      if (range) sortRange(sheet, tab, range, op.by, op.header === true);
+    } else if (op.op === 'copy') {
+      const from = parseRange(op.from), to = parseRange(op.to);
+      const source = op.fromTab ? findTab(sheet, op.fromTab) : tab;
+      if (from && to && source) copyRange(sheet, tab, from, to, source);
+    } else if (op.op === 'paste') {
+      const at = parseAddr(op.at), from = parseAddr(op.from ?? op.at);
+      if (!at || !Array.isArray(op.rows)) continue;
+      const rows = op.rows.slice(0, MAX_ROWS).map((row, i) => (Array.isArray(row) ? row : []).slice(0, MAX_COLS).map((v, j) => {
+        const raw = rawOf(v);
+        return from && raw[0] === '=' ? offsetFormula(raw, at.c - from.c, at.r - from.r) : raw;
+      }));
+      writeRows(tab, at.c, at.r, rows.map((row) => row.slice(0, Math.max(0, MAX_COLS - at.c))).slice(0, Math.max(0, MAX_ROWS - at.r)));
     } else throw bad('Unknown op "' + op.op + '".');
   }
   return guard(sheet);
@@ -1273,7 +2011,13 @@ export function applyAgentOps(sheet, ops) {
         if (op.color !== undefined) { const c = cleanColor(op.color); if (op.color && !c) throw bad('color is #rrggbb.'); change.c = c; }
         if (op.fill !== undefined) { const c = cleanColor(op.fill); if (op.fill && !c) throw bad('fill is #rrggbb.'); change.f = c; }
         if (op.align !== undefined) change.a = ['center', 'right'].includes(op.align) ? op.align : op.align === 'left' ? 'left' : null;
-        if (op.number !== undefined) { if (!NUMBER_FORMATS.includes(op.number)) throw bad('number is ' + NUMBER_FORMATS.join(', ') + '.'); change.n = op.number === 'general' ? null : op.number; }
+        if (op.strike !== undefined) change.s = op.strike === true ? true : null;
+        if (op.wrap !== undefined) change.w = op.wrap === true ? true : null;
+        if (op.number !== undefined) { if (!NUMBER_FORMATS.includes(op.number)) throw bad('number is ' + NUMBER_FORMATS.join(', ') + '.'); if (op.number === 'custom' && !cleanPattern(op.pattern)) throw bad('number custom needs a pattern, as "#,##0.0".'); change.n = op.number === 'general' ? null : op.number; }
+        if (op.pattern !== undefined) {
+          const pat = cleanPattern(op.pattern);
+          if (pat) { change.n = 'custom'; change.p = pat; } else if (op.number === undefined) { change.n = null; change.p = null; }
+        }
         if (op.decimals !== undefined) change.d = op.decimals === null ? null : clampInt(op.decimals, 0, 8, 2);
         if (op.currency !== undefined) change.cur = typeof op.currency === 'string' && op.currency.trim() ? op.currency.trim().slice(0, 4) : null;
         if (Object.keys(change).length) styleRange(tab, range, change);
@@ -1296,7 +2040,34 @@ export function applyAgentOps(sheet, ops) {
         if (!(tab.charts ?? []).some((c) => c.id === op.chart)) throw bad('no chart "' + (op.chart ?? '') + '" on this tab.');
         tab.charts = tab.charts.filter((c) => c.id !== op.chart);
         if (!tab.charts.length) delete tab.charts;
-      } else throw bad('op must be set_cells, set_range, clear, insert_rows, delete_rows, insert_cols, delete_cols, add_tab, rename_tab, delete_tab, format, set_type, add_chart or delete_chart.');
+      } else if (kind === 'update_chart') {
+        if (!updateChart(tab, op.chart, {range: op.range, type: op.chart_type ?? op.type, title: op.title, at: op.anchor, w: op.width, h: op.height})) throw bad('no chart "' + (op.chart ?? '') + '" on this tab.');
+        touched.push(where('chart ' + op.chart));
+      } else if (kind === 'freeze') {
+        setFreeze(tab, op.rows ?? 0, op.cols ?? 0);
+        touched.push(where('frozen ' + (tab.freeze?.rows ?? 0) + ' rows, ' + (tab.freeze?.cols ?? 0) + ' columns'));
+      } else if (kind === 'gridlines') {
+        if (op.show === false) tab.grid = false; else delete tab.grid;
+        touched.push(where('gridlines ' + (op.show === false ? 'hidden' : 'shown')));
+      } else if (kind === 'add_rule') {
+        const rule = addRule(tab, {range: op.range, type: op.rule ?? op.when, value: op.value, value2: op.value2, formula: op.formula, count: op.count, colors: op.colors,
+          s: {f: op.fill, c: op.color, b: op.bold, i: op.italic, s: op.strike}});
+        touched.push(where(rule.range) + ' (rule ' + rule.id + ')');
+      } else if (kind === 'delete_rule') {
+        if (!(tab.cf ?? []).some((r) => r.id === op.rule)) throw bad('no rule "' + (op.rule ?? '') + '" on this tab (read gives the ids).');
+        tab.cf = tab.cf.filter((r) => r.id !== op.rule);
+        if (!tab.cf.length) delete tab.cf;
+      } else if (kind === 'sort') {
+        const range = parseRange(op.range);
+        if (!range) throw bad('range is A1:C9.');
+        sortRange(sheet, tab, range, op.by, op.header === true);
+        touched.push(where(op.range));
+      } else if (kind === 'copy') {
+        const from = parseRange(op.from), to = parseRange(op.to ?? op.range);
+        if (!from || !to) throw bad('copy needs from (A2:C2) and to (A3:C20).');
+        const out = copyRange(sheet, tab, from, to);
+        touched.push(where(addr(out.c1, out.r1) + ':' + addr(out.c2, out.r2)));
+      } else throw bad('op must be set_cells, set_range, clear, copy, sort, insert_rows, delete_rows, insert_cols, delete_cols, add_tab, rename_tab, delete_tab, format, set_type, add_chart, update_chart, delete_chart, add_rule, delete_rule, freeze or gridlines.');
     } catch (error) {
       throw bad('Edit ' + (k + 1) + ': ' + error.message);
     }
@@ -1323,9 +2094,20 @@ const styleNote = (cell) => {
   if (cell.a) parts.push(cell.a);
   if (cell.bd) parts.push('borders ' + cell.bd);
   if (cell.ty) parts.push(cell.ty + (cell.opts ? ' [' + cell.opts.join(', ') + ']' : ''));
-  if (cell.n) parts.push(cell.n + (cell.d !== undefined ? ' ' + cell.d + 'dp' : '') + (cell.cur ? ' ' + cell.cur : ''));
+  if (cell.s) parts.push('strike');
+  if (cell.w) parts.push('wrap');
+  if (cell.n) parts.push((cell.n === 'custom' ? 'pattern ' + JSON.stringify(cell.p) : cell.n) + (cell.d !== undefined ? ' ' + cell.d + 'dp' : '') + (cell.cur ? ' ' + cell.cur : ''));
   return parts.length ? ' {' + parts.join(', ') + '}' : '';
 };
+const RULE_WORDS = {gt: '>', gte: '>=', lt: '<', lte: '<=', eq: '=', ne: '<>'};
+/** A conditional format rule in a line: its id, cells, test and look. */
+export function ruleText(rule) {
+  const test = RULE_WORDS[rule.type] ? rule.type + ' ' + rule.value : rule.type === 'between' || rule.type === 'not_between' ? rule.type + ' ' + rule.value + ' and ' + rule.value2
+    : rule.type === 'contains' || rule.type === 'not_contains' ? rule.type + ' "' + rule.value + '"' : rule.type === 'formula' ? 'formula ' + rule.formula
+    : rule.type === 'top' || rule.type === 'bottom' ? rule.type + ' ' + rule.count : rule.type === 'scale' ? 'scale ' + rule.colors.join(' > ') : rule.type;
+  const look = rule.s ? Object.entries(rule.s).map(([k, v]) => ({f: 'fill ', c: 'color ', b: 'bold', i: 'italic', s: 'strike'})[k] + (v === true ? '' : v)).join(', ') : '';
+  return rule.id + ' ' + rule.range + ' ' + test + (look ? ' {' + look + '}' : '');
+}
 /**
  * The agent's view of a sheet: per tab, one line per row with each cell's address and raw input,
  * the computed value after => for formulas, and its format in braces.
@@ -1354,7 +2136,9 @@ export function readView(sheet, maxCells = 4000) {
     }
     const widths = Object.entries(tab.widths).map(([c, w]) => c + '=' + w).join(' ');
     const charts = (tab.charts ?? []).map((ch) => ch.id + ' ' + ch.type + ' of ' + ch.range + ' at ' + ch.at + (ch.title ? ' "' + ch.title + '"' : ''));
-    return {tab: tab.name, used: used ? 'A1:' + addr(used.c2, used.r2) : 'empty', ...(widths ? {widths} : {}), ...(charts.length ? {charts} : {}), cells: lines.join('\n') + (cut ? '\n(more cells not shown: read a smaller sheet or ask for a range)' : '')};
+    const rules = (tab.cf ?? []).map(ruleText);
+    return {tab: tab.name, used: used ? 'A1:' + addr(used.c2, used.r2) : 'empty', ...(tab.freeze ? {frozen: tab.freeze.rows + ' rows, ' + tab.freeze.cols + ' columns'} : {}), ...(tab.grid === false ? {gridlines: 'hidden'} : {}),
+      ...(widths ? {widths} : {}), ...(charts.length ? {charts} : {}), ...(rules.length ? {rules} : {}), cells: lines.join('\n') + (cut ? '\n(more cells not shown: read a smaller sheet or ask for a range)' : '')};
   });
 }
 
@@ -1830,7 +2614,7 @@ export function createKind({service, where, ask, comments, fetch: fetchImpl} = {
           if (args.title) view = await store().rename(id, args.title);
           // The formulas it wrote, computed: the agent sees its errors at once.
           const errors = [];
-          if (computed) for (const tab of computed.sheet.tabs) for (const [key, shown] of Object.entries(computed.values[tab.id])) if (shown.k === 'e' && errors.length < 20) errors.push(quoteName(tab.name) + key + ' ' + tab.cells[key]?.v + ' => ' + shown.t);
+          if (computed) for (const tab of computed.sheet.tabs) for (const [key, shown] of Object.entries(computed.values[tab.id])) if (shown.k === 'e' && errors.length < 20) errors.push(quoteName(tab.name) + key + ' ' + tab.cells[key]?.v + ' => ' + shown.t + (shown.why ? ': ' + shown.why : ''));
           return sheetResult(view, {changed: touched.slice(0, 50), ...(errors.length ? {errors} : {})});
         }
         if (args.action === 'reply') {

@@ -250,7 +250,7 @@ test('the sheet tool: create, read, edit, reply', async (t) => {
   const edited = await tool.execute({action: 'edit', id: made.artifact.id, label: 'More', ops: [{op: 'set_cells', tab: 'Q1', cells: {C1: '=1/0'}}]}, exec);
   assert.equal(edited.artifact.version, 2);
   assert.equal(edited.artifact.label, 'More');
-  assert.deepEqual(edited.errors, ["'Q1'!C1 =1/0 => #DIV/0!"]);
+  assert.deepEqual(edited.errors, ["'Q1'!C1 =1/0 => #DIV/0!: It divides by zero: the divisor is 0 or an empty cell."]);
   await assert.rejects(tool.execute({action: 'edit', id: made.artifact.id, ops: [{op: 'bogus'}]}, exec), /Edit 1: op must be/);
   const replied = await tool.execute({action: 'reply', id: made.artifact.id, comment: 'c1', text: 'Done', resolve: true}, exec);
   assert.equal(replied.comment.resolved, true);
