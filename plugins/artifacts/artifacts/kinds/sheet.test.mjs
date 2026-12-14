@@ -9,7 +9,8 @@ import {apply as applyMemory} from '../../../projects/project-memory/index.js';
 import {apply} from '../index.js';
 import {renderArtifact} from '../render.js';
 import {writeZip} from '../zip.js';
-import {applyAgentOps, applyEditorOps, chartData, chartSvg, colIndex, colName, computedView, createKind, display, fetchGoogleCsv, googleCsvUrl, importIntoSheet, importTabs, parseDelimited, parseSheet, readView, sheetFromTabs, sheetPage, sheetPreview, sheetText} from './sheet.js';
+import {readXlsx} from '../xlsx.js';
+import {applyAgentOps, applyEditorOps, chartData, chartSvg, cleanStops, colIndex, colName, computedView, createKind, display, ERROR_HELP, excelFormula, explainCell, fetchGoogleCsv, formatPattern, FUNCTION_HELP, FUNCTION_NAMES, googleCsvUrl, importIntoSheet, importTabs, offsetFormula, parseDelimited, parseSheet, readView, sheetCsv, sheetFromTabs, sheetPage, sheetPreview, sheetText, sheetXlsx} from './sheet.js';
 
 const values = (sheet, tab = 0) => Object.fromEntries(Object.entries(computedView(sheet)[sheet.tabs[tab].id]).map(([k, v]) => [k, v.t]));
 
@@ -182,7 +183,8 @@ async function world(t) {
     const response = await routes.get(url.pathname).fetch(new Request(url, input ? {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify(input)} : {}));
     return {status: response.status, body: (response.headers.get('content-type') ?? '').includes('json') ? await response.json() : await response.text()};
   };
-  return {call, prompts, created, services};
+  const raw = (path) => routes.get(new URL(path, 'http://localhost').pathname).fetch(new Request(new URL(path, 'http://localhost')));
+  return {call, raw, prompts, created, services};
 }
 
 test('a sheet made on the Artifacts page: live edits, versions, comments on a cell call the agent', async (t) => {
@@ -250,7 +252,7 @@ test('the sheet tool: create, read, edit, reply', async (t) => {
   const edited = await tool.execute({action: 'edit', id: made.artifact.id, label: 'More', ops: [{op: 'set_cells', tab: 'Q1', cells: {C1: '=1/0'}}]}, exec);
   assert.equal(edited.artifact.version, 2);
   assert.equal(edited.artifact.label, 'More');
-  assert.deepEqual(edited.errors, ["'Q1'!C1 =1/0 => #DIV/0!"]);
+  assert.deepEqual(edited.errors, ["'Q1'!C1 =1/0 => #DIV/0!: It divides by zero: the divisor is 0 or an empty cell."]);
   await assert.rejects(tool.execute({action: 'edit', id: made.artifact.id, ops: [{op: 'bogus'}]}, exec), /Edit 1: op must be/);
   const replied = await tool.execute({action: 'reply', id: made.artifact.id, comment: 'c1', text: 'Done', resolve: true}, exec);
   assert.equal(replied.comment.resolved, true);
@@ -344,7 +346,8 @@ test('import: CSV, TSV and xlsx files into a sheet', () => {
     {name: 'xl/worksheets/sheet1.xml', data: '<worksheet><sheetData><row r="1"><c r="A1" t="s"><v>1</v></c><c r="B1"><v>3</v></c><c r="C1" t="s"><v>0</v></c><c r="D1" t="b"><v>0</v></c></row><row r="2"><c r="B2"><f>B1*2</f><v>6</v></c></row></sheetData></worksheet>'},
   ]);
   const tabs = importTabs({filename: 'book.xlsx', bytes: xlsx});
-  assert.deepEqual(tabs, [{name: 'Q1', rows: [['Tea', '3', "'007", 'FALSE'], ['', '=B1*2']]}]);
+  assert.deepEqual(tabs.map((t) => ({name: t.name, rows: t.rows})), [{name: 'Q1', rows: [['Tea', '3', "'007", 'FALSE'], ['', '=B1*2']]}]);
+  assert.deepEqual({looks: tabs[0].looks, freeze: tabs[0].freeze, grid: tabs[0].grid}, {looks: {}, freeze: null, grid: true});
   const sheet = sheetFromTabs([{name: 'Q1', rows: [['old']]}]);
   const r = importIntoSheet(sheet, tabs, 'new-tab');
   assert.equal(sheet.tabs[1].name, 'Q1 (2)');
@@ -438,4 +441,282 @@ test('a chart leaves out date and checkbox columns', () => {
   const sheet = sheetFromTabs([{name: 'T', rows: [['Task', 'Done', 'Due', 'Hours'], ['A', 'TRUE', '2026-03-02', 3], ['B', 'FALSE', '2026-04-20', 5]]}]);
   applyAgentOps(sheet, [{op: 'set_type', tab: 'T', range: 'B2:B3', type: 'checkbox'}, {op: 'add_chart', tab: 'T', range: 'A1:D3'}]);
   assert.deepEqual(chartData(sheet, sheet.tabs[0], sheet.tabs[0].charts[0]).series, [{name: 'Hours', values: [3, 5]}]);
+});
+
+test('more functions: maths, statistics, logic, lookups, text, dates and finance', () => {
+  const sheet = sheetFromTabs([{name: 'F', rows: [
+    ['=PRODUCT(2,3,4)', '=POWER(2,10)', '=SQRT(81)', '=ROUND(EXP(1),4)', '=ROUND(LN(10),4)', '=LOG(1000)', '=LOG(8,2)', '=ROUND(PI(),5)'],
+    ['=SIGN(-4)', '=CEILING(4.2,0.5)', '=FLOOR(4.7,2)', '=MROUND(7,3)', '=TRUNC(-4.7)', '=QUOTIENT(17,5)', '=MOD(-3,5)', '=INT(-2.5)'],
+    ['=LARGE(A1:C1,2)', '=SMALL(A1:C1,1)', '=RANK(9,A1:C1)', '=ROUND(STDEV(2,4,4,4,5,5,7,9),4)', '=STDEV.P(2,4,4,4,5,5,7,9)', '=VAR.P(1,2,3,4)', '=COUNTUNIQUE(1,2,2,"a","a")', '=MEDIAN(5,1,3,2)'],
+    ['=IFNA(NA(),"none")', '=XOR(TRUE,TRUE)', '=ISBLANK(Z99)', '=ISNUMBER("1")', '=ISTEXT("a")', '=ISERROR(1/0)', '=CHOOSE(2,"a","b","c")', '=SWITCH(3,1,"one",3,"three","other")'],
+    ['=ROW()', '=COLUMN(C9)', '=ROWS(A1:B4)', '=COLUMNS(A1:D1)', '=XLOOKUP("Q2",A8:C8,A9:C9)', '=XLOOKUP("z",A8:C8,A9:C9,"missing")', '=HLOOKUP("Q2",A8:C9,2,FALSE)', '=FIND("c","abcabc",4)'],
+    ['=SEARCH("B","abc")', '=SUBSTITUTE("a-b-c","-","+")', '=REPLACE("abcdef",2,3,"X")', '=PROPER("hello world")', '=REPT("ab",3)', '=EXACT("a","A")', '=TEXTJOIN(", ",TRUE,"a","","b")', '=VALUE("1,234.5")'],
+    ['=TEXT(1234.567,"#,##0.0")', '=TEXT(DATE(2026,12,31),"d mmm yyyy")', '=YEAR(DATE(2026,2,3))&"-"&MONTH(DATE(2026,2,3))&"-"&DAY(DATE(2026,2,3))', '=WEEKDAY(DATE(2026,12,14))', '=TEXT(EDATE(DATE(2026,1,31),1),"yyyy-mm-dd")', '=TEXT(EOMONTH(DATE(2026,2,10),0),"yyyy-mm-dd")', '=DAYS(DATE(2026,3,1),DATE(2026,2,1))', '=DATEDIF(DATE(2020,5,1),DATE(2026,4,30),"Y")'],
+    ['Q1', 'Q2', 'Q3', '=NETWORKDAYS(DATE(2026,12,14),DATE(2026,12,25))', '=ROUND(PMT(0.05/12,360,300000),2)', '=ROUND(FV(0.05,10,-100),2)', '=ROUND(NPV(0.1,100,100,100),2)', '=ROUND(IRR(A10:D10),4)'],
+    [10, 20, 30, '=CONCATENATE("a","b")', '=RANK.EQ(10,A9:C9)', '=STDEV.S(1,3)', '=ROUND(PV(0.05,10,-100),2)', '=TEXT(DATEVALUE("2026-03-04"),"d/m/yyyy")'],
+    [-1000, 300, 400, 500],
+  ]}]);
+  const v = values(sheet);
+  const row = (r) => 'ABCDEFGH'.split('').map((c) => v[c + r]);
+  assert.deepEqual(row(1), ['24', '1024', '9', '2.7183', '2.3026', '3', '3', '3.14159']);
+  assert.deepEqual(row(2), ['-1', '4.5', '4', '6', '-4', '3', '2', '-3']);
+  assert.deepEqual(row(3), ['24', '9', '3', '2.1381', '2', '1.25', '3', '2.5']);
+  assert.deepEqual(row(4), ['none', 'FALSE', 'TRUE', 'FALSE', 'TRUE', 'TRUE', 'b', 'three']);
+  assert.deepEqual(row(5), ['5', '3', '4', '4', '20', 'missing', '20', '6']);
+  assert.deepEqual(row(6), ['2', 'a+b+c', 'aXef', 'Hello World', 'ababab', 'FALSE', 'a, b', '1234.5']);
+  assert.deepEqual(row(7), ['1,234.6', '31 Dec 2026', '2026-2-3', '2', '2026-02-28', '2026-02-28', '28', '5']);
+  assert.deepEqual(row(8).slice(3), ['10', '-1610.46', '1257.79', '248.69', '0.089']);
+  assert.deepEqual(row(9).slice(3), ['ab', '3', '1.414213562', '772.17', '4/3/2026']);
+  // Every function offered has a line of help, and each error code says what it means.
+  for (const name of FUNCTION_NAMES) assert.ok(FUNCTION_HELP[name], name + ' has help');
+  assert.ok(FUNCTION_NAMES.length >= 100);
+  for (const code of ['#REF!', '#DIV/0!', '#NAME?', '#VALUE!', '#CYCLE!', '#N/A', '#NUM!', '#ERROR!']) assert.ok(ERROR_HELP[code], code);
+});
+
+test('errors say why, and where they began', () => {
+  const sheet = sheetFromTabs([{name: 'E', rows: [
+    ['=1/0', '=A1+1', '=SUMM(1)', '=Total', '=VLOOKUP("x",A5:B6,2,FALSE)', '=ROUND(1,2,3)', '=Nope!A1', '="a"*2'],
+    ['=A2', '=1+', '=INDEX(A5:B6,9,1)', '=MATCH(9,A5:A6,0)', '=SQRT(-1)'],
+    [], [],
+    ['a', 1], ['b', 2],
+  ]}]);
+  const view = computedView(sheet)[sheet.tabs[0].id];
+  assert.deepEqual(view.A1, {t: '#DIV/0!', k: 'e', why: 'It divides by zero: the divisor is 0 or an empty cell.'});
+  assert.equal(view.B1.t, '#DIV/0!');
+  assert.equal(view.B1.src, 'A1');
+  assert.match(view.B1.why, /^It reads A1, which shows #DIV\/0!\. It divides by zero/);
+  assert.match(view.C1.why, /SUMM/);
+  assert.match(view.D1.why, /Total/);
+  assert.equal(view.E1.t, '#N/A');
+  assert.match(view.E1.why, /x/);
+  assert.match(view.F1.why, /ROUND takes .* arguments, not 3\./);
+  assert.equal(view.G1.t, '#REF!');
+  assert.match(view.G1.why, /Nope/);
+  assert.equal(view.H1.t, '#VALUE!');
+  assert.equal(view.A2.t, '#CYCLE!');
+  assert.equal(view.B2.t, '#ERROR!');
+  assert.equal(view.C2.t, '#REF!');
+  assert.equal(view.D2.t, '#N/A');
+  assert.equal(view.E2.t, '#NUM!');
+  for (const k of Object.keys(view)) if (view[k].k === 'e') assert.ok(view[k].why, k + ' says why');
+  assert.match(readView(sheet)[0].cells, /A1 =1\/0 => #DIV\/0!/);
+});
+
+test('number patterns: sections, colours, scaling, text and dates, as Excel writes them', () => {
+  assert.equal(formatPattern(1234.567, '#,##0.00').t, '1,234.57');
+  assert.equal(formatPattern(-1234.5, '#,##0;(#,##0)').t, '(1,235)');
+  assert.deepEqual(formatPattern(-5, '#,##0;[Red]-#,##0'), {t: '-5', c: '#c0392b'});
+  assert.equal(formatPattern(0, '#,##0;-#,##0;"none"').t, 'none');
+  assert.equal(formatPattern(0.1234, '0.0%').t, '12.3%');
+  assert.equal(formatPattern(1234567, '#,##0.0,,"M"').t, '1.2M');
+  assert.equal(formatPattern(12345, '#,##0.0,"K"').t, '12.3K');
+  assert.equal(formatPattern(1234.5, '#,##0.00 "€"').t, '1,234.50 €');
+  assert.equal(formatPattern(1234.5, '[$$]#,##0.00').t, '$1,234.50');
+  assert.equal(formatPattern(46022, 'd mmm yyyy').t, '31 Dec 2025');
+  assert.equal(formatPattern(46022.75, 'yyyy-mm-dd hh:mm').t, '2025-12-31 18:00');
+  assert.equal(formatPattern(46022, 'dddd').t, 'Wednesday');
+  assert.equal(formatPattern(12345, '0.00E+00').t, '1.23E+04');
+  const sheet = sheetFromTabs([{name: 'P', rows: [[1234.5, -20, 'x']]}]);
+  applyEditorOps(sheet, [{op: 'style', tab: sheet.tabs[0].id, range: 'A1:C1', s: {n: 'custom', p: '#,##0.0;[Red](#,##0.0)'}}]);
+  const v = computedView(sheet)[sheet.tabs[0].id];
+  assert.deepEqual([v.A1.t, v.B1.t, v.B1.c, v.C1.t], ['1,234.5', '(20.0)', '#c0392b', 'x']);
+  assert.match(readView(sheet)[0].cells, /A1 1234\.5 \{pattern "#,##0\.0;\[Red\]\(#,##0\.0\)"\}/);
+});
+
+test('conditional formats: rules colour the cells they match, the first rule wins, and they follow edits', () => {
+  const sheet = sheetFromTabs([{name: 'C', rows: [['Name', 'Score', 'Plan', 'Actual'], ['A', 90, 10, 12], ['B', 40, 10, 8], ['C', 70, 10, 10], ['D', 40, 10, ''], ['E', '=1/0', 10, 3]]}]);
+  const t = sheet.tabs[0];
+  applyAgentOps(sheet, [
+    {op: 'add_rule', tab: 'C', range: 'B2:B6', rule: 'gte', value: '80', fill: '#d9f2df', color: '#1e5631', bold: true},
+    {op: 'add_rule', tab: 'C', range: 'B2:B6', rule: 'duplicate', fill: '#fff3a3'},
+    {op: 'add_rule', tab: 'C', range: 'B2:B6', rule: 'error', fill: '#fde2e1'},
+    {op: 'add_rule', tab: 'C', range: 'A2:A6', rule: 'formula', formula: '=$D2<$C2', fill: '#fde2e1'},
+    {op: 'add_rule', tab: 'C', range: 'D2:D6', rule: 'empty', fill: '#f2f1ee'},
+    {op: 'add_rule', tab: 'C', range: 'C2:C6', rule: 'scale', colors: ['#ffffff', '#000000']},
+  ]);
+  assert.equal(t.cf.length, 6);
+  const v = computedView(sheet)[t.id];
+  assert.deepEqual(v.B2.x, {f: '#d9f2df', c: '#1e5631', b: true});
+  assert.equal(v.B3.x.f, '#fff3a3');
+  assert.equal(v.B5.x.f, '#fff3a3');
+  assert.equal(v.B4.x, undefined);
+  assert.equal(v.B6.x.f, '#fde2e1');
+  assert.equal(v.A3.x.f, '#fde2e1', 'actual under plan');
+  assert.equal(v.A2.x, undefined);
+  assert.equal(v.A5.x.f, '#fde2e1', 'an empty actual counts as 0');
+  assert.equal(v.D5.x.f, '#f2f1ee');
+  assert.ok(v.C2.x.f, 'a scale colours every number');
+  assert.match(sheetPage(sheet, {title: 'Scores'}), /background:#d9f2df/);
+  assert.match(readView(sheet)[0].rules.join('\n'), /B2:B6 gte 80 \{fill #d9f2df, color #1e5631, bold\}[\s\S]*A2:A6 formula =\$D2<\$C2/);
+  // A row inserted above moves the rules; a deleted rule is gone.
+  applyAgentOps(sheet, [{op: 'insert_rows', tab: 'C', at: 1, count: 1}]);
+  assert.equal(t.cf[0].range, 'B3:B7');
+  assert.equal(t.cf[3].formula, '=$D3<$C3');
+  applyAgentOps(sheet, [{op: 'delete_rule', tab: 'C', rule: t.cf[0].id}]);
+  assert.equal(t.cf.length, 5);
+  assert.throws(() => applyAgentOps(sheet, [{op: 'add_rule', tab: 'C', range: 'B2:B6', rule: 'between', value: '1'}]));
+  // The editor adds, changes and deletes rules by id.
+  applyEditorOps(sheet, [{op: 'add_rule', tab: t.id, rule: {id: 'mine', range: 'A1:A2', type: 'contains', value: 'Na', s: {f: '#d6eaff'}}}]);
+  assert.equal(computedView(sheet)[t.id].A2.x.f, '#d6eaff');
+  applyEditorOps(sheet, [{op: 'update_rule', tab: t.id, rule: {id: 'mine', range: 'A1:A2', type: 'not_contains', value: 'Na', s: {f: '#d6eaff'}}}]);
+  assert.equal(computedView(sheet)[t.id].A2.x, undefined);
+  applyEditorOps(sheet, [{op: 'delete_rule', tab: t.id, rule: 'mine'}]);
+  assert.equal(t.cf.some((r) => r.id === 'mine'), false);
+});
+
+test('frozen panes and gridlines, through the agent and the editor', () => {
+  const sheet = sheetFromTabs([{name: 'Z', rows: [['a', 'b'], [1, 2]]}]);
+  const t = sheet.tabs[0];
+  applyAgentOps(sheet, [{op: 'freeze', tab: 'Z', frozen_rows: 1, frozen_cols: 1}, {op: 'gridlines', tab: 'Z', show: false}]);
+  assert.deepEqual(t.freeze, {rows: 1, cols: 1});
+  assert.equal(t.grid, false);
+  assert.deepEqual([readView(sheet)[0].frozen, readView(sheet)[0].gridlines], ['1 rows, 1 columns', 'hidden']);
+  applyEditorOps(sheet, [{op: 'freeze', tab: t.id, cols: 0}, {op: 'grid', tab: t.id, show: true}]);
+  assert.deepEqual(t.freeze, {rows: 1, cols: 0});
+  assert.equal(t.grid, undefined);
+  applyEditorOps(sheet, [{op: 'freeze', tab: t.id, rows: 0}]);
+  assert.equal(t.freeze, undefined);
+  applyEditorOps(sheet, [{op: 'freeze', tab: t.id, rows: 999}]);
+  assert.equal(t.freeze.rows, 50);
+  assert.deepEqual(parseSheet(sheetText(sheet)).tabs[0].freeze, {rows: 50, cols: 0});
+});
+
+test('sort, copy and paste move formulas with their references', () => {
+  assert.equal(offsetFormula('=A1+$B$1+B$2+$C3+Data!D4+SUM(E1:E3)', 1, 2), '=B3+$B$1+C$2+$C5+Data!E6+SUM(F3:F5)');
+  assert.equal(offsetFormula('=A1', -1, 0), '=#REF!');
+  assert.equal(offsetFormula('="A1"&A1', 0, 1), '="A1"&A2');
+  const sheet = sheetFromTabs([{name: 'S', rows: [['Item', 'Qty', 'Price', 'Total'], ['b', 2, 5, '=B2*C2'], ['a', 9, 1, '=B3*C3'], ['c', '', 2, '=B4*C4'], ['d', 4, 3, '=B5*C5']]}]);
+  const t = sheet.tabs[0];
+  applyAgentOps(sheet, [{op: 'sort', tab: 'S', range: 'A1:D5', by: [{column: 'B', desc: true}], header: true}]);
+  let v = values(sheet);
+  assert.deepEqual([v.A1, v.A2, v.A3, v.A4, v.A5], ['Item', 'a', 'd', 'b', 'c'], 'an empty key goes last');
+  assert.deepEqual([t.cells.D2.v, v.D2, v.D3], ['=B2*C2', '9', '12']);
+  applyEditorOps(sheet, [{op: 'sort', tab: t.id, range: 'A2:D5', by: [{column: 'A'}]}]);
+  v = values(sheet);
+  assert.deepEqual([v.A2, v.A3, v.A4, v.A5], ['a', 'b', 'c', 'd']);
+  assert.throws(() => applyAgentOps(sheet, [{op: 'sort', tab: 'S', range: 'A2:B5', by: [{column: 'D'}]}]), /inside the range/);
+  // Copy fills a formula down a column; looks come along.
+  applyAgentOps(sheet, [{op: 'set_cells', tab: 'S', cells: {E2: '=D2*2'}}, {op: 'format', tab: 'S', range: 'E2', bold: true}, {op: 'copy', tab: 'S', from: 'E2', to: 'E3:E5'}]);
+  assert.deepEqual([t.cells.E3.v, t.cells.E5.v, t.cells.E5.b], ['=D3*2', '=D5*2', true]);
+  // The editor's copy (fill right) and paste with the cells' origin.
+  applyEditorOps(sheet, [{op: 'copy', tab: t.id, from: 'E2:E5', to: 'F2:G5'}]);
+  assert.equal(t.cells.G4.v, '=F4*2');
+  applyEditorOps(sheet, [{op: 'paste', tab: t.id, at: 'B8', from: 'D2', rows: [['=B2*C2', 'x'], ['=B3*C3', 7]]}]);
+  assert.deepEqual([t.cells.B8.v, t.cells.C8.v, t.cells.B9.v, t.cells.C9.v], ['=#REF!*A8', 'x', '=#REF!*A9', '7']);
+  applyEditorOps(sheet, [{op: 'paste', tab: t.id, at: 'F8', from: 'D2', rows: [['=B2*C2']]}]);
+  assert.equal(t.cells.F8.v, '=D8*E8');
+  applyEditorOps(sheet, [{op: 'paste', tab: t.id, at: 'H8', rows: [['=B2*C2']]}]);
+  assert.equal(t.cells.H8.v, '=B2*C2', 'without an origin, formulas are pasted as they are');
+});
+
+test('explaining a cell: its formula, the cells it reads with their labels, its error', () => {
+  const sheet = sheetFromTabs([
+    {name: 'Sales', rows: [['Month', 'Units', 'Price', 'Revenue'], ['Jan', 10, 5, '=B2*C2'], ['Feb', 20, 5, '=B3*C3'], ['Total', '=SUM(B2:B3)', '', '=SUM(D2:D3)'], ['Per unit', '', '', '=D4/B5']]},
+    {name: 'Summary', rows: [['Revenue', '=Sales!D4'], ['Bad', '=Gone!A1']]},
+  ]);
+  const ex = explainCell(sheet, 'Sales', 'D4');
+  assert.equal(ex.kind, 'formula');
+  assert.equal(ex.shown, '150');
+  assert.equal(ex.label, 'Total / Revenue');
+  assert.deepEqual(ex.refs, [{ref: 'D2:D3', tab: sheet.tabs[0].id, range: 'D2:D3', label: 'Revenue', cells: 2, filled: 2, numbers: 2, total: '150'}]);
+  assert.deepEqual(ex.functions.map((f) => f.name), ['SUM']);
+  const err = explainCell(sheet, 'Sales', 'D5');
+  assert.equal(err.error.code, '#DIV/0!');
+  assert.deepEqual(err.refs.map((r) => [r.ref, r.shown, r.formula]), [['D4', '150', '=SUM(D2:D3)'], ['B5', '', undefined]]);
+  const across = explainCell(sheet, 'Summary', 'B1');
+  assert.equal(across.refs[0].label, 'Total / Revenue');
+  assert.equal(across.refs[0].tab, sheet.tabs[0].id);
+  assert.equal(explainCell(sheet, 'Summary', 'B2').refs[0].missing, true);
+  assert.equal(explainCell(sheet, 'Sales', 'A1').kind, 'input');
+  assert.equal(explainCell(sheet, 'Sales', 'H9').kind, 'empty');
+  assert.equal(explainCell(sheet, 'Nope', 'A1'), null);
+});
+
+test('xlsx and csv out: formulas, looks, panes, rules and dropdowns that Excel reads back', () => {
+  const sheet = sheetFromTabs([{name: 'A very long tab name that Excel would refuse', rows: [['Item', 'Paid', 'Amount'], ['Tea', 'Yes', 3.5], ['Cake, "big"', 'No', -2], ['Total', '', '=SUM(C2:C3)'], ['Check', '', '=IFS(C4>0,"ok",TRUE,"no")']]}, {name: 'Other', rows: [["='A very long tab name that Excel would refuse'!C4"]]}]);
+  const t = sheet.tabs[0];
+  applyEditorOps(sheet, [
+    {op: 'style', tab: t.id, range: 'A1:C1', s: {b: true, f: '#f2f1ee'}},
+    {op: 'style', tab: t.id, range: 'C2:C4', s: {n: 'custom', p: '#,##0.00;[Red](#,##0.00)'}},
+    {op: 'style', tab: t.id, range: 'B2:B3', s: {ty: 'dropdown', opts: ['Yes', 'No']}},
+    {op: 'freeze', tab: t.id, rows: 1}, {op: 'grid', tab: t.id, show: false},
+    {op: 'add_rule', tab: t.id, rule: {range: 'C2:C3', type: 'lt', value: '0', s: {f: '#fde2e1'}}},
+    {op: 'width', tab: t.id, col: 'A', w: 180},
+  ]);
+  assert.equal(excelFormula('=IFS(A1>0;1;TRUE;2)'), '_xlfn.IFS(A1>0,1,TRUE,2)');
+  const book = readXlsx(sheetXlsx(sheet, {title: 'Shop'}), {looks: true});
+  assert.equal(book[0].name.length, 31);
+  assert.equal(book[1].rows[0][0], "='" + book[0].name + "'!C4");
+  assert.deepEqual(book[0].rows[3], ['Total', '', '=SUM(C2:C3)']);
+  assert.equal(book[0].rows[4][2], '=_xlfn.IFS(C4>0,"ok",TRUE,"no")', 'newer functions carry the prefix Excel wants');
+  assert.deepEqual(book[0].freeze, {rows: 1, cols: 0});
+  assert.equal(book[0].grid, false);
+  assert.deepEqual(book[0].lists[0].options, ['Yes', 'No']);
+  assert.equal(book[0].looks.A1.b, true);
+  assert.equal(book[0].looks.A1.fill, '#f2f1ee');
+  assert.equal(book[0].looks.C2.numFmt, '#,##0.00;[Red](#,##0.00)');
+  // Imported again, the sheet looks the same.
+  const back = sheetFromTabs([{name: 'x', rows: []}]);
+  importIntoSheet(back, importTabs({filename: 'shop.xlsx', bytes: sheetXlsx(sheet)}), 'replace');
+  const t2 = back.tabs[0];
+  assert.deepEqual([t2.cells.A1.b, t2.cells.A1.f, t2.cells.C2.p, t2.cells.B2.opts, t2.freeze, t2.grid, t2.widths.A], [true, '#f2f1ee', '#,##0.00;[Red](#,##0.00)', ['Yes', 'No'], {rows: 1, cols: 0}, false, 180]);
+  assert.equal(computedView(back)[t2.id].C3.t, '(2.00)');
+  assert.equal(t2.cells.C5.v, '=IFS(C4>0,"ok",TRUE,"no")', 'and lose it on the way in');
+  // CSV: what the cells show, quoted where needed.
+  assert.equal(sheetCsv(sheet, t.id), 'Item,Paid,Amount\r\nTea,Yes,3.50\r\n"Cake, ""big""",No,(2.00)\r\nTotal,,1.50\r\nCheck,,ok\r\n');
+  assert.equal(sheetCsv(sheetFromTabs([{name: 'e', rows: []}])), '');
+});
+
+test('routes: download, explain, the function list, Ask to fix, and the walkthrough', async (t) => {
+  const w = await world(t);
+  const made = await w.call('/api/artifacts/sheet/create', {title: 'Budget: 2026'});
+  const id = made.body.artifact.id, tab = made.body.sheet.tabs[0].id;
+  await w.call('/api/artifacts/sheet/ops', {id, ops: [{op: 'set', tab, cells: {A1: 'Rent', B1: '900', A2: 'Per day', B2: '=B1/B3'}}]});
+  const xlsx = await w.raw('/api/artifacts/sheet/export?id=' + id);
+  assert.equal(xlsx.status, 200);
+  assert.equal(xlsx.headers.get('content-disposition'), "attachment; filename=\"Budget  2026.xlsx\"; filename*=UTF-8''Budget%20%202026.xlsx");
+  assert.equal(readXlsx(Buffer.from(await xlsx.arrayBuffer()))[0].rows[1][1], '=B1/B3');
+  const csv = await w.raw('/api/artifacts/sheet/export?id=' + id + '&format=csv&tab=' + tab);
+  const csvBytes = Buffer.from(await csv.arrayBuffer());
+  assert.deepEqual([...csvBytes.subarray(0, 3)], [0xef, 0xbb, 0xbf], 'a BOM, so Excel reads UTF-8');
+  assert.equal(csvBytes.subarray(3).toString('utf8'), 'Rent,900\r\nPer day,#DIV/0!\r\n');
+  assert.equal(csv.headers.get('content-type'), 'text/csv; charset=utf-8');
+  const v1 = await w.raw('/api/artifacts/sheet/export?id=' + id + '&format=csv&version=1');
+  assert.equal((await v1.arrayBuffer()).byteLength, 3, 'version 1 is empty: only the BOM');
+  const ex = await w.call('/api/artifacts/sheet/explain?id=' + id + '&tab=' + tab + '&cell=B2');
+  assert.equal(ex.body.error.code, '#DIV/0!');
+  assert.deepEqual(ex.body.refs.map((r) => r.ref), ['B1', 'B3']);
+  assert.equal((await w.call('/api/artifacts/sheet/explain?id=' + id + '&tab=zz&cell=B2')).status, 404);
+  const fns = await w.call('/api/artifacts/sheet/functions');
+  assert.ok(fns.body.functions.some((f) => f.name === 'XLOOKUP' && /XLOOKUP\(/.test(f.help)));
+  // Ask to fix: the errors of the selection with why, and the way to go about it.
+  const fix = await w.call('/api/artifacts/sheet/ask', {id, fix: true, tab, range: 'A1:B2'});
+  assert.equal(fix.status, 200);
+  assert.match(w.prompts.at(-1).content[0].text, /Fix the errors in these cells\.\n\nSheet1!B2 =B1\/B3 shows #DIV\/0!: It divides by zero[\s\S]*Do not hide an error behind IFERROR/);
+  assert.equal((await w.call('/api/artifacts/sheet/ask', {id, fix: true, tab, range: 'A1'})).status, 400);
+  assert.equal((await w.call('/api/artifacts/sheet/ask', {id, fix: true, tab})).status, 400);
+
+  // The walkthrough: the tool stores it, the open editor reads it with the sheet.
+  const kind = createKind({service: () => w.services.get('projectKnowledge'), where: async () => ({sessionId: null, projectId: null}), ask: async () => ({}), comments: null});
+  const routes = new Map();
+  kind.routes((path, _methods, fn) => routes.set(path, fn), async (r) => r.json());
+  const sheetGet = (query) => routes.get('/api/artifacts/sheet')(null, new URL('http://x/api/artifacts/sheet?id=' + id + query));
+  const tool = kind.tool();
+  const exec = {agent: {session: {header: {id: 's1'}}}};
+  const shown = await tool.execute({action: 'guide', id, stops: [{range: 'Sheet1!B1', say: 'The rent, typed in.'}, {range: "'Sheet1'!B2:B3", say: 'Per day divides it by the days in B3, which is empty.'}]}, exec);
+  assert.equal(shown.shown, true);
+  const got = await sheetGet('');
+  assert.deepEqual(got.guide.stops, [{tab, range: 'B1', say: 'The rent, typed in.'}, {tab, range: 'B2:B3', say: 'Per day divides it by the days in B3, which is empty.'}]);
+  assert.equal(got.guide.seq, 1);
+  assert.equal((await sheetGet('&stamp=' + encodeURIComponent(got.stamp))).same, true);
+  // A new guide changes the stamp, so open editors read it.
+  await tool.execute({action: 'guide', id, stops: [{range: 'B1', say: 'Again.'}]}, exec);
+  const next = await sheetGet('&stamp=' + encodeURIComponent(got.stamp));
+  assert.equal(next.same, undefined);
+  assert.equal(next.guide.seq, 2);
+  await assert.rejects(tool.execute({action: 'guide', id, stops: [{range: 'Nope!A1', say: 'x'}]}, exec), /Stop 1: range/);
+  await assert.rejects(tool.execute({action: 'guide', id, stops: [{range: 'A1', say: ''}]}, exec), /Stop 1: say/);
+  await assert.rejects(tool.execute({action: 'guide', id, stops: []}, exec), /A guide needs stops/);
+  assert.equal(cleanStops(made.body.sheet, Array.from({length: 40}, () => ({range: 'A1', say: 'x'}))).length, 30);
+  assert.equal(cleanStops(made.body.sheet, [{range: 'A1', say: 'x'.repeat(900)}])[0].say.length, 600);
 });

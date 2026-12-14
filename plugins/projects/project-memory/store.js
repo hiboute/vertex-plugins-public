@@ -198,7 +198,8 @@ const TEXT_MIME = /^(?:text\/|image\/svg|application\/(?:json|xml))/;
 
 /**
  * What an artifact the agent publishes (the `artifact` tool, artifacts/) can be: a
- * page (HTML), a document (Markdown), an image (SVG), code, or plain text. A file
+ * page (HTML), a document (Markdown), an image (SVG), a React component, a Mermaid
+ * diagram, code, or plain text. A file
  * of any other kind (a PNG, a PDF) keeps the type of its extension: `file`.
  */
 export const ARTIFACT_TYPES = {
@@ -207,6 +208,9 @@ export const ARTIFACT_TYPES = {
   svg: {mime: 'image/svg+xml', ext: 'svg'},
   code: {mime: 'text/plain', ext: 'txt'},
   text: {mime: 'text/plain', ext: 'txt'},
+  // A React component (JSX or TSX, a default export) and a Mermaid diagram: artifacts/render.js runs them.
+  react: {mime: 'text/jsx', ext: 'jsx'},
+  mermaid: {mime: 'text/vnd.mermaid', ext: 'mmd'},
   // A Claude-style doc (artifacts/docs.js): JSON blocks the person and the agent edit live.
   doc: {mime: 'application/json', ext: 'doc.json'},
   // The other editable kinds (artifacts/kinds/): JSON the person, the agent and the apps edit.
@@ -898,7 +902,7 @@ export function createKnowledge(options = {}) {
   /** The bytes, type and file name of what a publish or an update sends. */
   async function artifactBody(input, artifact = null) {
     const type = input.type ?? artifact?.type ?? (input.path || input.base64 ? 'file' : 'markdown');
-    requireThat(type === 'file' || ARTIFACT_TYPES[type], 'Type must be html, markdown, svg, code, text, doc, slides, sheet, design, data, whiteboard or file.');
+    requireThat(type === 'file' || ARTIFACT_TYPES[type], 'Type must be html, markdown, svg, code, text, react, mermaid, doc, slides, sheet, design, data, whiteboard or file.');
     const slug = (String(input.title ?? artifact?.title ?? 'artifact').toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60)) || 'artifact';
     if (input.path) {
       requireThat(typeof input.root === 'string' && isAbsolute(input.root), 'Reading a file needs the folder of the chat.');

@@ -209,6 +209,44 @@ export function tokensCss(tokensInput) {
   return lines.join('\n') + '\n';
 }
 
+/** The WCAG contrast ratio of two #rrggbb colours (1 to 21). */
+export function contrastRatio(a, b) {
+  const lum = (hex) => {
+    const n = parseInt(hex.slice(1), 16);
+    const ch = (v) => { const c = v / 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; };
+    return 0.2126 * ch((n >> 16) & 255) + 0.7152 * ch((n >> 8) & 255) + 0.0722 * ch(n & 255);
+  };
+  const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p);
+  return (x + 0.05) / (y + 0.05);
+}
+const FG = /(^|-)(text|ink|fg|foreground|label)(-|$)|^on-/;
+const BG = /(^|-)(background|bg|surface|paper|canvas|ground)(-|$)/;
+const UI = /^(primary|link|border-strong|focus)$/;
+/**
+ * The colour pairs a design system's text is read on, in every theme, with their contrast ratio:
+ * each text colour on each background and surface (4.5:1 needed), on-x and x-foreground on x
+ * (4.5:1), and primary, link and focus on each background (3:1, for controls and large text). An
+ * accent is a highlight, often a fill under dark text, so it is not checked on its own.
+ */
+export function contrastPairs(tokensInput) {
+  const t = cleanTokens(tokensInput);
+  const out = [];
+  for (const th of t.color.themes) {
+    const val = (c) => toHex(c.value[th.id] ?? (th.id === t.color.themes[0].id ? Object.values(c.value)[0] : ''));
+    const colors = t.color.tokens.map((c) => ({name: c.name, hex: val(c)})).filter((c) => c.hex);
+    const byName = new Map(colors.map((c) => [c.name, c]));
+    const grounds = colors.filter((c) => BG.test(c.name) && !FG.test(c.name));
+    const add = (fg, bg, need) => { const ratio = Math.round(contrastRatio(fg.hex, bg.hex) * 100) / 100; out.push({theme: th.id, fg: fg.name, bg: bg.name, fgValue: fg.hex, bgValue: bg.hex, ratio, need, ok: ratio >= need}); };
+    for (const c of colors) {
+      const on = c.name.match(/^on-(.+)$/)?.[1] ?? c.name.match(/^(.+)-(foreground|fg)$/)?.[1];
+      if (on && byName.has(on) && !BG.test(on)) { add(c, byName.get(on), 4.5); continue; }
+      if (FG.test(c.name)) for (const g of grounds) add(c, g, 4.5);
+      else if (UI.test(c.name)) for (const g of grounds.filter((x) => /(^|-)(background|bg)$/.test(x.name))) add(c, g, 3);
+    }
+  }
+  return out;
+}
+
 // ----------------------------------------------------------------------------- built-in systems
 
 const BUILTIN_SPECS = [
@@ -530,7 +568,7 @@ export function createDesignSystems({home = process.env.DSH_HOME ?? join(homedir
     const components = [];
     for (const c of m.components) components.push({...c, readme: await text('components/' + c.name + '/README.md'), preview: files.some((f) => f.path === 'components/' + c.name + '/preview.html')});
     return {system: {id, name: m.name, builtin: isBuiltin(id), updatedAt: isBuiltin(id) ? null : await updatedOf(id), summary: m.summary},
-      readme: await text('README.md'), tokens, components, assets: [...assets.entries()].map(([group, f]) => ({group, files: f})), files};
+      readme: await text('README.md'), tokens, contrast: contrastPairs(tokens), components, assets: [...assets.entries()].map(([group, f]) => ({group, files: f})), files};
   }
   async function exportZip(id) {
     const m = await manifestOf(String(id ?? ''));
@@ -720,26 +758,47 @@ export function createDesignSystems({home = process.env.DSH_HOME ?? join(homedir
 
   // ------------------------------------------------------------------- the agent tool
 
-  const DESCRIPTION = 'Design systems, as in the Claude app: a folder of guidelines (README.md), tokens (tokens.json: colours, type, spacing, radius, size, border, shadow, each with a usage note), '
-    + 'components (components/<Name>/README.md with usage, props and an example, and components/<Name>/preview.html) and assets that Slides, Design, Data and Docs follow. '
+  const DESCRIPTION = 'Design systems: a folder of guidelines (README.md, the brand book), tokens (tokens.json: colours per theme, type, spacing, radius, size, border, shadow, each with a usage note), '
+    + 'components (components/<Name>/README.md and components/<Name>/preview.html; components/Cover/preview.html is the cover) and assets (assets/<Group>/: logos, pictures, fonts) that Slides, Design, Data and Docs follow. '
+    + 'Before you make or substantially change one, read its guide artifact-design-system (the skill tool, or the artifact tool with action guide) (what goes in the README, tokens, components, cover; building one from code or brand material). '
     + 'list gives them all (built-in ones, ids builtin-*, are read-only: create {name, from: <builtin id>} makes an editable copy). get {id} gives the summary, a README excerpt, token names and values and the components. '
-    + 'read {id, path} reads a file. write {id, path, content} writes a text file (README.md, components/Button/README.md, components/Button/preview.html, components/bundle.css, any text file). '
+    + 'read {id, path} reads a file. write {id, path, content} writes a text file; write {id, path, base64} a binary one (a logo, a font file copied from the source, never redrawn). '
     + 'tokens {id, tokens} replaces tokens.json: tokens is a JSON string {name, version, color: {themes: [{id, name}], tokens: [{name, value: {<themeId>: "#hex or rgba()"}, usage}]}, '
     + 'type: {fonts: [{family, file, weight, style}], families: {sans, serif, mono: CSS font stacks}, groups: [{name, family: sans|serif|mono, note, styles: [{name, fontSize, lineHeight, fontWeight, letterSpacing, sample, usage}]}]}, '
     + 'spacing|radius|size|border|shadow: {note, tokens: [{name, value, usage}]}, summary?: {colors, fonts, radius, notes}}; tokens.css and manifest.json are made from it on every save. '
-    + 'Name colour tokens by role (background, surface, text, text-muted, primary, secondary, accent, muted, border) so every kind picks them up. '
-    + 'A good design system has a README with principles and do and do not guidance, every token with its usage, and a few components each with a preview.html that inlines tokens.css in a <style data-tokens> element (it is refreshed when tokens change). '
+    + 'Name colour tokens by role (background, surface, text, text-muted, primary, on-primary, secondary, accent, muted, border) so every kind picks them up. '
+    + 'check {id} lists what to fix: text colours under 4.5:1 on their backgrounds in any theme, tokens without usage, components without a preview, a missing cover or a thin README. Run it before you say the system is done. '
     + 'create {name, from?} makes one. use {artifact, id} sets the design system of an artifact (id empty: none). When an artifact has a design system, follow it in every edit of slides, designs, docs and dashboards: its colours, fonts, radius and components.';
+
+  /** What a design system still lacks, for the agent: contrast failures, tokens without usage, components without a preview, the cover, the README. */
+  function check(it) {
+    const t = it.tokens;
+    const failing = it.contrast.filter((p) => !p.ok).map((p) => p.fg + ' on ' + p.bg + ' (' + p.theme + '): ' + p.ratio + ':1, needs ' + p.need + ':1');
+    const noUsage = [...t.color.tokens, ...GROUPS.flatMap((g) => t[g].tokens)].filter((x) => !x.usage).map((x) => x.name);
+    const issues = [];
+    if (!t.color.tokens.length) issues.push('No colour tokens: write tokens.json.');
+    if (t.color.tokens.length && !it.contrast.length) issues.push('No pair of text and background tokens to check: name them by role (text, background, surface, on-primary).');
+    if (failing.length) issues.push(failing.length + ' colour pairs under their contrast minimum.');
+    if (noUsage.length) issues.push(noUsage.length + ' tokens without a usage note.');
+    const noPreview = it.components.filter((c) => !c.preview).map((c) => c.name);
+    if (noPreview.length) issues.push('Components without preview.html: ' + noPreview.join(', ') + '.');
+    const cover = it.components.some((c) => c.name === 'Cover' && c.preview);
+    if (!cover) issues.push('No cover: write components/Cover/preview.html.');
+    if (it.readme.trim().length < 1200) issues.push('README.md is thin (' + it.readme.trim().length + ' characters): it is the brand book, see the skill.');
+    if (!t.type.groups.length) issues.push('No type styles in tokens.json.');
+    return {ok: !issues.length, issues, contrast: {checked: it.contrast.length, failing}, tokensWithoutUsage: noUsage.slice(0, 60), componentsWithoutPreview: noPreview, cover};
+  }
 
   function tool({useFor} = {}) {
     return {
       name: 'design_system',
       description: DESCRIPTION,
       parameters: {
-        action: {type: 'string', enum: ['list', 'get', 'read', 'write', 'tokens', 'create', 'use'], required: true},
-        id: {type: 'string', description: 'get, read, write, tokens, use: the design system id.'},
+        action: {type: 'string', enum: ['list', 'get', 'read', 'write', 'tokens', 'check', 'create', 'use'], required: true},
+        id: {type: 'string', description: 'get, read, write, tokens, check, use: the design system id.'},
         path: {type: 'string', description: 'read, write: a path inside the design system, such as README.md or components/Button/preview.html.'},
         content: {type: 'string', description: 'write: the whole text of the file.'},
+        base64: {type: 'string', description: 'write: the bytes of a binary file (an image or a font), base64.'},
         tokens: {type: 'string', description: 'tokens: the whole tokens.json, as a JSON string.'},
         name: {type: 'string', description: 'create: the name.'},
         from: {type: 'string', description: 'create: a design system id to copy (a built-in or one of the person\'s).'},
@@ -763,14 +822,18 @@ export function createDesignSystems({home = process.env.DSH_HOME ?? join(homedir
           if (['image', 'font'].includes(fileType(args.path)) || buf.includes(0)) return {path: args.path, bytes: buf.length, note: 'A binary file.'};
           return {path: args.path, text: buf.toString('utf8').slice(0, 60_000), more: buf.length > 60_000};
         }
-        if (args.action === 'write') { await write(id, args.path, String(args.content ?? '')); return {written: args.path, system: (await item(id)).system}; }
+        if (args.action === 'write') {
+          await write(id, args.path, args.base64 !== undefined && args.base64 !== null && args.base64 !== '' ? Buffer.from(String(args.base64), 'base64') : String(args.content ?? ''));
+          return {written: args.path, system: (await item(id)).system};
+        }
+        if (args.action === 'check') return check(await item(id));
         if (args.action === 'tokens') { await setTokens(id, String(args.tokens ?? '')); return {system: (await item(id)).system, note: 'tokens.json saved; tokens.css and manifest.json were made from it.'}; }
         if (args.action === 'create') return {system: await create({name: args.name, from: args.from ? String(args.from) : ''})};
         if (args.action === 'use') {
           if (!useFor) throw new Error('Not available here.');
           return {meta: await useFor(String(args.artifact ?? ''), id)};
         }
-        throw new Error('Use list, get, read, write, tokens, create or use.');
+        throw new Error('Use list, get, read, write, tokens, check, create or use.');
       },
     };
   }

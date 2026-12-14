@@ -95,6 +95,13 @@ export function createWorkspace({service, optional, docs, home = process.env.DSH
   }
   /** The design system an artifact uses (or null), for the kinds and the agent. */
   async function designSystemOf(id) { const m = await metaOf(id); return m.designSystem ? ds.summaryOf(m.designSystem) : null; }
+  /** The CSS of an artifact's design system (tokens.css, then components/bundle.css), for Design's live artboards; '' when none. */
+  async function designSystemCss(id) {
+    const m = await metaOf(id);
+    if (!m.designSystem) return '';
+    const read = async (path) => { try { return (await ds.readFile(m.designSystem, path)).toString('utf8'); } catch { return ''; } };
+    return [await read('tokens.css'), await read('components/bundle.css')].filter(Boolean).join('\n');
+  }
   const systemLine = (sys) => sys ? ' Use its design system "' + sys.name + '" (design_system get ' + sys.id + ', and read its README.md and components): colours ' + Object.entries(sys.colors).map(([k, v]) => k + ' ' + v).join(', ') + '; fonts ' + sys.fonts.heading + ' / ' + sys.fonts.body + '; corner radius ' + sys.radius + '.' : '';
   const intro = (view) => 'the ' + KIND_NAMES[view.type] + ' "' + oneLine(view.title, 120) + '" (id ' + view.id + ', edit it with the ' + KIND_TOOLS[view.type] + ' tool)';
 
@@ -179,5 +186,5 @@ export function createWorkspace({service, optional, docs, home = process.env.DSH
     return ds.tool({useFor: async (artifact, id) => { const view = await editable(artifact); return setMeta(view.id, {designSystem: id}); }});
   }
 
-  return {routes, tool, designSystemOf, designSystems: ds, ofSession};
+  return {routes, tool, designSystemOf, designSystemCss, designSystems: ds, ofSession};
 }

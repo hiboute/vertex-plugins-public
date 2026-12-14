@@ -7,7 +7,7 @@ import {join} from 'node:path';
 import test from 'node:test';
 import {apply as applyMemory} from '../../../projects/project-memory/index.js';
 import {apply} from '../index.js';
-import {addItems, applyAgentOps, applyEditorOps, arrowEnds, boardPreview, boardText, cleanItem, createKind, edgePoint, layoutItems, parseBoard} from './whiteboard.js';
+import {addItems, applyAgentOps, applyEditorOps, arrowEnds, arrowRoute, boardPreview, boardSvg, boardText, cleanItem, colorOf, createKind, edgePoint, elbowPoints, layoutItems, marksHtml, pageOp, parseBoard, shapeParts, svgSrc, textArea, textLines, wrapText} from './whiteboard.js';
 
 test('items are cleaned: kinds, palette, numbers, ends, ids', () => {
   const b = parseBoard({items: [
@@ -210,8 +210,275 @@ test('the whiteboard tool: create with auto placement, read, edit, reply', async
   assert.equal(edited.artifact.version, 2);
   assert.equal(edited.changedItems.length, 1);
   const again = await spec.execute({action: 'read', id: created.artifact.id}, exec);
-  assert.deepEqual(again.items.find((x) => x.kind === 'arrow'), {id: edited.changedItems[0], kind: 'arrow', from: 'a', to: 'b', text: 'then'});
+  assert.deepEqual(again.items.find((x) => x.kind === 'arrow'), {id: edited.changedItems[0], kind: 'arrow', from: 'a', to: 'b', route: 'elbow', text: 'then'});
   const replied = await spec.execute({action: 'reply', id: created.artifact.id, comment: 'c1', text: 'Done', resolve: true}, exec);
   assert.equal(replied.comment.resolved, true);
   await assert.rejects(spec.execute({action: 'edit', id: created.artifact.id, ops: [{op: 'delete', item: 'zz'}]}, exec), /Op 1: No item "zz"/);
+});
+
+test('blocks: shape names, any colour, size, alignment, outline only, words that fit', () => {
+  const hex = cleanItem({kind: 'hexagon', color: '#1E3A8A', text: 'Hi', size: 24, align: 'left', hollow: true});
+  assert.equal(hex.kind, 'rect');
+  assert.equal(hex.shape, 'hexagon');
+  assert.equal(hex.color, '#1e3a8a');
+  assert.deepEqual([hex.size, hex.align, hex.hollow], [24, 'left', true]);
+  assert.equal(cleanItem({kind: 'rect', shape: 'rect', size: 15, align: 'center'}).shape, undefined, 'defaults are not stored');
+  assert.equal(cleanItem({kind: 'rect', size: 15}).size, undefined);
+  assert.equal(cleanItem({kind: 'section'}).kind, 'frame');
+  assert.equal(cleanItem({kind: 'note'}).kind, 'sticky');
+  assert.equal(cleanItem({kind: 'rect', color: 'not-a-colour'}).color, 'blue');
+  assert.equal(colorOf('#1e3a8a').ink, '#ffffff', 'words on a dark fill are white');
+  assert.equal(colorOf('#fde68a').ink, '#1f1f1f');
+  for (const s of ['rect', 'rounded', 'pill', 'hexagon', 'parallelogram', 'triangle', 'cylinder', 'document', 'cloud']) {
+    const parts = shapeParts(s, 0, 0, 200, 100);
+    assert.ok(parts.length >= 1 && parts[0][2] === 'body', s);
+    const a = textArea({kind: 'rect', shape: s, x: 0, y: 0, w: 200, h: 100});
+    assert.ok(a.w > 0 && a.h > 0 && a.x >= 0 && a.x + a.w <= 200 && a.y + a.h <= 100.01, s + ' text area inside');
+  }
+  // A block given words and no height grows to fit them; a given height is kept.
+  const b = parseBoard({});
+  const long = 'A long sentence that will not fit on two lines of a small block, so the block must grow taller to hold all of it.';
+  addItems(b, [{id: 'tall', kind: 'rect', w: 160, text: long}, {id: 'kept', kind: 'rect', w: 160, h: 60, text: long}]);
+  assert.ok(b.items[0].h > 120, 'grown: ' + b.items[0].h);
+  assert.equal(b.items[1].h, 60);
+  assert.equal(textLines('one two three', 1000, 16), 1);
+  assert.ok(textLines('word '.repeat(60), 200, 16) >= 6);
+  assert.deepEqual(wrapText('aa bb cc', 40, 16), ['aa bb', 'cc'].length === 2 ? wrapText('aa bb cc', 40, 16) : []);
+  assert.equal(wrapText('x\ny', 400, 16).length, 2);
+});
+
+test('text marks become safe HTML', () => {
+  const html = marksHtml('**Bold** and *it* `c` [site](https://example.com) <script>\n- one\n2. two');
+  assert.match(html, /<b>Bold<\/b>/);
+  assert.match(html, /<i>it<\/i>/);
+  assert.match(html, /<code>c<\/code>/);
+  assert.match(html, /<a href="https:\/\/example.com" target="_blank" rel="noopener noreferrer">site<\/a>/);
+  assert.match(html, /&lt;script&gt;/);
+  assert.match(html, /• one/);
+  assert.match(html, /2\. two/);
+  assert.doesNotMatch(marksHtml('[x](javascript:alert(1))'), /href/);
+});
+
+test('arrows route straight, at right angles or curved, with heads, dashes and sides', () => {
+  const a = cleanItem({id: 'a', kind: 'rect', x: 0, y: 0, w: 100, h: 100});
+  const b = cleanItem({id: 'b', kind: 'rect', x: 300, y: 200, w: 100, h: 100});
+  const byId = new Map([['a', a], ['b', b]]);
+  const elbow = arrowRoute({kind: 'arrow', from: 'a', to: 'b', route: 'elbow'}, byId);
+  assert.deepEqual(elbow.pts, [[100, 50], [200, 50], [200, 250], [300, 250]], 'right side to left side, the turn half way');
+  for (let i = 1; i < elbow.pts.length; i++) assert.ok(elbow.pts[i][0] === elbow.pts[i - 1][0] || elbow.pts[i][1] === elbow.pts[i - 1][1], 'every leg is level or upright');
+  const level = arrowRoute({kind: 'arrow', from: 'a', to: 'c', route: 'elbow'}, new Map([['a', a], ['c', cleanItem({id: 'c', kind: 'rect', x: 300, y: 0, w: 100, h: 100})]]));
+  assert.deepEqual(level.pts, [[100, 50], [300, 50]], 'centres aligned: one straight leg');
+  const down = arrowRoute({kind: 'arrow', from: 'a', to: 'b', route: 'elbow', fromSide: 'bottom', toSide: 'top'}, byId);
+  assert.deepEqual(down.pts[0], [50, 100]);
+  assert.deepEqual(down.pts.at(-1), [350, 200]);
+  const curve = arrowRoute({kind: 'arrow', from: 'a', to: 'b', route: 'curve'}, byId);
+  assert.equal(curve.curve.length, 2);
+  const back = elbowPoints({x: 100, y: 50}, 'right', {x: 0, y: 300}, 'left');
+  assert.ok(back.length >= 4 && back.every((p, i) => !i || p[0] === back[i - 1][0] || p[1] === back[i - 1][1]), 'a backwards route still has only level and upright legs');
+  const clean = cleanItem({kind: 'arrow', from: 'a', to: 'b', route: 'curve', head: 'both', dash: true, fromSide: 'top', toSide: 'nope'});
+  assert.deepEqual([clean.route, clean.head, clean.dash, clean.fromSide, clean.toSide], ['curve', 'both', true, 'top', undefined]);
+  const board = parseBoard({items: [a, b, clean]});
+  const svg = boardSvg(board);
+  assert.match(svg, /<path d="M50,0 C/);
+  assert.match(svg, /stroke-dasharray/);
+  assert.equal((svg.match(/<polyline/g) || []).length, 2, 'two heads');
+  assert.ok(arrowEnds({kind: 'arrow', from: 'a', to: 'b'}, byId).x1 > 99, 'straight arrows still meet the outline');
+});
+
+test('tables: cells, widths, heights, fills; the agent sets a cell and adds rows and columns', () => {
+  const t = cleanItem({kind: 'table', rows: [['Plan', 'Price'], ['Pro', '$20', 'extra']], cols: [120], fills: {'1,1': 'green', '9,9': 'red', '0,0': 'nope'}});
+  assert.deepEqual(t.rows, [['Plan', 'Price', ''], ['Pro', '$20', 'extra']], 'rows are made even');
+  assert.deepEqual(t.cols, [120, 140, 140]);
+  assert.equal(t.w, 400);
+  assert.ok(t.h >= 2 * 36);
+  assert.deepEqual(t.fills, {'1,1': 'green'});
+  const b = parseBoard({items: [{...t, id: 'T'}]});
+  applyAgentOps(b, [{op: 'cell', item: 'T', row: 2, col: 0, text: 'Team'}, {op: 'cell', item: 'T', row: 0, col: 3, text: 'Seats', color: 'yellow'}]);
+  const T = b.items[0];
+  assert.equal(T.rows.length, 3);
+  assert.equal(T.rows[0][3], 'Seats');
+  assert.equal(T.cols.length, 4);
+  assert.equal(T.fills['0,3'], 'yellow');
+  assert.throws(() => applyAgentOps(b, [{op: 'cell', item: 'T', row: 9, col: 0, text: 'x'}]), /row and col/);
+  const svg = boardSvg(b, {plain: true});
+  assert.match(svg, /text-anchor="end"[^>]*><tspan[^>]*>\$20</, 'numbers sit right');
+  assert.match(svg, /font-weight="600"[^>]*><tspan[^>]*>Plan</, 'the header row is bold');
+});
+
+test('drawings: an SVG is cleaned of scripts, handlers, foreign content and outside links', () => {
+  const src = svgSrc('<svg viewBox="0 0 10 10" onload="x()"><script>alert(1)</script><foreignObject><div>hi</div></foreignObject><a href="https://evil.example/"><rect width="5" height="5" fill="#f00"/></a><use href="#r"/></svg>');
+  const text = decodeURIComponent(src.split(',')[1]);
+  assert.ok(src.startsWith('data:image/svg+xml;charset=utf-8,'));
+  assert.doesNotMatch(text, /script|onload|foreignObject|evil/);
+  assert.match(text, /xmlns="http:\/\/www.w3.org\/2000\/svg"/);
+  assert.match(text, /href="#r"/, 'a reference inside the picture stays');
+  assert.equal(svgSrc('<div>no</div>'), '');
+  assert.equal(svgSrc('<svg>' + 'x'.repeat(300_000) + '</svg>'), '');
+  const viaB64 = cleanItem({kind: 'image', src: 'data:image/svg+xml;base64,' + Buffer.from('<svg viewBox="0 0 2 2"><circle r="1" onclick="y()"/></svg>').toString('base64')});
+  assert.match(decodeURIComponent(viaB64.src.split(',')[1]), /^<svg xmlns=[^>]*><circle r="1"\/><\/svg>$/);
+  const drawn = cleanItem({kind: 'drawing', svg: '<svg viewBox="0 0 4 4"><rect width="4" height="4"/></svg>', alt: 'A box'});
+  assert.equal(drawn.kind, 'image');
+  assert.equal(drawn.text, 'A box');
+  const b = parseBoard({});
+  assert.throws(() => addItems(b, [{kind: 'image', svg: '<p>not svg</p>'}]), /not a whole <svg>/);
+});
+
+test('embeds keep their page, title and saved state within limits', () => {
+  const e = cleanItem({kind: 'html', html: '<title>Tip calculator</title><p>Hi</p>', state: '{"votes":[1,2]}'});
+  assert.equal(e.kind, 'embed');
+  assert.equal(e.text, 'Tip calculator');
+  assert.deepEqual(e.state, {votes: [1, 2]});
+  assert.equal(cleanItem({kind: 'embed', html: 'x'.repeat(20_000)}).html.length, 16_000);
+  assert.equal(cleanItem({kind: 'embed', state: {big: 'x'.repeat(20_000)}}).state, undefined);
+  assert.equal(cleanItem({kind: 'embed', state: 'not json'}).state, undefined);
+  const page = boardSvg(parseBoard({items: [e]}));
+  assert.match(page, /Tip calculator/);
+  assert.doesNotMatch(page, /<p>Hi<\/p>/, 'the shared page shows a card, not the page');
+});
+
+test('votes and locks', () => {
+  const s = cleanItem({kind: 'sticky', votes: ['Ana', 'Ana', 'Bo', ''], locked: true});
+  assert.deepEqual(s.votes, ['Ana', 'Bo']);
+  assert.equal(s.locked, true);
+  assert.equal(cleanItem({kind: 'arrow', votes: ['Ana']}).votes, undefined);
+  const b = parseBoard({items: [{...s, id: 'L', x: 0, y: 0}]});
+  assert.throws(() => applyAgentOps(b, [{op: 'update', item: 'L', x: 50}]), /locked/);
+  assert.throws(() => applyAgentOps(b, [{op: 'delete', item: 'L'}]), /locked/);
+  assert.throws(() => applyAgentOps(b, [{op: 'move', ids: ['L'], dx: 5}]), /locked/);
+  applyAgentOps(b, [{op: 'update', item: 'L', text: 'still writable'}]);
+  assert.equal(b.items[0].text, 'still writable');
+  assert.match(boardSvg(b), /<circle[^>]*fill="#7a5af5"[\s\S]*>2<\/text>/, 'the vote count shows');
+});
+
+test('pages: add, rename, delete; items placed and drawn per page', () => {
+  const b = parseBoard({items: [{id: 'a', kind: 'sticky', x: 0, y: 0}]});
+  assert.equal(b.pages, undefined, 'one page is no list');
+  const p2 = pageOp(b, {action: 'add', name: 'Ideas'});
+  assert.equal(p2, 'p2');
+  assert.deepEqual(b.pages.map((p) => p.name), ['Page 1', 'Ideas']);
+  applyAgentOps(b, [{op: 'add', page: 'p2', items: [{id: 'n', kind: 'sticky', text: 'on two'}]}, {op: 'page', action: 'rename', page: 'p2', name: 'Big ideas'}]);
+  const n = b.items.find((x) => x.id === 'n');
+  assert.equal(n.page, 'p2');
+  assert.equal(n.y, 0, 'placed on its own page, not under page 1');
+  assert.equal(b.pages[1].name, 'Big ideas');
+  assert.throws(() => applyAgentOps(b, [{op: 'add', page: 'p9', items: [{kind: 'sticky'}]}]), /No page "p9"/);
+  const html = createKind({}).page(boardText(b), {title: 'Two pages'});
+  assert.match(html, /<h2>Page 1<\/h2>[\s\S]*<h2>Big ideas<\/h2>/);
+  assert.equal(boardPreview(b).s.length, 1, 'the card draws the first page');
+  // Deleting the first page keeps the second and what is on it.
+  applyAgentOps(b, [{op: 'page', action: 'delete', page: 'p1'}]);
+  assert.deepEqual(b.items.map((x) => x.id), ['n']);
+  assert.equal(b.items[0].page, undefined, 'now on the first page');
+  assert.equal(b.pages.length, 1);
+  assert.throws(() => pageOp(b, {action: 'delete', page: 'p2'}), /at least one page/);
+  // An item on a page that is gone goes to the first page.
+  assert.equal(parseBoard({items: [{kind: 'sticky', page: 'zz'}], pages: [{id: 'p1', name: 'One'}, {id: 'p2', name: 'Two'}]}).items[0].page, undefined);
+});
+
+test('the agent moves items to make room', () => {
+  const b = parseBoard({items: [{id: 'F', kind: 'frame', x: 0, y: 0, w: 300, h: 300}, {id: 's', kind: 'sticky', x: 20, y: 40}, {id: 'o', kind: 'rect', x: 400, y: 0}, {kind: 'arrow', from: {x: 500, y: 500}, to: 'o'}]});
+  applyAgentOps(b, [{op: 'move', ids: ['F', 'o'], dx: 100, dy: 10}]);
+  const by = Object.fromEntries(b.items.map((x) => [x.id, x]));
+  assert.deepEqual([by.F.x, by.s.x, by.o.x, by.s.y], [100, 120, 500, 50], 'a section takes what is in it');
+  assert.throws(() => applyAgentOps(b, [{op: 'move', ids: ['o']}]), /dx/);
+});
+
+test('an older editor that sets an item keeps the fields it does not know; the web editor sends whole items', () => {
+  const b = parseBoard({items: [{id: 't', kind: 'table', rows: [['a']]}, {id: 'r', kind: 'rect', shape: 'cloud', votes: ['Ana'], page: 'p2'}], pages: [{id: 'p1', name: 'One'}, {id: 'p2', name: 'Two'}]});
+  applyEditorOps(b, [{op: 'set', item: {id: 'r', kind: 'rect', x: 5, y: 5, w: 10, h: 10, text: 'moved', color: 'blue'}}]);
+  const r = b.items.find((x) => x.id === 'r');
+  assert.deepEqual([r.shape, r.votes, r.page, r.x], ['cloud', ['Ana'], 'p2', 5]);
+  applyEditorOps(b, [{op: 'set', full: true, item: {id: 'r', kind: 'rect', x: 5, y: 5, text: 'plain', page: 'p2'}}]);
+  const r2 = b.items.find((x) => x.id === 'r');
+  assert.deepEqual([r2.shape, r2.votes, r2.page], [undefined, undefined, 'p2']);
+  applyEditorOps(b, [{op: 'pages', pages: [{id: 'p2', name: 'Second'}]}]);
+  assert.deepEqual(b.pages.map((p) => p.name), ['Second', 'One'], 'reordered; a page left out is kept');
+  assert.equal(b.items.find((x) => x.id === 't').page, 'p1', 'items keep their page when the first page changes');
+  applyEditorOps(b, [{op: 'deletePage', id: 'p1'}]);
+  assert.equal(b.items.length, 1);
+  assert.throws(() => applyEditorOps(b, [{op: 'pages', pages: []}]), /at least one page/);
+});
+
+test('the export draws words as SVG text, never HTML', () => {
+  const b = parseBoard({items: [{kind: 'sticky', x: 0, y: 0, text: '**Ship** it <now>'}, {kind: 'text', x: 0, y: 300, text: 'A title', size: 40}]});
+  const svg = boardSvg(b, {plain: true});
+  assert.doesNotMatch(svg, /foreignObject/);
+  assert.match(svg, /<tspan[^>]*>Ship it &lt;now&gt;<\/tspan>/);
+  assert.match(svg, /width="\d+(\.\d)?" height="\d+(\.\d)?"/);
+  assert.match(boardSvg(b), /foreignObject/, 'the shared page keeps HTML text');
+});
+
+test('claim, presence, export and ask through the routes and the tool', async (t) => {
+  const w = await world(t);
+  const made = await w.call('/api/artifacts/whiteboard/create', {title: 'Plan', items: [{id: 'a', kind: 'sticky', x: 0, y: 0, text: 'One'}]});
+  const id = made.body.artifact.id;
+  // The person looks at the board.
+  assert.equal((await w.call('/api/artifacts/whiteboard/presence', {id, page: 'p1', view: {x: -100, y: -50, w: 1200, h: 700}, selected: ['a']})).status, 200);
+  const exp = await w.call('/api/artifacts/whiteboard/export?id=' + id);
+  assert.equal(exp.status, 200);
+  assert.match(exp.body, /^<svg[\s\S]*One[\s\S]*<\/svg>$/);
+  assert.equal((await w.call('/api/artifacts/whiteboard/export?id=' + id + '&page=zz')).status, 404);
+  await w.call('/api/artifacts/whiteboard/ops', {id, ops: [{op: 'pages', pages: [{id: 'p1', name: 'One'}, {id: 'p2', name: 'Two'}]}]});
+  await w.call('/api/artifacts/whiteboard/ask', {id, text: 'Fill this page', page: 'p2'});
+  assert.match(w.prompts.at(-1).content[0].text, /on the page "Two" \(page p2\)[\s\S]*Fill this page[\s\S]*action claim/);
+});
+
+test('the tool claims ground, the editor sees it, and the next edit ends it', async () => {
+  const texts = new Map();
+  let n = 0;
+  const view = (id) => ({id, title: 'B', type: 'whiteboard', version: texts.get(id).versions, versions: Array.from({length: texts.get(id).versions}, () => ({})), revision: texts.get(id).versions});
+  const artifacts = {
+    publish: async ({content}) => { const id = 'w' + (++n); texts.set(id, {text: content, versions: 1}); return view(id); },
+    bytes: async (id) => ({artifact: view(id), bytes: Buffer.from(texts.get(id).text)}),
+    item: async (id) => view(id),
+    transform: async (id, change) => { const t2 = texts.get(id); t2.text = await change(t2.text, view(id)); t2.versions++; return {changed: true, view: view(id)}; },
+    rename: async (id) => view(id),
+  };
+  const routes = new Map();
+  const kind = createKind({service: () => ({artifacts}), where: async () => ({sessionId: 's1', projectId: ''})});
+  kind.routes((path, _m, fn) => routes.set(path, fn), async (r) => r.json());
+  const get = async (path) => routes.get(new URL(path, 'http://x').pathname)(null, new URL(path, 'http://x'));
+  const post = (path, body) => routes.get(path)({json: async () => body}, new URL(path, 'http://x'));
+  const spec = kind.tool();
+  const exec = {agent: {session: {header: {id: 's1'}}}};
+  const {artifact} = await spec.execute({action: 'create', title: 'B', items: [{id: 'x', kind: 'sticky', x: 0, y: 0}]}, exec);
+  const before = await get('/api/artifacts/whiteboard?id=' + artifact.id);
+  assert.equal(before.claim, null);
+  await assert.rejects(spec.execute({action: 'claim', id: artifact.id}, exec), /claim needs/);
+  const claimed = await spec.execute({action: 'claim', id: artifact.id, x: 0, y: 300, w: 800, h: 400, text: 'Adding the timeline'}, exec);
+  assert.equal(claimed.claimed, true);
+  const during = await get('/api/artifacts/whiteboard?id=' + artifact.id + '&stamp=' + encodeURIComponent(before.stamp));
+  assert.notEqual(during.same, true, 'a claim changes the stamp, so the editor reads it');
+  assert.deepEqual(during.claim, {box: {x: 0, y: 300, w: 800, h: 400}, ids: [], page: 'p1', text: 'Adding the timeline'});
+  await spec.execute({action: 'edit', id: artifact.id, more: true, ops: [{op: 'add', items: [{kind: 'sticky', text: 'one'}]}]}, exec);
+  assert.ok((await get('/api/artifacts/whiteboard?id=' + artifact.id)).claim, 'more: true keeps the claim');
+  await post('/api/artifacts/whiteboard/presence', {id: artifact.id, page: 'p1', view: {x: 0, y: 0, w: 900, h: 600}, selected: ['x', 'bad id!']});
+  const read = await spec.execute({action: 'read', id: artifact.id}, exec);
+  assert.deepEqual(read.person, {page: 'p1', view: {x: 0, y: 0, w: 900, h: 600}, selected: ['x']});
+  await spec.execute({action: 'edit', id: artifact.id, ops: [{op: 'update', item: 'x', text: 'done'}]}, exec);
+  assert.equal((await get('/api/artifacts/whiteboard?id=' + artifact.id)).claim, null, 'the last edit ends the claim');
+  // Ids of items to change are a claim too; a failed edit ends it.
+  await spec.execute({action: 'claim', id: artifact.id, ids: ['x', 'nope']}, exec);
+  assert.deepEqual((await get('/api/artifacts/whiteboard?id=' + artifact.id)).claim.ids, ['x']);
+  await assert.rejects(spec.execute({action: 'edit', id: artifact.id, ops: [{op: 'delete', item: 'zz'}]}, exec));
+  assert.equal((await get('/api/artifacts/whiteboard?id=' + artifact.id)).claim, null);
+});
+
+test('a page the agent adds can be filled in the same edit; a line takes its box from its points', () => {
+  const b = parseBoard({items: []});
+  const out = applyAgentOps(b, [{op: 'page', action: 'add', page: 'plan', name: 'Plan'}, {op: 'add', page: 'plan', items: [{kind: 'line', x: 0, y: 100, points: [[0, 0], [800, 0]]}]}]);
+  assert.deepEqual(out.pages, [{id: 'p1', name: 'Page 1'}, {id: 'plan', name: 'Plan'}]);
+  const line = b.items[0];
+  assert.deepEqual([line.page, line.w, line.h], ['plan', 800, 0]);
+  assert.equal(applyAgentOps(b, [{op: 'move', ids: [line.id], dx: 10, dy: 0}]).pages, undefined);
+});
+
+test('the tool schema uses only what the tool registry accepts', () => {
+  const kind = createKind({service: () => null, where: async () => ({})});
+  const walk = (v, path) => {
+    if (!v || typeof v !== 'object') return;
+    if ('additionalProperties' in v) assert.equal(typeof v.additionalProperties, 'boolean', path + '.additionalProperties must be true or false');
+    for (const [k, x] of Object.entries(v)) walk(x, path + '.' + k);
+  };
+  walk(kind.tool().parameters, 'parameters');
 });

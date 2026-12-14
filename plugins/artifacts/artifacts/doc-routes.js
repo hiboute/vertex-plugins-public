@@ -7,7 +7,13 @@
  *   POST /api/artifacts/doc/ops            {id, ops, title?}: the person's live edits, block by block
  *   POST /api/artifacts/doc/restore        {id, version}: an earlier version becomes the newest
  *   POST /api/artifacts/doc/comment        {id, action: add|reply|resolve|reopen|delete, ...}; an @mention asks the agent
- *   POST /api/artifacts/doc/ask            {id, text, blockId?, quote?}: "Ask" in the editor's bar
+ *   POST /api/artifacts/doc/ask            {id, text, blockId?, quote?, lastBlockId?, mode?}: Ask in the editor's bar, "Edit
+ *                                          with Vertex" on a selection (blockId..lastBlockId), mode 'write': @Vertex at an
+ *                                          empty line (the agent writes its answer into the doc at blockId)
+ *   GET  /api/artifacts/doc/export?id=&format=md|docx|html&version=&print=1   a download (html: the page to print or save
+ *                                          as PDF; print=1 opens the print dialog)
+ *   POST /api/artifacts/doc/export         {id, format: docx, pictures: {blockId: {data, width, height}}}: the same, with
+ *                                          charts and diagrams as the editor drew them
  *
  * The agent runs in the doc's chat: the one that made it, or (a doc made from the Artifacts
  * page) a chat started for it at the first question, in the doc's project or in Chats.
@@ -16,19 +22,19 @@ import { randomUUID } from 'node:crypto';
 import { mkdir } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { applyAgentOps, applyEditorOps, blockMd, chartSvg, createComments, docMd, docPreview, docText, isDocText, mdBlocks, MENTION, parseDoc } from './docs.js';
+import { allTabs, applyAgentOps, applyEditorOps, blockMd, chartSvg, cleanBlock, createComments, docMd, docPage, docPreview, docText, findBlock, isDocText, mdBlocks, MENTION, parseDoc } from './docs.js';
+import { diagramSvg } from './doc-diagram.js';
+import { docDocx, docMarkdown, fileName } from './doc-export.js';
 
 export const DOC_TOOL = 'doc';
 export const AGENT_NAME = 'Vertex';
 
-export const DOC_DESCRIPTION = 'Docs, as Claude Docs: a living document the person edits with you. Use a doc (not an artifact) for writing people keep editing: a plan, spec, report, memo, notes, a review. '
-  + 'create {title, markdown} writes a new doc; the person sees it as a card, opens it beside the chat and edits it live. '
-  + 'read {id} gives its blocks, each with an id and its Markdown, and the open comment threads. Read before you edit: the person may have changed it. '
-  + 'edit {id, ops, label} changes it; ops in order: {op: replace, block, markdown} (one block becomes the blocks of markdown), {op: insert_after|insert_before, block (an id, or start/end), markdown}, {op: append, markdown}, {op: delete, block}, {op: find_replace, old, new} (old found exactly once), {op: check, block, checked}, {op: align, block, align: left|center|right}, {op: wide, wide: true|false} (a wide page, about 1100 px, for tables and side-by-side content). '
-  + 'Markdown: # ## ### headings, - lists, 1. lists, - [ ] checklists, > quotes, ``` code, --- divider, | tables |, ![alt](https://...) images, **bold**, *italic*, ~~strike~~, `code`, [links](https://...), <u>underline</u>, <span style="color:#c0392b">colour</span>. '
-  + 'More blocks, each on its own lines: % Title (a big title line), <small>small text</small>, a toggle list <details><summary>Summary</summary>\n\nthe text it hides\n\n</details>, [TOC] (a table of contents built from the headings, kept up to date), [date: 2026-12-07] (a date chip). '
-  + 'A chart is a fenced block ```chart with JSON {"kind":"bar|line|area|pie","title":"...","labels":["Q1","Q2"],"series":[{"name":"Revenue","values":[10,12]}]}. '
-  + 'reply {id, comment, text, resolve} answers a comment thread (the person @mentions you in comments); resolve true when the thread is done. Every edit is a version the person can go back to.';
+export const DOC_DESCRIPTION = 'Docs, as Claude Docs: a living document the person edits with you (tabs, prose, tables, checklists, charts, diagrams, comments). Use a doc (not an artifact) for writing people keep editing: a plan, spec, report, memo, notes, a review. '
+  + 'Before you make or substantially change one, read its guide artifact-doc (the skill tool, or the artifact tool with action guide). '
+  + 'create {title, markdown, tabs?: [{name, markdown}]} writes a new doc. read {id} gives its tabs, the blocks of each with an id and its Markdown, and the open comment threads; read before you edit, the person may have changed it. '
+  + 'edit {id, ops, label} changes it; ops in order: {op: replace, block, markdown}, {op: insert_after|insert_before, block (an id, or start/end with tab), markdown}, {op: append, markdown, tab?}, {op: delete, block}, {op: find_replace, old, new, tab?} (old found exactly once), {op: check, block, checked}, {op: align, block, align}, {op: wide, wide}, {op: add_tab, name, markdown, after?}, {op: rename_tab, tab, name}, {op: delete_tab, tab}. '
+  + 'Markdown: headings, lists, - [ ] checklists, > quotes, ``` code, --- divider, | tables |, images, **bold**, *italic*, links; % Title, <small>, <details> toggles, [TOC], [date: 2026-12-07], [pending: what comes here] (a placeholder you replace), ```chart JSON {"kind":"bar|line|area|pie","title","labels","series":[{"name","values"}]}, ```mermaid flowchart (a diagram). '
+  + 'reply {id, comment, text, resolve} answers a comment thread. Every edit is a version the person can go back to.';
 
 const json = (data, status = 200) => new Response(JSON.stringify(data), {status, headers: {'content-type': 'application/json', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff'}});
 const bad = (message, status = 400) => Object.assign(new Error(message), {status});
@@ -53,11 +59,15 @@ export function createDocs({service, where, optional, home = process.env.DSH_HOM
     return {view: out.artifact, doc: parseDoc(out.bytes.toString('utf8'))};
   }
   const stampOf = async (view) => view.revision + '.' + await comments.stamp(view.id);
-  const charts = (doc) => Object.fromEntries(doc.blocks.filter((b) => b.t === 'chart').map((b) => [b.id, chartSvg(b.chart)]));
+  // The pictures the editor shows, drawn here: charts and diagrams of every tab, by block id.
+  const charts = (doc) => Object.fromEntries(allTabs(doc).flatMap((t) => t.blocks).filter((b) => b.t === 'chart' || b.t === 'diagram').map((b) => [b.id, b.t === 'chart' ? chartSvg(b.chart) : diagramSvg(b.src).svg]));
 
-  async function create({title, markdown, projectId = '', sessionId, author, label}) {
+  async function create({title, markdown, tabs, projectId = '', sessionId, author, label}) {
     const blocks = markdown ? mdBlocks(markdown) : [];
-    const view = await store().publish({title: oneLine(title, 160) || 'Untitled document', type: 'doc', content: docText(parseDoc({blocks})), projectId, sessionId, author, label});
+    // More tabs: [{name, markdown}]; the first tab is the markdown (or the first of tabs when there is none).
+    const extra = Array.isArray(tabs) ? tabs.filter((t) => t && typeof t === 'object').map((t) => ({name: oneLine(t.name, 80), blocks: mdBlocks(String(t.markdown ?? ''))})) : [];
+    const first = !markdown && extra.length ? extra.shift() : null;
+    const view = await store().publish({title: oneLine(title, 160) || 'Untitled document', type: 'doc', content: docText(parseDoc({blocks: first ? first.blocks : blocks, ...(first?.name ? {tab: first.name} : {}), tabs: extra})), projectId, sessionId, author, label});
     if (sessionId) await comments.setSession(view.id, sessionId);
     return view;
   }
@@ -127,10 +137,13 @@ export function createDocs({service, where, optional, home = process.env.DSH_HOM
         action: {type: 'string', enum: ['create', 'read', 'edit', 'reply'], required: true},
         id: {type: 'string', description: 'read, edit, reply: the doc id.'},
         title: {type: 'string', description: 'create: the title (edit: a new title, optional).'},
-        markdown: {type: 'string', description: 'create: the whole doc in Markdown.'},
+        markdown: {type: 'string', description: 'create: the whole doc (its first tab) in Markdown.'},
+        tabs: {type: 'array', description: 'create: more tabs, in order.', items: {type: 'object', additionalProperties: false, properties: {name: {type: 'string', required: true}, markdown: {type: 'string'}}}},
         ops: {type: 'array', description: 'edit: the changes, in order.', items: {type: 'object', additionalProperties: false, properties: {
-          op: {type: 'string', required: true, enum: ['replace', 'insert_after', 'insert_before', 'append', 'delete', 'find_replace', 'check', 'align', 'wide']},
+          op: {type: 'string', required: true, enum: ['replace', 'insert_after', 'insert_before', 'append', 'delete', 'find_replace', 'check', 'align', 'wide', 'add_tab', 'rename_tab', 'delete_tab']},
           block: {type: 'string', description: 'A block id (insert_*: also start or end).'},
+          tab: {type: 'string', description: 'A tab id or name: where start, end, append and find_replace work (default: the first tab); the tab to rename or delete.'},
+          name: {type: 'string', description: 'add_tab, rename_tab: the tab name.'}, after: {type: 'string', description: 'add_tab: the tab it goes after.'},
           markdown: {type: 'string'}, old: {type: 'string'}, new: {type: 'string'},
           checked: {type: 'boolean'}, align: {type: 'string', enum: ['left', 'center', 'right']}, wide: {type: 'boolean', description: 'wide: true for a wide page, false for the normal width.'},
         }}},
@@ -146,14 +159,15 @@ export function createDocs({service, where, optional, home = process.env.DSH_HOM
         const {sessionId, projectId} = await where(session);
         if (args.action === 'create') {
           if (!args.title) throw new Error('A title is required.');
-          const view = await create({title: args.title, markdown: args.markdown ?? '', projectId: projectId ?? '', sessionId, author: 'agent', label: args.label});
+          const view = await create({title: args.title, markdown: args.markdown ?? '', tabs: args.tabs, projectId: projectId ?? '', sessionId, author: 'agent', label: args.label});
           return docResult(view);
         }
         const id = String(args.id ?? '');
         if (args.action === 'read') {
           const {view, doc} = await load(id);
           const open = (await comments.list(id)).filter((c) => !c.resolved).map((c) => ({id: c.id, block: c.blockId, quote: c.quote, messages: c.messages.map((m) => ({from: m.author === 'agent' ? 'you' : m.name || 'the person', text: m.text}))}));
-          return {id, title: view.title, version: view.version, wide: doc.wide === true, blocks: doc.blocks.map((b) => ({id: b.id, markdown: blockMd(b)})), openComments: open};
+          const tabs = allTabs(doc).map((t) => ({id: t.id, name: t.name, blocks: t.blocks.map((b) => ({id: b.id, markdown: blockMd(b)}))}));
+          return {id, title: view.title, version: view.version, wide: doc.wide === true, ...(tabs.length > 1 ? {tabs} : {blocks: tabs[0].blocks}), openComments: open};
         }
         if (args.action === 'edit') {
           let touched = [];
@@ -189,7 +203,7 @@ export function createDocs({service, where, optional, home = process.env.DSH_HOM
     });
     route('/api/artifacts/doc/create', ['POST'], async (request) => {
       const input = await body(request);
-      const view = await create({title: input.title, markdown: typeof input.markdown === 'string' ? input.markdown : '', projectId: typeof input.projectId === 'string' ? input.projectId : '', author: 'person'});
+      const view = await create({title: input.title, markdown: typeof input.markdown === 'string' ? input.markdown : '', tabs: input.tabs, projectId: typeof input.projectId === 'string' ? input.projectId : '', author: 'person'});
       const {doc} = await load(view.id);
       return {artifact: view, doc, stamp: await stampOf(view)};
     });
@@ -246,12 +260,64 @@ export function createDocs({service, where, optional, home = process.env.DSH_HOM
     route('/api/artifacts/doc/ask', ['POST'], async (request) => {
       const input = await body(request);
       const id = String(input.id ?? '');
-      const {view} = await load(id);
+      let {view, doc} = await load(id);
       const text = String(input.text ?? '').trim().slice(0, 8000);
       if (!text) throw bad('Say what to do.');
-      const asked = await ask(view, '[Doc request] About the doc "' + view.title + '" (doc id ' + id + ')' + quoteLine(input.blockId, input.quote) + ':\n\n' + text
-        + '\n\nRead the doc (doc tool, action read) and make the change with action edit. In the chat, say in one or two lines what you changed.');
-      return {asked: true, sessionId: asked.sessionId};
+      const blockId = typeof input.blockId === 'string' ? input.blockId : '';
+      const where = blockId ? findBlock(doc, blockId) : null;
+      const inTab = where && allTabs(doc).length > 1 ? ', in the tab "' + where.tab.name + '"' : '';
+      let prompt;
+      if (input.mode === 'write') {
+        // @Vertex at an empty line, as @Claude in Claude Docs: the line becomes a placeholder the answer replaces.
+        if (!where) throw bad('That line is not in the doc any more.', 409);
+        const out = await store().transform(id, (before) => {
+          const next = parseDoc(before);
+          const hit = findBlock(next, blockId);
+          if (hit) hit.tab.blocks[hit.at] = cleanBlock({id: blockId, t: 'pending', html: text.replace(/[&<>]/g, (c) => ({'&': '&amp;', '<': '&lt;', '>': '&gt;'})[c])}, blockId);
+          return docText(next);
+        }, {author: 'person', coalesce: true, label: 'Edited by you'});
+        view = out.view;
+        const who = oneLine(input.name, 80);
+        prompt = '[Doc request at a line] ' + (who && who !== 'You' ? who : 'The person') + ' typed a request to you at an empty line of the doc "' + view.title + '" (doc id ' + id + ', block ' + blockId + inTab + '):\n\n' + text
+          + '\n\nWrite your answer INTO THE DOC at that line: read the doc (doc tool, action read), then action edit with {op: replace, block: ' + blockId + ', markdown: your answer}. The line is a placeholder now and your answer replaces it. A question is answered the same way, in the doc, written for its readers (no "Sure", no restating the request). Do not answer in a comment. In the chat, say in one line what you wrote.';
+      } else if (where && typeof input.lastBlockId === 'string' && input.lastBlockId) {
+        // Edit with Vertex on a selection: the blocks from the first to the last selected, inclusive.
+        const last = findBlock(doc, input.lastBlockId);
+        const quote = oneLine(input.quote, 600);
+        const span = !last || input.lastBlockId === blockId ? 'block ' + blockId : 'blocks ' + blockId + ' to ' + input.lastBlockId + ' (inclusive)';
+        const partial = quote && input.partial === true;
+        prompt = '[Doc edit on a selection] In the doc "' + view.title + '" (doc id ' + id + inTab + '), the person selected ' + span + (quote ? ', the text "' + quote + '"' : '') + ' and asks:\n\n' + text
+          + '\n\nRead the doc (doc tool, action read), then change ' + (partial ? 'only the selected words (find_replace, or replace of that block keeping the rest of its text)' : 'only those blocks, as asked: you may replace, add or remove blocks inside that range') + '. Leave everything outside the selection as it is. Do not ask which text they mean, and do not post a comment. In the chat, say in one line what you changed.';
+      } else {
+        prompt = '[Doc request] About the doc "' + view.title + '" (doc id ' + id + ')' + quoteLine(input.blockId, input.quote) + inTab + ':\n\n' + text
+          + '\n\nRead the doc (doc tool, action read) and make the change with action edit. In the chat, say in one or two lines what you changed.';
+      }
+      const asked = await ask(view, prompt);
+      return {asked: true, sessionId: asked.sessionId, ...(input.mode === 'write' ? {stamp: await stampOf(view)} : {})};
+    });
+    // Download: Markdown, Word, or the page to print or save as PDF.
+    const exportDoc = async (id, format, version, pictures, print = false) => {
+      const out = await store().bytes(String(id ?? ''), Number(version) || undefined);
+      if (out.artifact.type !== 'doc') throw bad('This artifact is not a doc.', 409);
+      const doc = parseDoc(out.bytes.toString('utf8'));
+      const title = out.artifact.title || 'Untitled document';
+      const headers = (type, ext, attach = true) => ({'content-type': type, 'content-disposition': (attach ? 'attachment' : 'inline') + '; filename="document.' + ext + '"; filename*=UTF-8\'\'' + encodeURIComponent(fileName(title, ext)), 'cache-control': 'no-store', 'x-content-type-options': 'nosniff'});
+      if (format === 'md' || format === 'markdown') return new Response(docMarkdown(doc, {title}), {headers: headers('text/markdown; charset=utf-8', 'md')});
+      if (format === 'docx') return new Response(docDocx(doc, {title, date: out.artifact.createdAt, pictures: pictures && typeof pictures === 'object' ? pictures : {}}), {headers: headers('application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'docx')});
+      if (format === 'html' || format === 'pdf') {
+        // The page to print. With print, one script of ours (by its nonce) opens the print dialog; the
+        // doc's own text can carry none (docs.js keeps a small inline subset), and the page has no origin.
+        let page = docPage(doc, {title, date: out.artifact.createdAt});
+        const nonce = print ? randomUUID().replace(/-/g, '') : '';
+        if (print) page = page.replace('</body>', '<script nonce="' + nonce + '">addEventListener("load",function(){setTimeout(function(){print()},250)})</script></body>');
+        return new Response(page, {headers: {...headers('text/html; charset=utf-8', 'html', false), 'content-security-policy': 'sandbox allow-modals' + (print ? ' allow-scripts' : '') + "; default-src 'none'; img-src https: data:; style-src 'unsafe-inline'" + (print ? "; script-src 'nonce-" + nonce + "'" : ''), 'referrer-policy': 'no-referrer'}});
+      }
+      throw bad('format must be md, docx or html.');
+    };
+    route('/api/artifacts/doc/export', ['GET', 'POST'], async (request, url) => {
+      if (request.method !== 'POST') return exportDoc(url.searchParams.get('id'), url.searchParams.get('format'), url.searchParams.get('version'), null, url.searchParams.get('print') === '1');
+      const input = await body(request);
+      return exportDoc(input.id, input.format, input.version, input.pictures);
     });
   }
 

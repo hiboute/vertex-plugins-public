@@ -1,0 +1,7 @@
+- id: agent-default-model
+  config:
+    provider: docs-fixture
+    model: quill
+- insert:
+    - id: docs-runtime-test
+      name: '@local/docs-test'

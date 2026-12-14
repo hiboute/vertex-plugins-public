@@ -24,13 +24,16 @@
  *   GET  /api/artifacts/share?id=                       {access: private | link, token?}
  *   POST /api/artifacts/share {id, access}              share by link, or make private again (the old link stops)
  *   GET  /api/artifacts/shared?token=                   the public page of a shared artifact (the gate's /s/<login>/<token>)
+ *   /api/artifacts/source, diff, restore, fix, export   the viewer's Code, Changes, Restore, Try fixing and Download as a page (pages.js)
  *   /api/artifacts/doc*                                  Docs (doc-routes.js): the live editor, comments, the agent in comments
  *   /api/artifacts/chat, ask, start, design-systems...   around every editor (workspace.js): its chat, Ask, Start from a file, design systems
  */
 import { createConnectorBridge } from './connectors.js';
 import { createDocs } from './doc-routes.js';
 import { KIND_MODULES, KIND_PAGES, KIND_TYPES } from './kinds/index.js';
+import { createPages } from './pages.js';
 import { createPins } from './pins.js';
+import { loadSkills, registerSkills } from './skills.js';
 import { createWorkspace } from './workspace.js';
 import { renderArtifact, SHARED_CSP, VIEW_CSP } from './render.js';
 
@@ -46,7 +49,12 @@ export function toolResult(view, extra = {}) {
     note: 'The person sees this artifact as a card in the chat and can open it. Do not paste its content into your reply; say in a sentence what it is or what changed.', ...extra};
 }
 
-export const DESCRIPTION = 'In a chat opened beside an artifact, when the person asks to change it without naming it, call list first: that artifact is marked openHere, edit it with its own tool. Publish work the person will keep, read or share as an artifact (for writing the person will keep editing with you, such as a plan, spec, report or notes, use the doc tool instead): a page (type html, a complete self-contained HTML document with inline CSS and JS), a document (markdown: a report, plan, spec, notes), a diagram or drawing (svg), code (code, with language), or plain text. A file you made (an image, a PDF, a spreadsheet) is published with path (relative to your working directory). The person sees it as a card in the chat, opens it in a viewer, and finds it later in the project\'s Artifacts. Artifacts are private to the person. Use it for substantial, self-contained work (more than about 20 lines, or anything meant to be kept); answer short things in the chat. To change one, use update with its id: edits (a list of {old, new}, each old found exactly once in the newest version) for a few changes, or content for a rewrite. Every update is a new version the person can go back to. read returns the text of an artifact; list the artifacts of this chat or project. A page can read the person\'s connectors live, as in the Claude app: `const mcp = await window.claude.use(\'mcp\')`, then `(await mcp.listTools(\'github\')).servers[0].tools` and `(await mcp.callTool(\'github\', \'list_issues\', {owner, repo, state: \'OPEN\', perPage: 100})).payload`. Pages may only call read tools (get_, list_, search_, *_read), and the person allows each connector once in the viewer; a failed call throws an error whose code is approval_required, server_not_connected, blocked_by_policy, tool_error or response_too_large. Embed a snapshot of the data as a fallback and never put a token in a page.';
+export const DESCRIPTION = 'Publish work the person will keep, read or share as an artifact, and change it. Before you make a new one or substantially change one, read its guide artifact-page (the skill tool, or the artifact tool with action guide): it says how to make each type look and work well. '
+  + 'Types: html (a complete self-contained page with inline CSS and JS), react (a JSX or TSX component as the default export; React, Tailwind classes, @/components/ui/* and npm packages work), markdown (a document), mermaid (a diagram in Mermaid syntax), svg (a drawing), code (with language), text. A file you made (an image, a PDF) is published with path. '
+  + 'Use it for substantial, self-contained work (more than about 20 lines, or anything meant to be kept); answer short things in the chat. For writing the person will keep editing with you (a plan, spec, report, notes), use the doc tool instead. '
+  + 'update with id: edits ({old, new}, each old found exactly once in the newest version) for small changes, content for a rewrite; every update is a new version the person can go back to and restore. read returns the text (and the newest version number); list the artifacts of this chat or project. '
+  + 'In a chat opened beside an artifact, when the person asks to change it without naming it, call list first: that artifact is marked openHere; edit it with its own tool. '
+  + 'A page can read the person\'s connectors live (window.claude.use(\'mcp\'), read tools only; the skill shows how). The person sees the artifact as a card in the chat and in the project\'s Artifacts; it is private to the person.';
 
 const OPEN_TOOLS = {doc: 'doc', slides: 'slides', sheet: 'sheet', design: 'design', data: 'dashboard', whiteboard: 'whiteboard'};
 const OPEN_NAMES = {doc: 'doc', slides: 'slide deck', sheet: 'spreadsheet', design: 'design', data: 'data page', whiteboard: 'whiteboard'};
@@ -83,10 +91,11 @@ export function artifactTool(service, where, docs = null) {
     name: TOOL,
     description: DESCRIPTION,
     parameters: {
-      action: {type: 'string', enum: ['publish', 'update', 'read', 'list'], required: true},
+      action: {type: 'string', enum: ['publish', 'update', 'read', 'list', 'guide'], required: true},
+      skill: {type: 'string', enum: ['artifact-page', 'artifact-doc', 'artifact-slides', 'artifact-sheet', 'artifact-design', 'artifact-design-system', 'artifact-dashboard', 'artifact-whiteboard'], description: 'guide: which guide to read (one per kind of artifact; the same text as that skill).'},
       id: {type: 'string', description: 'update, read: the artifact id.'},
       title: {type: 'string', description: 'publish: a short title (update: a new title, optional).'},
-      type: {type: 'string', enum: ['html', 'markdown', 'svg', 'code', 'text'], description: 'publish: what content is. Default markdown.'},
+      type: {type: 'string', enum: ['html', 'react', 'markdown', 'mermaid', 'svg', 'code', 'text'], description: 'publish: what content is. Default markdown.'},
       language: {type: 'string', description: 'type code: the language (python, typescript, go, sql, ...).'},
       content: {type: 'string', description: 'publish, update: the whole content.'},
       path: {type: 'string', description: 'publish, update: a file to publish instead of content, relative to the working directory.'},
@@ -103,6 +112,13 @@ export function artifactTool(service, where, docs = null) {
       const store = service();
       if (!store?.artifacts) throw new Error('Artifacts are not available on this server.');
       const {sessionId, cwd, projectId} = await where(session);
+      if (args.action === 'guide') {
+        // The kinds' guides, for chats whose preset offers no skill tool (a project chat, for one).
+        const all = await loadSkills();
+        const g = all.find((x) => x.name === args.skill);
+        if (!g) throw new Error('Name one guide: ' + all.map((x) => x.name).join(', ') + '.');
+        return {guide: g.name, content: g.content};
+      }
       if (args.action === 'list') {
         const items = await store.artifacts.list(projectId ? {projectId} : {sessionId});
         // The artifact this chat was opened beside (its editor's chat) comes first, even when the
@@ -147,6 +163,8 @@ export function artifactTool(service, where, docs = null) {
 }
 
 export function apply(ctx) {
+  // One skill per kind of artifact (skills/<name>/SKILL.md), as Claude's artifact types ship.
+  registerSkills(ctx);
   const optional = (name) => { try { return ctx.get(name); } catch { return undefined; } };
   const service = () => optional('projectKnowledge');
   // The chat's folder and project, as project-memory reads them.
@@ -185,6 +203,8 @@ export function apply(ctx) {
   };
   const docs = createDocs({service, where, optional});
   docs.routes(route, body);
+  // Code, Changes, Restore, Try fixing and Download as a page, for the artifact tool's types.
+  createPages({service, ask: docs.ask}).routes(route, body);
 
   // The artifact a chat was opened beside (its editor's chat on the left): every turn of that chat
   // tells the agent which one it is, so "change it" edits it instead of making a new one. Prompt
@@ -253,7 +273,7 @@ export function apply(ctx) {
   // The other editable kinds (kinds/): Slides, Sheets, Design, Data, Whiteboard.
   const workspace = createWorkspace({service, optional, docs});
   workspace.routes(route, body);
-  const kinds = KIND_MODULES.map((m) => m.createKind({service, where, optional, ask: docs.ask, comments: docs.comments, designSystemOf: workspace.designSystemOf}));
+  const kinds = KIND_MODULES.map((m) => m.createKind({service, where, optional, ask: docs.ask, comments: docs.comments, designSystemOf: workspace.designSystemOf, designSystemCss: workspace.designSystemCss, connectors}));
   for (const k of kinds) { k.routes(route, body); KIND_PAGES.set(k.type, k.page); }
   const pins = createPins({item: async (id) => {
     const store = service();

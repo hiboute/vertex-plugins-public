@@ -16,11 +16,19 @@
  * its page's canvas (frames without them sit in a row). Version 1 files (frames at the top) read as
  * one page. In memory, and in the routes, frames stay one list, each with its `page` id, beside
  * `pages: [{id, name}]`. `system` is a copy of the design's design system (workspace.js),
- * refreshed on every edit: its fonts draw text without a face of its own, its colours are offered.
+ * refreshed on every edit: its fonts draw text without a face of its own, its colours are offered,
+ * and its CSS (tokens.css and components/bundle.css) is put into every live artboard.
+ *
+ * A live artboard is a frame with `html` (a whole document or a body fragment) and no layers, drawn
+ * in a sandboxed frame (artboardDoc: the system's CSS, the tweaks, the pictures and a small runtime
+ * first in its head): `responsive` (a page: fluid at any width; w and h are its size on the canvas),
+ * `props` (tweaks, cleanProps) and `pictures` ({slot: src}: what the person dropped on each
+ * data-picture-slot). Links a href="#artboard-<name or id>" go to that artboard in Play.
  *
  *   GET  /api/artifacts/design?id=&stamp=   {design, stamp, artifact, comments, sessionId} (or {same: true})
  *   POST /api/artifacts/design/create       {title?, projectId?, preset?} -> a new design with one frame
  *   POST /api/artifacts/design/ops          {id, ops, title?}: the person's live edits, layer by layer
+ *   GET  /api/artifacts/design/print?id=&page=&frame=&version=&auto=0   every artboard (of a page, or one) as a sheet of its size: print or save as PDF
  *   POST /api/artifacts/design/restore      {id, version}: an earlier version becomes the newest
  *   POST /api/artifacts/design/comment      {id, action: add|reply|resolve|reopen|delete, anchor?, ...}; an @mention asks the agent
  *   POST /api/artifacts/design/ask          {id, text, anchor?}: "Ask" in the editor
@@ -166,9 +174,160 @@ export function cleanFrame(input, keepId) {
   if (x !== null && y !== null) { out.x = x; out.y = y; }
   if (typeof f.page === 'string' && ID.test(f.page)) out.page = f.page;
   out.fill = cleanColor(f.fill, '#ffffff');
+  const html = cleanHtml(f.html);
+  if (html) {
+    // A live artboard: its HTML draws it; it holds no layers.
+    out.html = html;
+    if (f.responsive === true) out.responsive = true;
+    const props = cleanProps(f.props);
+    if (props.length) out.props = props;
+    const pictures = cleanPictures(f.pictures);
+    if (Object.keys(pictures).length) out.pictures = pictures;
+    out.layers = [];
+    return out;
+  }
   out.layers = (Array.isArray(f.layers) ? f.layers : []).slice(0, MAX_LAYERS).map((l) => cleanLayer(l));
   return out;
 }
+
+// ------------------------------------------------------------------ live artboards
+
+/** The HTML of a live artboard: a whole document or a body fragment, at most MAX_HTML characters; '' for none. */
+export const MAX_HTML = 300_000;
+export function cleanHtml(v) {
+  if (typeof v !== 'string') return '';
+  const s = v.replace(/\r\n?/g, '\n');
+  if (!s.trim()) return '';
+  if (s.length > MAX_HTML) throw bad('An artboard\'s HTML is at most ' + MAX_HTML + ' characters: split it into more artboards.');
+  return s;
+}
+export const PROP_TYPES = ['color', 'number', 'text', 'boolean', 'select'];
+const PROP_KEY = /^[a-z][a-z0-9-]{0,39}$/;
+const UNITS = ['', 'px', '%', 'rem', 'em', 'deg', 'ms', 's'];
+/** A tweak's value, checked against its type (and options, range). */
+function propValue(p, v) {
+  if (p.type === 'color') { const c = cleanColor(v, ''); return c || p.fallback || '#000000'; }
+  if (p.type === 'number') return num(v, p.min ?? -100000, p.max ?? 100000, p.min ?? 0);
+  if (p.type === 'boolean') return v === true || v === 'true' || v === 'on';
+  if (p.type === 'select') return p.options.includes(String(v)) ? String(v) : p.options[0] ?? '';
+  return oneLine(v, 200);
+}
+/**
+ * The tweaks of a live artboard, as Claude's Design props: up to 24 levers the person changes in the
+ * inspector, [{key, label, type: color | number | text | boolean | select, value, options (select),
+ * min, max, step, unit (number)}]. Colours and numbers become CSS custom properties (--key), boolean
+ * and select an attribute data-key on <html>, text the content of each [data-prop=key] element.
+ */
+export function cleanProps(input) {
+  const out = [];
+  for (const raw of Array.isArray(input) ? input.slice(0, 24) : []) {
+    const p = json(raw);
+    const key = String(p.key ?? p.name ?? '').trim().toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^[^a-z]+|-+$/g, '').slice(0, 40);
+    if (!PROP_KEY.test(key) || out.some((x) => x.key === key)) continue;
+    const type = PROP_TYPES.includes(p.type) ? p.type : typeof p.value === 'boolean' ? 'boolean' : typeof p.value === 'number' ? 'number' : cleanColor(p.value, '') && String(p.value ?? '').trim().startsWith('#') ? 'color' : 'text';
+    const prop = {key, label: oneLine(p.label, 40) || key.replace(/-/g, ' ').replace(/^./, (c) => c.toUpperCase()), type};
+    if (type === 'number') {
+      const lo = num(p.min, -100000, 100000, 0), hi = num(p.max, -100000, 100000, 100);
+      prop.min = Math.min(lo, hi); prop.max = Math.max(lo, hi);
+      prop.step = num(p.step, 0.01, 10000, 1);
+      prop.unit = UNITS.includes(p.unit) ? p.unit : '';
+    }
+    if (type === 'select') {
+      prop.options = [...new Set((Array.isArray(p.options) ? p.options : []).map((o) => oneLine(o, 40)).filter((o) => /^[A-Za-z0-9 _.-]+$/.test(o)))].slice(0, 12);
+      if (!prop.options.length) continue;
+    }
+    prop.value = propValue(prop, p.value);
+    out.push(prop);
+  }
+  return out;
+}
+const SLOT = /^[A-Za-z0-9_-]{1,40}$/;
+/** The pictures dropped into a live artboard's picture slots: {slot: src} (https or an image data URL), up to 16. */
+export function cleanPictures(input) {
+  const out = {};
+  for (const [k, v] of Object.entries(json(input)).slice(0, 16)) { const src = cleanSrc(v); if (SLOT.test(k) && src) out[k] = src; }
+  return out;
+}
+/** The picture slots an artboard's HTML declares (data-picture-slot="name"), in order. */
+export function pictureSlots(html) {
+  const out = [];
+  for (const m of String(html ?? '').matchAll(/data-picture-slot\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/gi)) {
+    const name = (m[1] ?? m[2] ?? m[3] ?? '').trim();
+    if (SLOT.test(name) && !out.includes(name)) out.push(name);
+  }
+  return out;
+}
+/** Replaces text in an artboard's HTML: each old text must be found exactly once. */
+export function editHtml(html, edits) {
+  if (!Array.isArray(edits) || !edits.length || edits.length > 50) throw bad('edits: 1 to 50 {old, new} replacements.');
+  let out = String(html ?? '');
+  edits.forEach((e, i) => {
+    const old = String(e?.old ?? '');
+    if (!old) throw bad('Replacement ' + (i + 1) + ' has no old text.');
+    const n = out.split(old).length - 1;
+    if (n !== 1) throw bad('Replacement ' + (i + 1) + ': the old text is found ' + n + ' times; it must be found exactly once (read the artboard again, or quote more of it).');
+    out = out.replace(old, () => String(e?.new ?? ''));
+  });
+  return cleanHtml(out) || (() => { throw bad('The edits leave the artboard empty.'); })();
+}
+const safeStyle = (css) => String(css ?? '').replace(/<\/(style)/gi, '<\\/$1');
+/** The design system as CSS for a live artboard: --ds-* aliases of its summary, then its own tokens.css and components. */
+export function systemCss(system) {
+  if (!system) return '';
+  const c = system.colors ?? {};
+  const f = system.fonts ?? {};
+  const v = [...Object.entries(c).map(([k, x]) => '--ds-' + k + ':' + x), '--ds-radius:' + (system.radius ?? 8) + 'px',
+    ...(f.heading ? ['--ds-font-heading:' + f.heading + ',' + FONT_CSS.sans] : []), ...(f.body ? ['--ds-font-body:' + f.body + ',' + FONT_CSS.sans] : [])];
+  return ':root{' + v.join(';') + '}\n' + safeStyle(system.css ?? '');
+}
+const jsonScript = (v) => JSON.stringify(v).replace(/</g, '\\u003c').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
+/**
+ * The runtime put into every live artboard: applies the tweaks and the pictures, follows prototype
+ * links (a href="#artboard-<frame name or id>") through the viewer, and in the editor takes a picture
+ * dropped on a slot (or clicked, to pick one). It talks to its parent only, with postMessage
+ * {vx: 'design', type: go | picture | pick | size}; the parent sends {vx: 'design', type: props | pictures}.
+ */
+export const ARTBOARD_RUNTIME = '(function(){var C=window.__vxArtboard||{props:[],pictures:{},edit:false};var root=document.documentElement;'
+  + 'function send(m){m.vx="design";try{parent.postMessage(m,"*")}catch(e){}}'
+  + 'function props(list){var vals={};(list||[]).forEach(function(p){vals[p.key]=p.value;if(p.type==="color")root.style.setProperty("--"+p.key,p.value);'
+  + 'else if(p.type==="number")root.style.setProperty("--"+p.key,p.value+(p.unit||""));else if(p.type==="boolean")root.setAttribute("data-"+p.key,p.value?"on":"off");'
+  + 'else if(p.type==="select")root.setAttribute("data-"+p.key,p.value);else{root.style.setProperty("--"+p.key,JSON.stringify(String(p.value)));'
+  + 'document.querySelectorAll("[data-prop=\\""+p.key+"\\"]").forEach(function(el){el.textContent=p.value})}});window.vxProps=vals;'
+  + 'try{window.dispatchEvent(new CustomEvent("vxprops",{detail:vals}))}catch(e){}}'
+  + 'function pics(map){document.querySelectorAll("[data-picture-slot]").forEach(function(el){var s=(map||{})[el.getAttribute("data-picture-slot")];'
+  + 'if(s){el.style.backgroundImage="url(\\""+s+"\\")";el.setAttribute("data-vx-filled","")}else{el.style.backgroundImage="";el.removeAttribute("data-vx-filled")}})}'
+  + 'function slotOf(e){return e.target&&e.target.closest?e.target.closest("[data-picture-slot]"):null}'
+  + 'document.addEventListener("click",function(e){var a=e.target&&e.target.closest?e.target.closest("a[href^=\\"#artboard-\\"]"):null;'
+  + 'if(a){e.preventDefault();send({type:"go",to:decodeURIComponent(a.getAttribute("href").slice(10))});return}'
+  + 'var s=C.edit&&slotOf(e);if(s){e.preventDefault();send({type:"pick",slot:s.getAttribute("data-picture-slot")})}},true);'
+  + 'if(C.edit){document.addEventListener("dragover",function(e){if(slotOf(e)){e.preventDefault();slotOf(e).setAttribute("data-vx-over","")}});'
+  + 'document.addEventListener("dragleave",function(e){var s=slotOf(e);if(s)s.removeAttribute("data-vx-over")});'
+  + 'document.addEventListener("drop",function(e){var s=slotOf(e);if(!s)return;e.preventDefault();s.removeAttribute("data-vx-over");var f=e.dataTransfer&&e.dataTransfer.files&&e.dataTransfer.files[0];'
+  + 'if(!f||!/^image\\/(png|jpeg|gif|webp)$/.test(f.type))return;var r=new FileReader();r.onload=function(){send({type:"picture",slot:s.getAttribute("data-picture-slot"),src:r.result})};r.readAsDataURL(f)})}'
+  + 'window.addEventListener("message",function(e){var d=e.data;if(!d||d.vx!=="design"||e.source!==parent)return;if(d.type==="props")props(d.props);if(d.type==="pictures")pics(d.pictures)});'
+  + 'function size(){send({type:"size",h:Math.ceil(Math.max(document.documentElement.scrollHeight,document.body?document.body.scrollHeight:0))})}'
+  + 'props(C.props);function start(){props(C.props);pics(C.pictures);size();if(window.ResizeObserver&&document.body)new ResizeObserver(size).observe(document.body)}'
+  + 'if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",start);else start()})();';
+export const ARTBOARD_BASE = '[data-picture-slot]{background-size:cover;background-position:center;background-repeat:no-repeat}[data-picture-slot][data-fit=contain]{background-size:contain}'
+  + '[data-vx-filled]{color:transparent!important}[data-vx-filled]>*{visibility:hidden}';
+export const ARTBOARD_EDIT = '[data-picture-slot]{cursor:copy}[data-picture-slot]:not([data-vx-filled]){outline:1.5px dashed rgba(106,79,214,.55);outline-offset:-3px}[data-vx-over]{outline:2px solid #6a4fd6!important;outline-offset:-3px}';
+/**
+ * A live artboard as the document its sandboxed frame shows: its HTML with, first in its head, the
+ * design system's CSS, the tweaks, the pictures and the runtime. edit: true lets a picture be dropped
+ * on a slot (the editor).
+ */
+export function artboardDoc(frame, {system = null, edit = false} = {}) {
+  const config = {props: frame.props ?? [], pictures: frame.pictures ?? {}, edit: Boolean(edit)};
+  const head = '<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
+    + '<style data-vx-system>' + systemCss(system) + '</style><style data-vx-base>' + ARTBOARD_BASE + (edit ? ARTBOARD_EDIT : '') + '</style>'
+    + '<script>window.__vxArtboard=' + jsonScript(config) + ';' + ARTBOARD_RUNTIME + '</script>';
+  const html = String(frame.html ?? '');
+  if (/<head[\s>]/i.test(html)) return html.replace(/<head(\s[^>]*)?>/i, (m) => m + head);
+  if (/<html[\s>]/i.test(html)) return html.replace(/<html(\s[^>]*)?>/i, (m) => m + '<head>' + head + '</head>');
+  return '<!DOCTYPE html><html lang="en"><head>' + head + '<style>body{margin:0}</style></head><body>' + html + '</body></html>';
+}
+/** An attribute value: the text with &, " and < escaped (srcdoc). */
+const attr = (s) => String(s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
 export function cleanPage(input, keepId) {
   const p = json(input);
   return {id: typeof keepId === 'string' ? keepId : typeof p.id === 'string' && ID.test(p.id) ? p.id : newId('p'), name: oneLine(p.name, 60) || 'Page'};
@@ -183,8 +342,11 @@ export function cleanSystem(input) {
   const id = String(input.id ?? '');
   return {id: /^[A-Za-z0-9_.-]{1,80}$/.test(id) ? id : 'system', name: oneLine(input.name, 80) || 'Design system',
     colors: {background: col(c.background, '#ffffff'), text: col(c.text, '#1f1f1f'), primary: col(c.primary, '#1f1f1f'), secondary: col(c.secondary, '#6b6b6b'), accent: col(c.accent, '#2a62d1'), muted: col(c.muted, '#f3f3f3')},
-    fonts: {heading: font(f.heading), body: font(f.body)}, radius: num(input.radius, 0, 64, 8)};
+    fonts: {heading: font(f.heading), body: font(f.body)}, radius: num(input.radius, 0, 64, 8),
+    // Its tokens.css and component CSS, for live artboards (workspace.js designSystemCss).
+    ...(typeof input.css === 'string' && input.css.trim() ? {css: input.css.slice(0, MAX_SYSTEM_CSS)} : {})};
 }
+export const MAX_SYSTEM_CSS = 120_000;
 /** The design's copy of its design system, set (or removed) from the live one. */
 export function withSystem(design, system) {
   const s = cleanSystem(system);
@@ -318,9 +480,16 @@ export function applyAgentOps(design, ops) {
         touched.push(f.id);
       } else if (kind === 'update_frame') {
         const f = needFrame(design, op.frame);
-        const next = cleanFrame({...f, ...(op.preset ? {w: undefined, h: undefined, preset: op.preset} : {}), ...pick(op, ['name', 'w', 'h', 'fill', 'x', 'y']), layers: []}, f.id);
+        const live = pick(op, ['html', 'responsive', 'props', 'pictures']);
+        const next = cleanFrame({...f, ...(op.preset ? {w: undefined, h: undefined, preset: op.preset} : {}), ...pick(op, ['name', 'w', 'h', 'fill', 'x', 'y']), ...live, layers: []}, f.id);
         Object.assign(f, {name: next.name, w: next.w, h: next.h, fill: next.fill});
         if (next.x !== undefined) Object.assign(f, {x: next.x, y: next.y});
+        if (Object.keys(live).length) setLive(f, next);
+        touched.push(f.id);
+      } else if (kind === 'edit_html') {
+        const f = needFrame(design, op.frame);
+        if (!f.html) throw bad('Frame "' + f.name + '" is drawn with layers, not HTML: use update_layer, or update_frame with html.');
+        f.html = editHtml(f.html, op.edits);
         touched.push(f.id);
       } else if (kind === 'delete_frame') {
         const f = needFrame(design, op.frame);
@@ -330,7 +499,7 @@ export function applyAgentOps(design, ops) {
         if (!layers.length) throw bad('layers is empty.');
         let list, depth = 0;
         if (op.parent) { const g = needLayer(design, op.parent); if (g.layer.kind !== 'group') throw bad('parent ' + op.parent + ' is not a group.'); list = g.layer.children; depth = depthOf(design, g.layer.id) + 1; }
-        else list = needFrame(design, op.frame ?? design.frames[0]?.id).layers;
+        else { const f = needFrame(design, op.frame ?? design.frames[0]?.id); if (f.html) throw bad('Frame "' + f.name + '" is a live (HTML) artboard: change it with edit_html or update_frame html.'); list = f.layers; }
         const made = layers.map((l) => cleanLayer(l, depth));
         let at = list.length;
         if (op.after) { const i = list.findIndex((l) => l.id === op.after); if (i < 0) throw bad('No layer "' + op.after + '" at that level.'); at = i + 1; }
@@ -363,7 +532,7 @@ export function applyAgentOps(design, ops) {
       } else if (kind === 'set_styles') {
         const s = json(op.styles);
         design.styles = cleanStyles({colors: s.colors ?? design.styles.colors, fonts: s.fonts ?? design.styles.fonts});
-      } else throw bad('op must be add_page, rename_page, delete_page, add_frame, update_frame, delete_frame, add_layers, update_layer, delete_layer, reorder or set_styles.');
+      } else throw bad('op must be add_page, rename_page, delete_page, add_frame, update_frame, edit_html, delete_frame, add_layers, update_layer, delete_layer, reorder or set_styles.');
     } catch (error) {
       throw bad('Edit ' + (k + 1) + ': ' + error.message);
     }
@@ -372,6 +541,11 @@ export function applyAgentOps(design, ops) {
   guard(design);
   return touched;
 }
+/** Sets (or, when next has no HTML, removes) a frame's live artboard fields from a cleaned frame. */
+function setLive(f, next) {
+  for (const k of ['html', 'responsive', 'props', 'pictures']) { if (next[k] !== undefined) f[k] = next[k]; else delete f[k]; }
+  if (next.html) f.layers = [];
+}
 function pick(o, keys) { const out = {}; for (const k of keys) if (o && Object.hasOwn(o, k) && o[k] !== undefined) out[k] = o[k]; return out; }
 
 /**
@@ -379,7 +553,8 @@ function pick(o, keys) { const out = {}; for (const k of keys) if (o && Object.h
  * at once): set_layer (a whole layer, by id), add_layer {frame, parent?, after?, layer},
  * delete_layer {id}, move_layer {id, frame, parent?, after?} (z-order and regrouping),
  * set_frame {frame: {id, name, w, h, fill, x, y}}, add_frame {after?, page?, frame}, delete_frame {id},
- * move_frame {id, after}, set_styles {styles}, add_page {after?, page: {id, name}}, set_page
+ * move_frame {id, after}, set_html {id, html}, set_props {id, values: {key: value}} (a live artboard's
+ * code and tweaks), set_picture {id, slot, src} ('' empties the slot), set_styles {styles}, add_page {after?, page: {id, name}}, set_page
  * {page: {id, name}}, delete_page {id} (and its frames; the last page stays), move_page {id, after},
  * sync_system (the route copies the live design system on every edit). Changes to things someone
  * else deleted are dropped.
@@ -390,7 +565,7 @@ export function applyEditorOps(design, ops) {
   const target = (op) => {
     if (op.parent) { const g = findLayer(design, op.parent); return g?.layer.kind === 'group' ? {list: g.layer.children, depth: depthOf(design, g.layer.id) + 1} : null; }
     const f = design.frames.find((x) => x.id === op.frame);
-    return f ? {list: f.layers, depth: 0} : null;
+    return f && !f.html ? {list: f.layers, depth: 0} : null;
   };
   for (const op of ops) {
     if (!op || typeof op !== 'object') throw bad('Each op is an object.');
@@ -419,6 +594,24 @@ export function applyEditorOps(design, ops) {
         const n = cleanFrame({...f, ...pick(op.frame, ['name', 'w', 'h', 'fill', 'x', 'y']), layers: []}, f.id);
         Object.assign(f, {name: n.name, w: n.w, h: n.h, fill: n.fill});
         if (n.x !== undefined) Object.assign(f, {x: n.x, y: n.y});
+        if (f.html && typeof op.frame.responsive === 'boolean') { if (op.frame.responsive) f.responsive = true; else delete f.responsive; }
+      }
+    } else if (op.op === 'set_html') {
+      // The person's own edit of a live artboard's code; '' is refused (delete the artboard instead).
+      const f = design.frames.find((x) => x.id === op.id);
+      if (f?.html) { const html = cleanHtml(op.html); if (!html) throw bad('An artboard needs some HTML.'); f.html = html; }
+    } else if (op.op === 'set_props') {
+      // Tweak values {key: value}, merged into the artboard's own tweaks (so the agent's new ones stay).
+      const f = design.frames.find((x) => x.id === op.id);
+      if (f?.props) for (const p of f.props) if (Object.hasOwn(json(op.values), p.key)) p.value = propValue(p, op.values[p.key]);
+    } else if (op.op === 'set_picture') {
+      const f = design.frames.find((x) => x.id === op.id);
+      if (f?.html && SLOT.test(String(op.slot ?? ''))) {
+        const pictures = {...(f.pictures ?? {})};
+        const src = cleanSrc(op.src);
+        if (src) pictures[op.slot] = src; else delete pictures[op.slot];
+        const clean = cleanPictures(pictures);
+        if (Object.keys(clean).length) f.pictures = clean; else delete f.pictures;
       }
     } else if (op.op === 'add_frame') {
       const f = cleanFrame(op.frame);
@@ -477,7 +670,14 @@ export function compactLayer(l) {
   if (l.kind === 'group') out.children = l.children.map(compactLayer);
   return out;
 }
-export const compactDesign = (design) => ({pages: design.pages.map((p) => ({id: p.id, name: p.name, frames: pageFrames(design, p.id).map((f) => ({id: f.id, name: f.name, w: f.w, h: f.h, ...(f.x !== undefined ? {x: f.x, y: f.y} : {}), fill: f.fill, layers: f.layers.map(compactLayer)}))})), styles: design.styles});
+/** A frame as the agent reads it: a live artboard gives its HTML, tweaks and picture slots; a drawn one its layers. */
+export function compactFrame(f) {
+  const out = {id: f.id, name: f.name, w: f.w, h: f.h, ...(f.x !== undefined ? {x: f.x, y: f.y} : {}), fill: f.fill};
+  if (!f.html) return {...out, layers: f.layers.map(compactLayer)};
+  return {...out, live: true, ...(f.responsive ? {responsive: true} : {}), html: f.html, ...(f.props?.length ? {props: f.props} : {}),
+    ...(pictureSlots(f.html).length ? {pictureSlots: pictureSlots(f.html).map((name) => ({name, filled: Boolean(f.pictures?.[name])}))} : {})};
+}
+export const compactDesign = (design) => ({pages: design.pages.map((p) => ({id: p.id, name: p.name, frames: pageFrames(design, p.id).map(compactFrame)})), styles: design.styles});
 
 // --------------------------------------------------------------------- rendering
 
@@ -593,10 +793,34 @@ export function layerSvg(l, {ids = false, defs = [], images = true, system = nul
   return '<g' + (attrs.length ? ' ' + attrs.join(' ') : '') + '>' + body + '</g>';
 }
 
+/** The first heading of a live artboard's HTML, as plain text (its thumbnail's words). */
+export function htmlHeading(html) {
+  const m = /<h([1-3])[^>]*>([\s\S]*?)<\/h\1>/i.exec(String(html ?? '')) ?? /<title[^>]*>([\s\S]*?)<\/title>/i.exec(String(html ?? ''));
+  const raw = m ? m[m.length - 1] : '';
+  return oneLine(raw.replace(/<[^>]*>/g, ' ').replace(/\{\{[^}]*\}\}/g, '').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'"), 80);
+}
+/** A live artboard drawn without a browser (thumbnails, SVG fallbacks): its fill, its first heading and a Live mark. */
+function liveLayers(frame) {
+  const words = htmlHeading(frame.html) || frame.name;
+  const size = Math.max(12, Math.min(frame.w / 12, frame.h / 6));
+  const ink = luminance(frame.fill) < 0.35 ? '#ffffff' : '#1f1f1f';
+  const chip = Math.max(10, Math.min(frame.w, frame.h) / 28);
+  return [{id: 'live-t', kind: 'text', name: 'Title', x: frame.w * 0.08, y: frame.h * 0.38, w: frame.w * 0.84, h: size * 2.6, text: words, font: cleanFont({size, weight: 700, lineHeight: 1.15, color: ink, align: 'left'})},
+    {id: 'live-c', kind: 'rect', name: 'Live', x: frame.w * 0.08, y: frame.h * 0.08, w: chip * 4.2, h: chip * 1.8, radius: chip * 0.9, fill: '#6a4fd6', stroke: 'none', strokeWidth: 0},
+    {id: 'live-l', kind: 'text', name: 'Live', x: frame.w * 0.08, y: frame.h * 0.08 + chip * 0.25, w: chip * 4.2, h: chip * 1.4, text: 'Live', font: cleanFont({size: chip, weight: 600, align: 'center', color: '#ffffff'})}];
+}
+/** The relative luminance of a #rrggbb colour (WCAG). */
+export function luminance(hex) {
+  const m = /^#?([0-9a-f]{6})/i.exec(String(hex ?? ''));
+  if (!m) return 1;
+  const [r, g, b] = [0, 2, 4].map((i) => parseInt(m[1].slice(i, i + 2), 16) / 255).map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
 /** A frame as a whole SVG document (the page, the thumbnail, the exports). */
 export function frameSvg(frame, {width, ids = false, images = true, maxLayers = Infinity, system = null} = {}) {
   const defs = [];
-  const layers = frame.layers.slice(0, maxLayers).map((l) => layerSvg(l, {ids, defs, images, system})).join('');
+  const layers = (frame.html ? liveLayers(frame) : frame.layers).slice(0, maxLayers).map((l) => layerSvg(l, {ids, defs, images, system})).join('');
   const w = width ?? frame.w;
   const h = Math.round((w / frame.w) * frame.h * 100) / 100;
   return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + fmt(frame.w) + ' ' + fmt(frame.h) + '" width="' + fmt(w) + '" height="' + fmt(h) + '" role="img" aria-label="' + esc(frame.name) + '">'
@@ -608,20 +832,49 @@ const PAGE_STYLE = ':root{color-scheme:light dark}body{margin:0;padding:40px cla
   + 'h1{font:500 30px/1.2 ui-serif,Georgia,"Times New Roman",serif;margin:0 0 6px}.meta{font-size:12.5px;color:#6b6b6b;margin:0 0 32px}'
   + 'figure{margin:0 0 44px}figcaption{font-size:13px;color:#6b6b6b;margin:0 0 8px}figcaption span{opacity:.7;margin-left:6px}figure svg{display:block;max-width:100%;height:auto;box-shadow:0 1px 3px rgba(0,0,0,.12),0 8px 28px rgba(0,0,0,.08);background:#fff}'
   + 'h2{font:600 15px/1.3 -apple-system,BlinkMacSystemFont,sans-serif;margin:0 0 18px;padding-top:8px;border-top:1px solid rgba(128,128,128,.25)}.sw{display:inline-block;width:11px;height:11px;border-radius:3px;vertical-align:-1px;margin-left:4px;border:1px solid rgba(0,0,0,.12)}'
-  + '.empty{color:#6b6b6b}@media (prefers-color-scheme:dark){body{background:#1b1b1b;color:#e6e6e6}.meta,figcaption,.empty{color:#a0a0a0}}';
+  + '.empty{color:#6b6b6b}@media (prefers-color-scheme:dark){body{background:#1b1b1b;color:#e6e6e6}.meta,figcaption,.empty{color:#a0a0a0}}'
+  + '.live{position:relative;overflow:hidden;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.12),0 8px 28px rgba(0,0,0,.08)}.live iframe{border:0;display:block}.live.fixed iframe{position:absolute;left:0;top:0;transform-origin:0 0}.live.page iframe{width:100%;height:100%}';
 
 /** A design as a page of its own: the title, the date, its design system, every page's frames drawn in it. */
 export function designPage(design, {title = 'Untitled design', date = '', designSystem} = {}) {
   const when = date ? new Date(date).toLocaleDateString('en-GB', {day: 'numeric', month: 'short', year: 'numeric'}) : '';
   const system = cleanSystem(designSystem === undefined ? design.system : designSystem);
-  const figure = (f) => '<figure><figcaption>' + esc(f.name) + '<span>' + fmt(f.w) + ' \u00d7 ' + fmt(f.h) + '</span></figcaption>' + frameSvg(f, {width: Math.min(f.w, 1100), system}) + '</figure>';
+  // A live artboard is its own sandboxed frame: a page lays out at the window's width, a fixed one is scaled to fit.
+  const live = (f) => f.responsive
+    ? '<div class="live page" style="height:' + fmt(f.h) + 'px"><iframe sandbox="allow-scripts allow-popups" title="' + esc(f.name) + '" srcdoc="' + attr(artboardDoc(f, {system})) + '"></iframe></div>'
+    : '<div class="live fixed" data-w="' + fmt(f.w) + '" data-h="' + fmt(f.h) + '" style="max-width:' + fmt(Math.min(f.w, 1100)) + 'px;aspect-ratio:' + fmt(f.w) + '/' + fmt(f.h) + '"><iframe sandbox="allow-scripts allow-popups" title="' + esc(f.name) + '" style="width:' + fmt(f.w) + 'px;height:' + fmt(f.h) + 'px" srcdoc="' + attr(artboardDoc(f, {system})) + '"></iframe></div>';
+  const figure = (f) => '<figure id="artboard-' + esc(f.id) + '"><figcaption>' + esc(f.name) + '<span>' + (f.responsive ? 'Page, ' + fmt(f.w) + ' wide on the canvas' : fmt(f.w) + ' \u00d7 ' + fmt(f.h)) + '</span></figcaption>' + (f.html ? live(f) : frameSvg(f, {width: Math.min(f.w, 1100), system})) + '</figure>';
   const many = design.pages.length > 1;
   const body = design.pages.map((p) => { const frames = pageFrames(design, p.id); return frames.length || many ? (many ? '<h2>' + esc(p.name) + '</h2>' : '') + (frames.map(figure).join('\n') || '<p class="empty">No artboards on this page.</p>') : ''; }).join('\n');
   const sys = system ? ' \u00b7 ' + esc(system.name) + ['primary', 'accent', 'background', 'text'].map((k) => '<i class="sw" title="' + k + '" style="background:' + system.colors[k] + '"></i>').join('') : '';
   const style = system ? 'body{font-family:' + esc(fontCss({family: 'sans', size: 15, weight: 400}, system)) + '}h1{font-family:' + esc(fontCss({family: 'sans', size: 40, weight: 600}, system)) + '}' : '';
   return '<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' + esc(title) + '</title><style>' + PAGE_STYLE + style + '</style></head><body>'
     + '<h1>' + esc(title) + '</h1><p class="meta">' + (when ? esc(when) : '') + sys + '</p>'
-    + (design.frames.length ? body : '<p class="empty">This canvas has no artboards yet.</p>') + '</body></html>';
+    + (design.frames.length ? body : '<p class="empty">This canvas has no artboards yet.</p>')
+    + (design.frames.some((f) => f.html && !f.responsive) ? '<script>' + FIT_SCRIPT + '</script>' : '') + '</body></html>';
+}
+/** Scales each fixed live artboard of a page to its box. */
+const FIT_SCRIPT = 'function vxFit(){document.querySelectorAll(".live.fixed").forEach(function(b){var w=+b.dataset.w,f=b.querySelector("iframe");f.style.transform="scale("+(b.clientWidth/w)+")"})}addEventListener("resize",vxFit);vxFit();';
+const PRINT_CSP = "sandbox allow-scripts allow-modals allow-popups; frame-ancestors 'self'; base-uri 'none'";
+
+/**
+ * A design as a document to print or save as PDF: one sheet per artboard (of one page, or one
+ * artboard), each exactly its artboard's size, in order. Drawn artboards are vector SVG, live ones
+ * their sandboxed HTML. auto: the print dialog opens once it has loaded.
+ */
+export function printPage(design, {title = 'Untitled design', pageId = '', frameId = '', system = null, auto = true} = {}) {
+  const frames = design.frames.filter((f) => (frameId ? f.id === frameId : pageId ? f.page === pageId : true));
+  const rules = frames.map((f, i) => '@page a' + i + '{size:' + fmt(f.w) + 'px ' + fmt(f.h) + 'px;margin:0}.a' + i + '{page:a' + i + ';width:' + fmt(f.w) + 'px;height:' + fmt(f.h) + 'px}').join('');
+  const sheets = frames.map((f, i) => '<section class="sheet a' + i + '" aria-label="' + esc(f.name) + '">'
+    + (f.html ? '<iframe sandbox="allow-scripts" title="' + esc(f.name) + '" srcdoc="' + attr(artboardDoc({...f, responsive: false}, {system})) + '"></iframe>' : frameSvg(f, {system}))
+    + '</section>').join('');
+  const style = '@page{margin:0}html,body{margin:0;padding:0}.sheet{position:relative;overflow:hidden;break-after:page;background:#fff}.sheet:last-of-type{break-after:auto}.sheet svg,.sheet iframe{display:block;border:0;width:100%;height:100%}'
+    + '.bar{display:flex;gap:12px;align-items:center;padding:12px 16px;font:14px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:#1f1f1f;color:#fff;position:sticky;top:0;z-index:2}.bar button{font:inherit;padding:6px 12px;border-radius:8px;border:0;background:#fff;color:#1f1f1f;cursor:pointer}'
+    + '@media screen{body{background:#8a8a8a}.sheet{margin:24px auto;box-shadow:0 2px 18px rgba(0,0,0,.25)}}@media print{.bar{display:none}}' + rules;
+  return '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>' + esc(title) + '</title><style>' + style + '</style></head><body>'
+    + '<div class="bar"><b style="flex:1">' + esc(title) + ' \u00b7 ' + frames.length + ' page' + (frames.length === 1 ? '' : 's') + '</b><button type="button" onclick="print()">Print or save as PDF</button></div>'
+    + (sheets || '<p style="padding:24px">No artboards to print.</p>')
+    + (auto && frames.length ? '<script>addEventListener("load",function(){setTimeout(function(){print()},600)})</script>' : '') + '</body></html>';
 }
 
 /** What the Artifacts page's card draws: the first frame (of the first page that has one) as a small SVG (under about 8 KB). */
@@ -637,16 +890,16 @@ export function designPreview(design, budget = 8000) {
 
 // ----------------------------------------------------------------------- the kind
 
-export const DESCRIPTION = 'Design, as Claude\'s Design: pages of artboards (frames) for UI mockups, posters, slides and social images that the person edits with you live. '
-  + 'Artboard presets: desktop 1440x1024, tablet 834x1194, phone 390x844, slide 1920x1080, square 1080x1080 (a post), story 1080x1920, a4 794x1123. '
-  + 'A layer is {kind: rect|ellipse|text|image|line|group|sticky|path, name, x, y, w, h, rot, fill, stroke, strokeWidth, radius, opacity (0-1), shadow {x, y, blur, color}, text, font {family: sans|serif|mono|rounded, face (a font name, such as the design system\'s), size, weight 100-900, align left|center|right, lineHeight, color}, src (https image URL), fit cover|contain, arrow (line: true for an arrowhead at its end), points (path: [[x, y], ...] from 0 to 1000 across w and h), children (group: positions relative to the group)}. A sticky is a note with text. '
-  + 'Positions are pixels from the frame\'s top left; later layers draw on top. A line runs from (x, y) to (x+w, y+h). Colours are #hex or rgba(). Text wraps to w. '
-  + 'When the design has a design system (read gives designSystem), follow it: use its colours for fills and text, its heading and body fonts (font.face; plain sans text draws in them already) and its corner radius, and no other palette. '
-  + 'create {title, frames: [{name, preset or w/h, fill, layers}]} (or pages: [{name, frames}]) makes a new design; the person sees it as a card and opens it beside the chat. '
-  + 'read {id} gives the pages with their frames and layers and ids, and the open comment threads (on a frame or a layer). Read before you edit: the person may have changed it. '
-  + 'edit {id, ops, label}; ops in order: {op: add_page, name, after}, {op: rename_page, page, name}, {op: delete_page, page}, {op: add_frame, page, name, preset|w,h, fill, layers, after}, {op: update_frame, frame, name, w, h, fill, preset}, {op: delete_frame, frame}, {op: add_layers, frame, layers, after (a layer id: put them above it), parent (a group id)}, {op: update_layer, layer, ...the properties to change}, {op: delete_layer, layer}, {op: reorder, layer, to: front|back|forward|backward|index}, {op: set_styles, styles: {colors: [...], fonts: [{name, family, size, weight}]}}. '
-  + 'Design with care: a clear hierarchy, consistent spacing (multiples of 8), aligned edges, readable contrast, real-sounding neutral copy. '
-  + 'reply {id, comment, text, resolve} answers a comment thread (the person @mentions you in comments); resolve true when done. Every edit is a version the person can go back to.';
+export const DESCRIPTION = 'Design: a canvas of pages of artboards (frames) for web pages, app screens, prototypes, posters, social posts and slides, that the person edits with you live. '
+  + 'Before you make or substantially change one, read its guide artifact-design (the skill tool, or the artifact tool with action guide) (craft, layout, type, colour, accessibility, live artboards, design systems). '
+  + 'Two kinds of artboard. A live artboard {name, w, h, html, responsive, props} is real HTML and CSS in a sandboxed frame: use it for web pages, app screens, dashboards and prototypes with working controls; responsive true makes it a page that lays out at any width (w is its width on the canvas, h its height there). '
+  + 'In its HTML: a href="#artboard-<name or id>" links to another artboard in Play; data-picture-slot="name" marks a box the person fills with a picture; props are tweaks [{key, label, type: color|number|text|boolean|select, value, options, min, max, step, unit}] the person changes in the inspector: color and number become var(--key), boolean and select an attribute data-key on <html>, text the content of [data-prop=key]. '
+  + 'The design system, when there is one, is in every live artboard: var(--ds-background|text|primary|secondary|accent|muted|radius|font-heading|font-body) and its own tokens.css and component classes. '
+  + 'A drawn artboard {name, preset or w/h, fill, layers} holds vector layers {kind: rect|ellipse|text|image|line|group|sticky|path, name, x, y, w, h, rot, fill, stroke, strokeWidth, radius, opacity, shadow {x, y, blur, color}, text, font {family: sans|serif|mono|rounded, face, size, weight, align, lineHeight, color, italic}, src (https), fit, arrow, points, children}: posters, social images, diagrams. Positions are pixels from the frame\'s top left; later layers draw on top. '
+  + 'Presets: desktop 1440x1024, tablet 834x1194, phone 390x844, slide 1920x1080, square 1080x1080, story 1080x1920, a4 794x1123. '
+  + 'create {title, frames} (or pages: [{name, frames}]) makes a new design. read {id} gives the pages, frames (a live one with its html), layers, ids and open comment threads: read before you edit, the person may have changed it. '
+  + 'edit {id, ops, label}; ops in order: add_page {name, after}, rename_page {page, name}, delete_page {page}, add_frame {page, after, ...artboard}, update_frame {frame, name, w, h, fill, preset, html, responsive, props}, edit_html {frame, edits: [{old, new}]} (each old text found exactly once), delete_frame {frame}, add_layers {frame, layers, after, parent}, update_layer {layer, ...}, delete_layer {layer}, reorder {layer, to: front|back|forward|backward|index}, set_styles {styles: {colors, fonts}}. '
+  + 'reply {id, comment, text, resolve} answers a comment thread. Every edit is a version the person can go back to.';
 
 const LAYER_SCHEMA = {type: 'json', description: 'A layer object (see the tool description).'};
 
@@ -655,7 +908,7 @@ function result(view, extra = {}) {
     note: 'The person sees this design as a card in the chat and can open it beside the chat. Do not paste its content into your reply; say in a sentence what you made or changed.', ...extra};
 }
 
-export function createKind({service, where, ask, comments, designSystemOf = async () => null} = {}) {
+export function createKind({service, where, ask, comments, designSystemOf = async () => null, designSystemCss = async () => ''} = {}) {
   const store = () => {
     const s = service?.();
     if (!s?.artifacts) throw bad('Artifacts are not available on this server.', 503);
@@ -666,8 +919,20 @@ export function createKind({service, where, ask, comments, designSystemOf = asyn
     if (out.artifact.type !== TYPE) throw bad('This artifact is not a design.', 409);
     return {view: out.artifact, design: parseDesign(out.bytes.toString('utf8'))};
   }
-  const systemOf = async (id) => { try { return cleanSystem(await designSystemOf(id)); } catch { return null; } };
-  const stampOf = async (view, system) => view.revision + '.' + await comments.stamp(view.id) + '.' + ((system === undefined ? await systemOf(view.id) : system)?.id ?? '');
+  // The design system of a design, with its CSS for live artboards.
+  const systemOf = async (id) => {
+    try {
+      const summary = await designSystemOf(id);
+      if (!summary) return null;
+      let css = '';
+      try { css = await designSystemCss(id) ?? ''; } catch { css = ''; }
+      return cleanSystem({...summary, css});
+    } catch { return null; }
+  };
+  const hash = (s) => { let x = 0; for (let i = 0; i < s.length; i++) x = (x * 31 + s.charCodeAt(i)) | 0; return (x >>> 0).toString(36); };
+  const stampOf = async (view, system) => { const sys = system === undefined ? await systemOf(view.id) : system; return view.revision + '.' + await comments.stamp(view.id) + '.' + (sys?.id ?? '') + (sys?.css ? '.' + hash(sys.css) : ''); };
+  // What the agent reads of a design system: the summary, not its CSS.
+  const forAgent = (system) => { if (!system) return null; const {css, ...rest} = system; return css ? {...rest, css: 'tokens.css and component CSS are in every live artboard (design_system read for the names)'} : rest; };
   async function create({title, pages, frames, styles, projectId = '', sessionId, author, label}) {
     const design = parseDesign({pages, frames, styles});
     guard(design);
@@ -691,12 +956,12 @@ export function createKind({service, where, ask, comments, designSystemOf = asyn
         action: {type: 'string', enum: ['create', 'read', 'edit', 'reply'], required: true},
         id: {type: 'string', description: 'read, edit, reply: the design id.'},
         title: {type: 'string', description: 'create: the title (edit: a new title, optional).'},
-        frames: {type: 'array', description: 'create: the frames (on one page), each {name, preset or w and h, fill, layers}.', items: {type: 'json'}},
+        frames: {type: 'array', description: 'create: the frames (on one page): drawn {name, preset or w and h, fill, layers} or live {name, w, h, html, responsive, props}.', items: {type: 'json'}},
         pages: {type: 'array', description: 'create: pages, each {name, frames}, instead of frames.', items: {type: 'json'}},
         ops: {type: 'array', description: 'edit: the changes, in order.', items: {type: 'object', additionalProperties: false, properties: {
-          op: {type: 'string', required: true, enum: ['add_page', 'rename_page', 'delete_page', 'add_frame', 'update_frame', 'delete_frame', 'add_layers', 'update_layer', 'delete_layer', 'reorder', 'set_styles']},
+          op: {type: 'string', required: true, enum: ['add_page', 'rename_page', 'delete_page', 'add_frame', 'update_frame', 'edit_html', 'delete_frame', 'add_layers', 'update_layer', 'delete_layer', 'reorder', 'set_styles']},
           page: {type: 'string', description: 'A page id (rename_page, delete_page, add_frame).'},
-          frame: {type: 'string', description: 'A frame id (update_frame, delete_frame, add_layers).'},
+          frame: {type: 'string', description: 'A frame id (update_frame, edit_html, delete_frame, add_layers).'},
           layer: {type: 'string', description: 'A layer id (update_layer, delete_layer, reorder).'},
           layers: {type: 'array', description: 'add_layers, add_frame: layer objects.', items: LAYER_SCHEMA},
           after: {type: 'string', description: 'add_page: a page id; add_frame: a frame id; add_layers: a layer id to put the new layers above.'},
@@ -711,6 +976,10 @@ export function createKind({service, where, ask, comments, designSystemOf = asyn
           src: {type: 'string'}, fit: {type: 'string', enum: ['cover', 'contain']}, children: {type: 'array', items: LAYER_SCHEMA},
           arrow: {type: 'boolean', description: 'update_layer of a line: an arrowhead at its end.'}, points: {type: 'json', description: 'update_layer of a path: [[x, y], ...] from 0 to 1000.'},
           hidden: {type: 'boolean'}, locked: {type: 'boolean'},
+          html: {type: 'string', description: 'add_frame, update_frame: a live artboard\'s whole HTML (a document or a body fragment).'},
+          responsive: {type: 'boolean', description: 'add_frame, update_frame: a live artboard that is a page, fluid at any width.'},
+          props: {type: 'array', description: 'add_frame, update_frame: a live artboard\'s tweaks.', items: {type: 'json'}},
+          edits: {type: 'array', description: 'edit_html: [{old, new}] exact replacements.', items: {type: 'json'}},
         }}},
         label: {type: 'string', description: 'create, edit: what this version is or changed, a few words.'},
         comment: {type: 'string', description: 'reply: the comment thread id.'},
@@ -735,7 +1004,7 @@ export function createKind({service, where, ask, comments, designSystemOf = asyn
           const {view, design} = await load(id);
           const system = await systemOf(id);
           const open = (await comments.list(id)).filter((c) => !c.resolved).map((c) => ({id: c.id, on: c.blockId || null, about: c.quote || undefined, messages: c.messages.map((m) => ({from: m.author === 'agent' ? 'you' : m.name || 'the person', text: m.text}))}));
-          return {id, title: view.title, version: view.version, ...(system ? {designSystem: system} : {}), ...compactDesign(design), openComments: open};
+          return {id, title: view.title, version: view.version, ...(system ? {designSystem: forAgent(system)} : {}), ...compactDesign(design), openComments: open};
         }
         if (args.action === 'edit') {
           let touched = [];
@@ -797,6 +1066,18 @@ export function createKind({service, where, ask, comments, designSystemOf = asyn
       if (typeof input.title === 'string' && input.title.trim()) view = await store().rename(id, input.title);
       if (!view || !design) { const got = await load(id); view = view ?? got.view; design = design ?? got.design; }
       return {stamp: await stampOf(view, system), artifact: view, design, designSystem: system};
+    });
+    // Print or save as PDF: one sheet per artboard of a page (or one artboard), each its own size.
+    route(base + '/print', ['GET'], async (_r, url) => {
+      const id = url.searchParams.get('id') ?? '';
+      const version = Number(url.searchParams.get('version')) || undefined;
+      const out = await store().bytes(id, version);
+      if (out.artifact.type !== TYPE) throw bad('This artifact is not a design.', 409);
+      const design = parseDesign(out.bytes.toString('utf8'));
+      const pageId = url.searchParams.get('page') ?? '', frameId = url.searchParams.get('frame') ?? '';
+      const html = printPage(design, {title: out.artifact.title, pageId: findPage(design, pageId)?.id ?? '', frameId: findFrame(design, frameId)?.id ?? '',
+        system: (await systemOf(id)) ?? design.system ?? null, auto: url.searchParams.get('auto') !== '0'});
+      return new Response(html, {headers: {'content-type': 'text/html; charset=utf-8', 'content-security-policy': PRINT_CSP, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer'}});
     });
     route(base + '/restore', ['POST'], async (request) => {
       const input = await body(request);

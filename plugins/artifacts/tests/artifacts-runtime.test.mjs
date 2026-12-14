@@ -305,6 +305,26 @@ test('artifacts in pinned dsh: publish, edit, card, viewer, project and Artifact
       if (shots) await page.screenshot({ path: join(shots, 'web-doc-chat.png') });
     });
 
+    await t.test('a session with the skill tool lists every artifact guide and loads one', async () => {
+      const KINDS = ['artifact-dashboard', 'artifact-design', 'artifact-design-system', 'artifact-doc', 'artifact-page', 'artifact-sheet', 'artifact-slides', 'artifact-whiteboard'];
+      const plain = await fixture({ action: 'session.new', cwd });
+      const before = (await fixture({ action: 'calls' })).calls.length;
+      await fixture({ action: 'session.prompt', sessionId: plain.sessionId, text: 'CALL skill {"name":"artifact-slides"}' });
+      const first = await until('the request', async () => (await fixture({ action: 'calls' })).calls.slice(before).find((c) => c.last === 'user'));
+      assert(first.tools.includes('skill'), 'the skill tool is offered: ' + first.tools.join(','));
+      assert.deepEqual(KINDS.filter((k) => !first.skillsListed.includes(k)), [], 'every artifact guide is in the skill catalog');
+      const loaded = await until('the skill result', async () => (await fixture({ action: 'calls' })).calls.slice(before).find((c) => c.last === 'tool'));
+      assert.ok(loaded.lastText.length > 3000 && /slide/i.test(loaded.lastText), 'the whole guide comes back: ' + loaded.lastText.slice(0, 300));
+    });
+
+    await t.test('a project chat without the skill tool reads a guide through the artifact tool', async () => {
+      const before = (await fixture({ action: 'calls' })).calls.length;
+      await fixture({ action: 'session.prompt', sessionId, text: 'CALL artifact {"action":"guide","skill":"artifact-sheet"}' });
+      const loaded = await until('the guide', async () => (await fixture({ action: 'calls' })).calls.slice(before).find((c) => c.last === 'tool'));
+      assert.match(loaded.lastText, /artifact-sheet/);
+      assert.ok(loaded.lastText.length > 3000, 'the whole guide comes back: ' + loaded.lastText.slice(0, 300));
+    });
+
     await t.test('web: a Markdown artifact and a filled sheet cell follow the theme', async () => {
       // A theme (as the L'Oréal one or dark mode) sets dsh's tokens on the page.
       await page.evaluate(() => { for (const [k, v] of [['--dsw-alias-bg-base', 'rgb(12, 20, 40)'], ['--dsw-alias-label-primary', 'rgb(240, 230, 250)'], ['--dsw-font-family', 'Courier New']]) document.body.style.setProperty(k, v); document.body.style.color = 'rgb(240, 230, 250)'; });
