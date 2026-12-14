@@ -344,7 +344,8 @@ test('import: CSV, TSV and xlsx files into a sheet', () => {
     {name: 'xl/worksheets/sheet1.xml', data: '<worksheet><sheetData><row r="1"><c r="A1" t="s"><v>1</v></c><c r="B1"><v>3</v></c><c r="C1" t="s"><v>0</v></c><c r="D1" t="b"><v>0</v></c></row><row r="2"><c r="B2"><f>B1*2</f><v>6</v></c></row></sheetData></worksheet>'},
   ]);
   const tabs = importTabs({filename: 'book.xlsx', bytes: xlsx});
-  assert.deepEqual(tabs, [{name: 'Q1', rows: [['Tea', '3', "'007", 'FALSE'], ['', '=B1*2']]}]);
+  assert.deepEqual(tabs.map((t) => ({name: t.name, rows: t.rows})), [{name: 'Q1', rows: [['Tea', '3', "'007", 'FALSE'], ['', '=B1*2']]}]);
+  assert.deepEqual({looks: tabs[0].looks, freeze: tabs[0].freeze, grid: tabs[0].grid}, {looks: {}, freeze: null, grid: true});
   const sheet = sheetFromTabs([{name: 'Q1', rows: [['old']]}]);
   const r = importIntoSheet(sheet, tabs, 'new-tab');
   assert.equal(sheet.tabs[1].name, 'Q1 (2)');

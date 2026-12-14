@@ -19,7 +19,7 @@
  * Interface (kinds/index.js): createKind(deps) -> {type, toolName, tool(), routes(route, body), preview(id), page(text, {title, date})}.
  */
 import { randomBytes } from 'node:crypto';
-import { readXlsx } from '../xlsx.js';
+import { readXlsx, writeXlsx } from '../xlsx.js';
 
 export const TYPE = 'sheet';
 export const TOOL = 'sheet';
@@ -312,6 +312,32 @@ const FUNCTIONS = new Set(['SUM', 'AVERAGE', 'MIN', 'MAX', 'COUNT', 'COUNTA', 'I
 const ALIASES = new Set(['CONCATENATE', 'RANK.EQ', 'STDEV.S', 'STDEV.P', 'VAR.S', 'VAR.P']);
 export const FUNCTION_NAMES = [...FUNCTIONS].filter((f) => !ALIASES.has(f));
 
+/** Each function: its arguments and what it gives, in a line (the editor's hints, the walkthrough, the skill). */
+export const FUNCTION_HELP = {
+  SUM: 'SUM(values...): the total of the numbers.', AVERAGE: 'AVERAGE(values...): the mean of the numbers.', MIN: 'MIN(values...): the smallest number.', MAX: 'MAX(values...): the largest number.',
+  COUNT: 'COUNT(values...): how many numbers.', COUNTA: 'COUNTA(values...): how many cells are not empty.', COUNTBLANK: 'COUNTBLANK(range): how many cells are empty.', COUNTUNIQUE: 'COUNTUNIQUE(values...): how many different values.',
+  MEDIAN: 'MEDIAN(values...): the middle number.', PRODUCT: 'PRODUCT(values...): the numbers multiplied.', ROUND: 'ROUND(number, digits): rounded to that many decimals.', ROUNDUP: 'ROUNDUP(number, digits): rounded away from zero.', ROUNDDOWN: 'ROUNDDOWN(number, digits): rounded toward zero.',
+  INT: 'INT(number): rounded down to a whole number.', TRUNC: 'TRUNC(number, [digits]): the decimals cut off.', MOD: 'MOD(number, divisor): the remainder.', QUOTIENT: 'QUOTIENT(number, divisor): the whole part of the division.', ABS: 'ABS(number): without its sign.',
+  POWER: 'POWER(number, power): raised to the power.', SQRT: 'SQRT(number): the square root.', EXP: 'EXP(number): e to that power.', LN: 'LN(number): the natural logarithm.', LOG: 'LOG(number, [base]): the logarithm (base 10).', LOG10: 'LOG10(number): the base-10 logarithm.', PI: 'PI(): 3.14159...', SIGN: 'SIGN(number): 1, 0 or -1.',
+  CEILING: 'CEILING(number, [multiple]): rounded up to a multiple.', FLOOR: 'FLOOR(number, [multiple]): rounded down to a multiple.', MROUND: 'MROUND(number, multiple): rounded to the nearest multiple.',
+  LARGE: 'LARGE(range, k): the k-th largest number.', SMALL: 'SMALL(range, k): the k-th smallest number.', RANK: 'RANK(number, range, [ascending]): its place in the list (1 = largest).',
+  STDEV: 'STDEV(values...): the sample standard deviation.', STDEVP: 'STDEVP(values...): the population standard deviation.', VAR: 'VAR(values...): the sample variance.', VARP: 'VARP(values...): the population variance.',
+  SUMIF: 'SUMIF(range, criteria, [sum_range]): the total where the criteria hold.', SUMIFS: 'SUMIFS(sum_range, range1, criteria1, ...): the total where every criteria holds.', COUNTIF: 'COUNTIF(range, criteria): how many cells meet the criteria.', COUNTIFS: 'COUNTIFS(range1, criteria1, ...): how many rows meet every criteria.',
+  AVERAGEIF: 'AVERAGEIF(range, criteria, [average_range]): the mean where the criteria hold.', AVERAGEIFS: 'AVERAGEIFS(average_range, range1, criteria1, ...): the mean where every criteria holds.', MINIFS: 'MINIFS(min_range, range1, criteria1, ...): the smallest where every criteria holds.', MAXIFS: 'MAXIFS(max_range, range1, criteria1, ...): the largest where every criteria holds.',
+  SUMPRODUCT: 'SUMPRODUCT(range1, range2, ...): the sum of the products, row by row; with conditions as (A2:A9="x")*B2:B9.',
+  IF: 'IF(test, if_true, if_false): one of two values.', IFS: 'IFS(test1, value1, test2, value2, ...): the value of the first true test.', IFERROR: 'IFERROR(value, if_error): the value, or the fallback if it is an error.', IFNA: 'IFNA(value, if_na): the value, or the fallback if it is #N/A.',
+  AND: 'AND(tests...): TRUE when all are true.', OR: 'OR(tests...): TRUE when any is true.', NOT: 'NOT(test): the opposite.', XOR: 'XOR(tests...): TRUE when an odd number are true.', SWITCH: 'SWITCH(value, case1, result1, ..., [default]): the result of the matching case.', CHOOSE: 'CHOOSE(index, value1, value2, ...): the value at that place.',
+  ISBLANK: 'ISBLANK(cell): TRUE when it is empty.', ISNUMBER: 'ISNUMBER(value): TRUE for a number.', ISTEXT: 'ISTEXT(value): TRUE for text.', ISLOGICAL: 'ISLOGICAL(value): TRUE for TRUE or FALSE.', ISERROR: 'ISERROR(value): TRUE for any error.', ISNA: 'ISNA(value): TRUE for #N/A.',
+  VLOOKUP: 'VLOOKUP(key, range, column, [sorted]): finds key in the first column and gives that row\'s value from the column (pass FALSE for an exact match).', HLOOKUP: 'HLOOKUP(key, range, row, [sorted]): finds key in the first row and gives that column\'s value from the row.',
+  XLOOKUP: 'XLOOKUP(key, look_range, return_range, [if_not_found], [match_mode], [search_mode]): finds key and gives the value at the same place in return_range.',
+  INDEX: 'INDEX(range, row, [column]): the value at that row and column.', MATCH: 'MATCH(key, range, [type]): the position of key (type 0 for an exact match).', ROW: 'ROW([cell]): the row number.', COLUMN: 'COLUMN([cell]): the column number.', ROWS: 'ROWS(range): how many rows.', COLUMNS: 'COLUMNS(range): how many columns.',
+  CONCAT: 'CONCAT(values...): the texts joined.', TEXTJOIN: 'TEXTJOIN(delimiter, skip_empty, values...): the texts joined with the delimiter.', LEN: 'LEN(text): how many characters.', UPPER: 'UPPER(text): in capitals.', LOWER: 'LOWER(text): in small letters.', PROPER: 'PROPER(text): Each Word Capitalised.',
+  LEFT: 'LEFT(text, [count]): the first characters.', RIGHT: 'RIGHT(text, [count]): the last characters.', MID: 'MID(text, start, count): characters from the middle.', TRIM: 'TRIM(text): without extra spaces.', FIND: 'FIND(find, text, [start]): where it is (case-sensitive).', SEARCH: 'SEARCH(find, text, [start]): where it is (any case).',
+  SUBSTITUTE: 'SUBSTITUTE(text, old, new, [which]): old replaced by new.', REPLACE: 'REPLACE(text, start, count, new): characters replaced.', REPT: 'REPT(text, count): repeated.', EXACT: 'EXACT(text1, text2): TRUE when exactly the same.', VALUE: 'VALUE(text): the text read as a number.', TEXT: 'TEXT(number, pattern): the number written with a pattern, as TEXT(A1, "0.0%").',
+  TODAY: 'TODAY(): today\'s date.', NOW: 'NOW(): the date and time now.', DATE: 'DATE(year, month, day): a date.', DATEVALUE: 'DATEVALUE(text): a YYYY-MM-DD text as a date.', YEAR: 'YEAR(date): its year.', MONTH: 'MONTH(date): its month (1-12).', DAY: 'DAY(date): its day of the month.', WEEKDAY: 'WEEKDAY(date, [type]): its day of the week (1 = Sunday).',
+  EDATE: 'EDATE(date, months): the same day, months later.', EOMONTH: 'EOMONTH(date, months): the last day of the month, months later.', DAYS: 'DAYS(end, start): the days between.', DATEDIF: 'DATEDIF(start, end, unit): whole "D" days, "M" months or "Y" years between.', NETWORKDAYS: 'NETWORKDAYS(start, end): the weekdays between, both included.',
+  PMT: 'PMT(rate, periods, present_value, [future_value], [type]): the payment per period of a loan.', FV: 'FV(rate, periods, payment, [present_value], [type]): the future value.', PV: 'PV(rate, periods, payment, [future_value], [type]): the present value.', NPV: 'NPV(rate, values...): the net present value of cash flows.', IRR: 'IRR(values, [guess]): the internal rate of return.',
+};
 /**
  * The tokens of a formula (the text after =), each with its span in the text: num, str, bool,
  * err, ref ({sheet, a, b, cols}), fn, name, op, (, ), and ,.
@@ -2142,6 +2168,61 @@ export function readView(sheet, maxCells = 4000) {
   });
 }
 
+// ----------------------------------------------------------------- walkthrough
+
+/** The words that name a cell: the nearest text to its left in its row, and above it in its column. */
+export function cellLabel(tab, c, r, values) {
+  const text = (cc, rr) => { const v = values[addr(cc, rr)]; return typeof v === 'string' && v.trim() && !(tab.cells[addr(cc, rr)]?.v ?? '').startsWith('=') ? v.trim() : ''; };
+  let row = '', col = '';
+  for (let k = c - 1; k >= Math.max(0, c - 12) && !row; k--) row = text(k, r);
+  for (let k = r - 1; k >= Math.max(0, r - 200) && !col; k--) col = text(c, k);
+  return [row, col].filter(Boolean).map((s) => oneLine(s, 40)).join(' / ');
+}
+/**
+ * How a cell's figure comes about, for the walkthrough: its raw input, what it shows, the words
+ * that name it, its error explained, and each reference of its formula with its label and value
+ * (one cell's own formula too, so the person can follow it further), and the functions it uses.
+ */
+export function explainCell(sheet, tabKey, key, computed = computeSheet(sheet)) {
+  const tab = findTab(sheet, tabKey);
+  const p = parseAddr(key);
+  if (!tab || !p) return null;
+  const view = computedView(sheet, computed);
+  const values = computed.values[tab.id] ?? {};
+  const cell = tab.cells[addr(p.c, p.r)] ?? {};
+  const raw = cell.v ?? '';
+  const shown = view[tab.id]?.[addr(p.c, p.r)] ?? {t: '', k: 's'};
+  const out = {tab: tab.name, cell: addr(p.c, p.r), raw, shown: shown.t, kind: !raw ? 'empty' : raw[0] === '=' ? 'formula' : 'input', label: cellLabel(tab, p.c, p.r, values), refs: [], functions: []};
+  if (shown.k === 'e') out.error = {code: shown.t, why: shown.why ?? ERROR_HELP[shown.t] ?? '', ...(shown.src ? {src: shown.src} : {})};
+  if (out.kind !== 'formula') return out;
+  let toks = [];
+  try { toks = tokenize(raw.slice(1)); } catch { return out; }
+  const seen = new Set();
+  for (const tk of toks) {
+    if (tk.t === 'fn' && FUNCTION_HELP[tk.v] && !out.functions.some((f) => f.name === tk.v)) out.functions.push({name: tk.v, help: FUNCTION_HELP[tk.v]});
+    if (tk.t !== 'ref' || out.refs.length >= 12) continue;
+    const text = raw.slice(1).slice(tk.s, tk.e).replace(/\$/g, '');
+    if (seen.has(text.toUpperCase())) continue;
+    seen.add(text.toUpperCase());
+    const t = tk.sheet === null ? tab : sheet.tabs.find((x) => x.name.toLowerCase() === tk.sheet.toLowerCase());
+    if (!t) { out.refs.push({ref: text, missing: true}); continue; }
+    const tv = computed.values[t.id] ?? {};
+    if (!tk.b && !tk.cols) {
+      const k = addr(tk.a.c, tk.a.r);
+      const r0 = t.cells[k]?.v ?? '';
+      out.refs.push({ref: text, tab: t.id, cell: k, label: cellLabel(t, tk.a.c, tk.a.r, tv), shown: view[t.id]?.[k]?.t ?? '', ...(r0[0] === '=' ? {formula: r0} : {})});
+      continue;
+    }
+    const c1 = Math.min(tk.a.c, (tk.b ?? tk.a).c), c2 = Math.max(tk.a.c, (tk.b ?? tk.a).c);
+    const r1 = tk.cols ? 0 : Math.min(tk.a.r, tk.b.r), r2 = tk.cols ? t.rows - 1 : Math.max(tk.a.r, tk.b.r);
+    let count = 0, total = 0, filled = 0;
+    for (const [k, v] of Object.entries(tv)) { const q = parseAddr(k); if (q.c < c1 || q.c > c2 || q.r < r1 || q.r > r2) continue; if (v !== null && v !== '') filled++; if (typeof v === 'number') { count++; total += v; } }
+    const header = c1 === c2 ? cellLabel(t, c1, r1, tv).split(' / ').pop() : '';
+    out.refs.push({ref: text, tab: t.id, range: addr(c1, r1) + ':' + addr(c2, r2), label: header, cells: (c2 - c1 + 1) * (r2 - r1 + 1), filled, numbers: count, ...(count ? {total: generalNumber(round(total, 10))} : {})});
+  }
+  return out;
+}
+
 // ---------------------------------------------------------------------- charts
 
 const CHART_COLORS = ['#2a62d1', '#1e8449', '#d35400', '#7d3c98', '#c0392b', '#b7950b', '#c2417a', '#16a085'];
@@ -2193,79 +2274,143 @@ export function chartData(sheet, tab, chart, values = computeSheet(sheet).values
   return {categories, series};
 }
 
-/** A chart as an SVG image (our own drawing): bars, lines or a pie, with its title and legend. */
+/**
+ * A chart as an SVG image (our own drawing), with its title and legend: bar (columns), hbar
+ * (horizontal bars), stacked (stacked columns), line, area, scatter (the first series gives x),
+ * pie and donut.
+ */
 export function chartSvg(data, {type = 'bar', title = '', w = 480, h = 300} = {}) {
   const parts = [];
   const text = (x, y, t, attrs = '') => parts.push('<text x="' + x.toFixed(1) + '" y="' + y.toFixed(1) + '"' + attrs + '>' + esc(t) + '</text>');
+  const color = (k) => CHART_COLORS[k % CHART_COLORS.length];
   const top = title ? 34 : 14;
   if (title) text(w / 2, 22, title.slice(0, 80), ' text-anchor="middle" font-size="14" font-weight="600" fill="#1f1f1f"');
-  const series = data.series.slice(0, 8);
-  const legendH = series.length > 1 || type === 'pie' ? 22 : 0;
-  if (!series.length || !data.categories.length) {
+  let series = data.series.slice(0, 8);
+  let cats = data.categories;
+  let xs = null;
+  if (type === 'scatter') {
+    if (series.length > 1) { xs = series[0].values; series = series.slice(1); } else xs = cats.map((_c, i) => i + 1);
+  }
+  const round = type === 'pie' || type === 'donut';
+  const legend = (names) => {
+    const each = (w - 24) / names.length;
+    names.forEach((n, k) => {
+      const x = 12 + k * each;
+      parts.push('<rect x="' + x.toFixed(1) + '" y="' + (h - 15) + '" width="9" height="9" rx="2" fill="' + color(k) + '"/>');
+      text(x + 13, h - 7, n.slice(0, Math.max(4, Math.floor(each / 7))), ' font-size="11" fill="#555"');
+    });
+  };
+  const legendH = series.length > 1 || round ? 22 : 0;
+  if (!series.length || !cats.length) {
     text(w / 2, h / 2, 'No numbers in this range', ' text-anchor="middle" font-size="13" fill="#8a8f98"');
-  } else if (type === 'pie') {
+  } else if (round) {
     const vals = series[0].values.map((v) => Math.max(0, v ?? 0));
     const total = vals.reduce((a, b) => a + b, 0);
     const cx = w / 2, cy = top + (h - top - legendH) / 2, rad = Math.max(10, Math.min(w, h - top - legendH) / 2 - 10);
+    const hole = type === 'donut' ? rad * 0.58 : 0;
     let a0 = -Math.PI / 2;
     if (total <= 0) text(cx, cy, 'No positive numbers', ' text-anchor="middle" font-size="13" fill="#8a8f98"');
     else vals.forEach((v, i) => {
       if (!v) return;
       const a1 = a0 + (v / total) * Math.PI * 2;
-      const color = CHART_COLORS[i % CHART_COLORS.length];
-      if (v === total) parts.push('<circle cx="' + cx + '" cy="' + cy.toFixed(1) + '" r="' + rad.toFixed(1) + '" fill="' + color + '"/>');
+      if (v === total) parts.push('<circle cx="' + cx + '" cy="' + cy.toFixed(1) + '" r="' + rad.toFixed(1) + '" fill="' + color(i) + '"/>');
       else {
-        const p = (a) => (cx + rad * Math.cos(a)).toFixed(1) + ' ' + (cy + rad * Math.sin(a)).toFixed(1);
-        parts.push('<path d="M' + cx + ' ' + cy.toFixed(1) + ' L' + p(a0) + ' A' + rad.toFixed(1) + ' ' + rad.toFixed(1) + ' 0 ' + (a1 - a0 > Math.PI ? 1 : 0) + ' 1 ' + p(a1) + 'Z" fill="' + color + '" stroke="#fff" stroke-width="1"/>');
+        const p = (a, r) => (cx + r * Math.cos(a)).toFixed(1) + ' ' + (cy + r * Math.sin(a)).toFixed(1);
+        parts.push('<path d="M' + cx + ' ' + cy.toFixed(1) + ' L' + p(a0, rad) + ' A' + rad.toFixed(1) + ' ' + rad.toFixed(1) + ' 0 ' + (a1 - a0 > Math.PI ? 1 : 0) + ' 1 ' + p(a1, rad) + 'Z" fill="' + color(i) + '" stroke="#fff" stroke-width="1"/>');
       }
+      if (v / total >= 0.06) { const mid = (a0 + a1) / 2, r = hole ? (rad + hole) / 2 : rad * 0.62; text(cx + r * Math.cos(mid), cy + r * Math.sin(mid) + 4, Math.round(v / total * 100) + '%', ' text-anchor="middle" font-size="11" font-weight="600" fill="#fff"'); }
       a0 = a1;
     });
-    const names = data.categories.slice(0, 8);
-    names.forEach((n, i) => {
-      const x = 12 + i * ((w - 24) / names.length);
-      parts.push('<rect x="' + x.toFixed(1) + '" y="' + (h - 15) + '" width="9" height="9" rx="2" fill="' + CHART_COLORS[i % CHART_COLORS.length] + '"/>');
-      text(x + 13, h - 7, n.slice(0, 14), ' font-size="11" fill="#555"');
-    });
+    if (hole && total > 0) {
+      parts.push('<circle cx="' + cx + '" cy="' + cy.toFixed(1) + '" r="' + hole.toFixed(1) + '" fill="#fff"/>');
+      text(cx, cy + 5, shortNum(total), ' text-anchor="middle" font-size="15" font-weight="600" fill="#1f1f1f"');
+    }
+    legend(cats.slice(0, 8));
   } else {
-    const all = series.flatMap((s) => s.values).filter((v) => v !== null);
+    const horizontal = type === 'hbar';
+    const stacked = type === 'stacked';
+    let all = series.flatMap((s) => s.values).filter((v) => v !== null);
+    if (stacked) {
+      all = cats.flatMap((_c, i) => { let pos = 0, neg = 0; for (const s of series) { const v = s.values[i] ?? 0; if (v >= 0) pos += v; else neg += v; } return [pos, neg]; });
+    }
     let lo = Math.min(0, ...all), hi = Math.max(0, ...all);
-    if (lo === hi) hi = lo + 1;
+    if (type === 'scatter' || type === 'line') { lo = Math.min(...all); hi = Math.max(...all); if (lo > 0 && lo < hi * 0.5) lo = 0; }
+    if (lo === hi) { hi = lo + 1; if (lo > 0) lo = 0; }
     const step = niceStep(hi - lo);
     lo = Math.floor(lo / step) * step; hi = Math.ceil(hi / step) * step;
-    const left = 46, right = w - 12, bottom = h - 26 - legendH, plotH = bottom - top;
-    const y = (v) => bottom - ((v - lo) / (hi - lo)) * plotH;
+    const labelW = horizontal ? Math.min(120, 12 + 6.2 * Math.max(...cats.map((c) => Math.min(16, c.length)))) : 46;
+    const left = labelW, right = w - 14, bottom = h - 26 - legendH, plotH = bottom - top, plotW = right - left;
+    // The value axis: y for columns, lines and areas; x for horizontal bars.
+    const vpos = (v) => horizontal ? left + ((v - lo) / (hi - lo)) * plotW : bottom - ((v - lo) / (hi - lo)) * plotH;
     for (let v = lo; v <= hi + step / 2; v += step) {
-      parts.push('<line x1="' + left + '" x2="' + right + '" y1="' + y(v).toFixed(1) + '" y2="' + y(v).toFixed(1) + '" stroke="' + (Math.abs(v) < step / 1e6 ? '#9a9a9a' : '#e6e4de') + '"/>');
-      text(left - 6, y(v) + 4, shortNum(Math.abs(v) < step / 1e6 ? 0 : v), ' text-anchor="end" font-size="10.5" fill="#6b6b6b"');
+      const zero = Math.abs(v) < step / 1e6;
+      const p = vpos(v).toFixed(1);
+      parts.push(horizontal ? '<line y1="' + top + '" y2="' + bottom + '" x1="' + p + '" x2="' + p + '" stroke="' + (zero ? '#9a9a9a' : '#e6e4de') + '"/>' : '<line x1="' + left + '" x2="' + right + '" y1="' + p + '" y2="' + p + '" stroke="' + (zero ? '#9a9a9a' : '#e6e4de') + '"/>');
+      if (horizontal) text(vpos(v), bottom + 15, shortNum(zero ? 0 : v), ' text-anchor="middle" font-size="10.5" fill="#6b6b6b"');
+      else text(left - 6, vpos(v) + 4, shortNum(zero ? 0 : v), ' text-anchor="end" font-size="10.5" fill="#6b6b6b"');
     }
-    const n = data.categories.length;
-    const band = (right - left) / n;
-    const every = Math.max(1, Math.ceil(n / Math.max(1, Math.floor((right - left) / 46))));
-    data.categories.forEach((c, i) => { if (i % every === 0) text(left + band * (i + 0.5), bottom + 15, c.slice(0, 12), ' text-anchor="middle" font-size="10.5" fill="#6b6b6b"'); });
-    if (type === 'line') {
-      series.forEach((s, k) => {
-        const color = CHART_COLORS[k % CHART_COLORS.length];
-        const pts = s.values.map((v, i) => v === null ? null : (left + band * (i + 0.5)).toFixed(1) + ',' + y(v).toFixed(1));
-        let run = [];
-        const flush = () => { if (run.length > 1) parts.push('<polyline points="' + run.join(' ') + '" fill="none" stroke="' + color + '" stroke-width="2" stroke-linejoin="round"/>'); run = []; };
-        pts.forEach((p) => { if (p) run.push(p); else flush(); });
-        flush();
-        if (n <= 40) pts.forEach((p) => { if (p) { const [px, py] = p.split(','); parts.push('<circle cx="' + px + '" cy="' + py + '" r="2.6" fill="' + color + '"/>'); } });
-      });
-    } else {
-      const inner = band * 0.75, bw = inner / series.length;
+    const n = cats.length;
+    if (type === 'scatter') {
+      let xlo = Math.min(...xs.filter((v) => v !== null)), xhi = Math.max(...xs.filter((v) => v !== null));
+      if (!Number.isFinite(xlo)) { xlo = 0; xhi = 1; }
+      if (xlo === xhi) { xlo -= 1; xhi += 1; }
+      const xs2 = niceStep(xhi - xlo);
+      xlo = Math.floor(xlo / xs2) * xs2; xhi = Math.ceil(xhi / xs2) * xs2;
+      const xp = (v) => left + ((v - xlo) / (xhi - xlo)) * plotW;
+      for (let v = xlo; v <= xhi + xs2 / 2; v += xs2) text(xp(v), bottom + 15, shortNum(Math.abs(v) < xs2 / 1e6 ? 0 : v), ' text-anchor="middle" font-size="10.5" fill="#6b6b6b"');
+      series.forEach((s, k) => s.values.forEach((v, i) => { if (v === null || xs[i] === null || xs[i] === undefined) return; parts.push('<circle cx="' + xp(xs[i]).toFixed(1) + '" cy="' + vpos(v).toFixed(1) + '" r="3.6" fill="' + color(k) + '" fill-opacity=".85"/>'); }));
+    } else if (horizontal) {
+      const band = plotH / n, inner = band * 0.72, bh = inner / series.length;
+      cats.forEach((c, i) => text(left - 6, top + band * (i + 0.5) + 4, c.slice(0, 16), ' text-anchor="end" font-size="10.5" fill="#6b6b6b"'));
       series.forEach((s, k) => s.values.forEach((v, i) => {
         if (v === null) return;
-        const x = left + band * i + (band - inner) / 2 + bw * k;
-        const y0 = y(Math.max(0, lo)), y1 = y(v);
-        parts.push('<rect x="' + x.toFixed(1) + '" y="' + Math.min(y0, y1).toFixed(1) + '" width="' + Math.max(1, bw - 1).toFixed(1) + '" height="' + Math.abs(y1 - y0).toFixed(1) + '" rx="1.5" fill="' + CHART_COLORS[k % CHART_COLORS.length] + '"/>');
+        const y = top + band * i + (band - inner) / 2 + bh * k;
+        const x0 = vpos(Math.max(0, lo)), x1 = vpos(v);
+        parts.push('<rect y="' + y.toFixed(1) + '" x="' + Math.min(x0, x1).toFixed(1) + '" height="' + Math.max(1, bh - 1).toFixed(1) + '" width="' + Math.abs(x1 - x0).toFixed(1) + '" rx="1.5" fill="' + color(k) + '"/>');
       }));
+    } else {
+      const band = plotW / n;
+      const every = Math.max(1, Math.ceil(n / Math.max(1, Math.floor(plotW / 46))));
+      cats.forEach((c, i) => { if (i % every === 0) text(left + band * (i + 0.5), bottom + 15, c.slice(0, 12), ' text-anchor="middle" font-size="10.5" fill="#6b6b6b"'); });
+      if (type === 'line' || type === 'area') {
+        series.forEach((s, k) => {
+          const pts = s.values.map((v, i) => v === null ? null : [left + band * (i + 0.5), vpos(v)]);
+          let run = [];
+          const flush = () => {
+            if (run.length > 1) {
+              if (type === 'area') { const base = vpos(Math.max(lo, Math.min(0, hi))).toFixed(1); parts.push('<polygon points="' + run[0][0].toFixed(1) + ',' + base + ' ' + run.map((p) => p[0].toFixed(1) + ',' + p[1].toFixed(1)).join(' ') + ' ' + run.at(-1)[0].toFixed(1) + ',' + base + '" fill="' + color(k) + '" fill-opacity=".18"/>'); }
+              parts.push('<polyline points="' + run.map((p) => p[0].toFixed(1) + ',' + p[1].toFixed(1)).join(' ') + '" fill="none" stroke="' + color(k) + '" stroke-width="2" stroke-linejoin="round"/>');
+            }
+            run = [];
+          };
+          pts.forEach((p) => { if (p) run.push(p); else flush(); });
+          flush();
+          if (n <= 40 && type === 'line') pts.forEach((p) => { if (p) parts.push('<circle cx="' + p[0].toFixed(1) + '" cy="' + p[1].toFixed(1) + '" r="2.6" fill="' + color(k) + '"/>'); });
+        });
+      } else if (stacked) {
+        const inner = band * 0.62;
+        cats.forEach((_c, i) => {
+          let pos = 0, neg = 0;
+          series.forEach((s, k) => {
+            const v = s.values[i];
+            if (!v) return;
+            const from = v >= 0 ? pos : neg, to = from + v;
+            if (v >= 0) pos = to; else neg = to;
+            const y0 = vpos(from), y1 = vpos(to);
+            parts.push('<rect x="' + (left + band * i + (band - inner) / 2).toFixed(1) + '" y="' + Math.min(y0, y1).toFixed(1) + '" width="' + inner.toFixed(1) + '" height="' + Math.abs(y1 - y0).toFixed(1) + '" fill="' + color(k) + '" stroke="#fff" stroke-width=".5"/>');
+          });
+        });
+      } else {
+        const inner = band * 0.75, bw = inner / series.length;
+        series.forEach((s, k) => s.values.forEach((v, i) => {
+          if (v === null) return;
+          const x = left + band * i + (band - inner) / 2 + bw * k;
+          const y0 = vpos(Math.max(0, lo)), y1 = vpos(v);
+          parts.push('<rect x="' + x.toFixed(1) + '" y="' + Math.min(y0, y1).toFixed(1) + '" width="' + Math.max(1, bw - 1).toFixed(1) + '" height="' + Math.abs(y1 - y0).toFixed(1) + '" rx="1.5" fill="' + color(k) + '"/>');
+        }));
+      }
     }
-    if (legendH) series.forEach((s, k) => {
-      const x = 12 + k * ((w - 24) / series.length);
-      parts.push('<rect x="' + x.toFixed(1) + '" y="' + (h - 15) + '" width="9" height="9" rx="2" fill="' + CHART_COLORS[k % CHART_COLORS.length] + '"/>');
-      text(x + 13, h - 7, s.name.slice(0, 16), ' font-size="11" fill="#555"');
-    });
+    if (legendH) legend(series.map((s) => s.name));
   }
   return '<svg xmlns="http://www.w3.org/2000/svg" width="' + w + '" height="' + h + '" viewBox="0 0 ' + w + ' ' + h + '" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,sans-serif">'
     + '<rect width="' + w + '" height="' + h + '" rx="8" fill="#fff"/>' + parts.join('') + '</svg>';
@@ -2343,6 +2488,96 @@ export function sheetPreview(sheet, cols = 6, rows = 5) {
     out.push(row);
   }
   return {tab: tab.name, tabs: sheet.tabs.length, rows: out, ...(tab.charts?.length ? {charts: tab.charts.length} : {})};
+}
+
+// --------------------------------------------------------------------- export
+
+// Functions Excel files name with the _xlfn. prefix (added after Excel 2007).
+const XLFN = new Set(['IFS', 'CONCAT', 'TEXTJOIN', 'MAXIFS', 'MINIFS', 'SWITCH', 'XLOOKUP', 'IFNA', 'XOR', 'DAYS', 'STDEV.S', 'STDEV.P', 'VAR.S', 'VAR.P', 'RANK.EQ']);
+/** A formula as an Excel file writes it: without =, commas between arguments, newer functions prefixed. */
+export function excelFormula(raw) {
+  const src = String(raw).replace(/^=/, '');
+  let toks;
+  try { toks = tokenize(src); } catch { return src; }
+  let out = '', at = 0;
+  for (const tk of toks) {
+    if (tk.t === 'fn' && XLFN.has(tk.v)) { out += src.slice(at, tk.s) + '_xlfn.' + src.slice(tk.s, tk.e); at = tk.e; }
+    else if (tk.t === ',' && src[tk.s] === ';') { out += src.slice(at, tk.s) + ','; at = tk.e; }
+    else if (tk.t === 'err' && !['#NULL!', '#DIV/0!', '#VALUE!', '#REF!', '#NAME?', '#NUM!', '#N/A'].includes(tk.v)) { out += src.slice(at, tk.s) + '#VALUE!'; at = tk.e; }
+  }
+  return out + src.slice(at);
+}
+const xlsxOperand = (raw) => {
+  if (raw[0] === '=') return excelFormula(raw);
+  const v = literal(raw).v;
+  return typeof v === 'number' ? String(v) : typeof v === 'boolean' ? (v ? 'TRUE' : 'FALSE') : '"' + String(v).replace(/"/g, '""') + '"';
+};
+const CELL_IS = {gt: 'greaterThan', gte: 'greaterThanOrEqual', lt: 'lessThan', lte: 'lessThanOrEqual', eq: 'equal', ne: 'notEqual', between: 'between', not_between: 'notBetween'};
+/** A conditional format rule as an Excel cfRule: {attrs, body}. */
+function xlsxRule(rule) {
+  const range = parseRange(rule.range);
+  const tl = addr(range.c1, range.r1);
+  const f = (x) => '<formula>' + esc(x) + '</formula>';
+  if (CELL_IS[rule.type]) return {attrs: 'type="cellIs" operator="' + CELL_IS[rule.type] + '"', body: f(xlsxOperand(rule.value)) + (rule.value2 ? f(xlsxOperand(rule.value2)) : '')};
+  if (rule.type === 'contains') return {attrs: 'type="containsText" operator="containsText" text="' + esc(rule.value) + '"', body: f('NOT(ISERROR(SEARCH(' + xlsxOperand(rule.value) + ',' + tl + ')))')};
+  if (rule.type === 'not_contains') return {attrs: 'type="notContainsText" operator="notContains" text="' + esc(rule.value) + '"', body: f('ISERROR(SEARCH(' + xlsxOperand(rule.value) + ',' + tl + '))')};
+  if (rule.type === 'empty') return {attrs: 'type="containsBlanks"', body: f('LEN(TRIM(' + tl + '))=0')};
+  if (rule.type === 'not_empty') return {attrs: 'type="notContainsBlanks"', body: f('LEN(TRIM(' + tl + '))>0')};
+  if (rule.type === 'error') return {attrs: 'type="containsErrors"', body: f('ISERROR(' + tl + ')')};
+  if (rule.type === 'formula') return {attrs: 'type="expression"', body: f(excelFormula(rule.formula))};
+  if (rule.type === 'top' || rule.type === 'bottom') return {attrs: 'type="top10" rank="' + rule.count + '"' + (rule.type === 'bottom' ? ' bottom="1"' : '')};
+  if (rule.type === 'duplicate') return {attrs: 'type="duplicateValues"'};
+  const [a, b, c] = rule.colors;
+  const cfvo = c ? '<cfvo type="min"/><cfvo type="percentile" val="50"/><cfvo type="max"/>' : '<cfvo type="min"/><cfvo type="max"/>';
+  return {attrs: 'type="colorScale"', body: '<colorScale>' + cfvo + [a, b, c].filter(Boolean).map((x) => '<color rgb="FF' + x.slice(1).toUpperCase() + '"/>').join('') + '</colorScale>'};
+}
+/**
+ * A sheet as an Excel workbook (.xlsx): every tab with its values, formulas (with what they come
+ * to), looks, number formats, column widths, frozen panes, gridlines, conditional formats and
+ * dropdown lists. Charts are not written (they stay in Vertex).
+ */
+export function sheetXlsx(input, {title = ''} = {}) {
+  const sheet = parseSheet(sheetText(input));
+  // Excel takes tab names of 31 characters at most; references follow the shorter name.
+  for (const tab of sheet.tabs) if (tab.name.length > 31) renameTab(sheet, tab, tab.name.slice(0, 31).trim());
+  const computed = computeSheet(sheet);
+  const sheets = sheet.tabs.map((tab) => {
+    const values = computed.values[tab.id] ?? {}, hints = computed.hints[tab.id] ?? {};
+    const cells = [];
+    const lists = new Map();
+    for (const [key, cell] of Object.entries(tab.cells)) {
+      const p = parseAddr(key);
+      const v = values[key];
+      const isF = typeof cell.v === 'string' && cell.v[0] === '=' && cell.v.length > 1;
+      const s = {b: cell.b, i: cell.i, u: cell.u, s: cell.s, color: cell.c, fill: cell.f, align: cell.a, wrap: cell.w, borders: cell.bd, numFmt: typeof v === 'number' ? excelFormat(cell, hints[key]) : cell.n === 'text' ? '@' : null};
+      const look = Object.values(s).some((x) => x) ? s : null;
+      const value = v === undefined || v === null ? null : isErr(v) ? {error: v.code} : v;
+      if (value === null && !look && !isF) continue;
+      cells.push({c: p.c, r: p.r, v: value, ...(isF ? {f: excelFormula(cell.v)} : {}), ...(look ? {s: look} : {})});
+      if (cell.ty === 'dropdown' && cell.opts?.length) { const k = JSON.stringify(cell.opts); if (!lists.has(k)) lists.set(k, []); lists.get(k).push(key); }
+    }
+    const widths = {};
+    const used = usedRange(tab);
+    for (let c = 0; c <= Math.max(used?.c2 ?? 0, ...Object.keys(tab.widths).map(colIndex)); c++) widths[c] = tab.widths[colName(c)] ?? 100;
+    return {name: tab.name, cells, widths, freeze: tab.freeze, grid: tab.grid,
+      cf: (tab.cf ?? []).map((rule) => ({sqref: rule.range, rule: xlsxRule(rule), ...(rule.s ? {dxf: {fill: rule.s.f, color: rule.s.c, b: rule.s.b, i: rule.s.i, s: rule.s.s}} : {})})),
+      lists: [...lists].map(([k, keys]) => ({sqref: keys.join(' '), options: JSON.parse(k)}))};
+  });
+  return writeXlsx({sheets, title});
+}
+/** One tab as CSV: what each cell shows (values, never formulas), quoted where needed. */
+export function sheetCsv(sheet, tabKey) {
+  const tab = findTab(sheet, tabKey) ?? sheet.tabs[0];
+  const view = computedView(sheet)[tab.id] ?? {};
+  const used = usedRange(tab);
+  if (!used) return '';
+  const lines = [];
+  for (let r = 0; r <= used.r2; r++) {
+    const row = [];
+    for (let c = 0; c <= used.c2; c++) { const t = view[addr(c, r)]?.t ?? ''; row.push(/[",\n\r]/.test(t) || /^\s|\s$/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t); }
+    lines.push(row.join(','));
+  }
+  return lines.join('\r\n') + '\r\n';
 }
 
 // --------------------------------------------------------------------- import
@@ -2446,17 +2681,26 @@ export async function fetchGoogleCsv(link, fetchImpl = globalThis.fetch) {
 function xlsxRaw(v) {
   if (typeof v !== 'string') return rawOf(v);
   if (!v) return '';
-  if (v[0] === '=') return v.length > 1 ? v : "'" + v;
+  if (v[0] === '=') return v.length > 1 ? v.replace(/_xl(?:fn|ws)\./gi, '') : "'" + v;
   return typeof literal(v).v === 'string' && v[0] !== "'" ? v : "'" + v;
 }
-/** The tabs a file or a link brings: [{name, rows (raw inputs)}]. */
+/** An Excel cell look (xlsx.js cellStyles) as a Vertex cell style. */
+export function lookStyle(look = {}) {
+  const out = cleanStyle({b: look.b, i: look.i, u: look.u, s: look.s, c: look.color, f: look.fill, a: look.align, w: look.wrap, bd: look.borders});
+  const code = look.numFmt;
+  if (code === '@') out.n = 'text';
+  else if (code === 'yyyy-mm-dd' || code === 'yyyy\\-mm\\-dd') out.n = 'date';
+  else if (code && code !== 'General') { out.n = 'custom'; out.p = cleanPattern(code); }
+  return out;
+}
+/** The tabs a file or a link brings: [{name, rows (raw inputs), looks?, widths?, freeze?, grid?, lists?}]. */
 export function importTabs({filename = '', bytes}) {
   const name = String(filename).split(/[\\/]/).pop() ?? '';
   const ext = (/\.([A-Za-z0-9]+)$/.exec(name)?.[1] ?? '').toLowerCase();
   const base = name.replace(/\.[A-Za-z0-9]+$/, '') || 'Imported';
   const isZip = bytes.length > 4 && bytes.readUInt32LE(0) === 0x04034b50;
   if (ext === 'xlsx' || ext === 'xlsm' || (isZip && !['csv', 'tsv', 'txt'].includes(ext))) {
-    return readXlsx(bytes).map((t) => ({name: t.name, rows: t.rows.map((row) => row.map(xlsxRaw))}));
+    return readXlsx(bytes, {looks: true}).map((t) => ({name: t.name, rows: t.rows.map((row) => row.map(xlsxRaw)), looks: t.looks, widths: t.widths, freeze: t.freeze, grid: t.grid, lists: t.lists}));
   }
   if (ext === 'xls') throw bad('Old Excel files (.xls) cannot be read: save it as .xlsx or CSV and import it again.');
   if (!['csv', 'tsv', 'txt', ''].includes(ext)) throw bad('Import a CSV, TSV or Excel (.xlsx) file.');
@@ -2494,6 +2738,29 @@ export function importIntoSheet(sheet, tabs, mode = 'new-tab') {
         setCell(tab, c, r, raw);
       });
     });
+    // An Excel file's looks, column widths, frozen panes, gridlines and list dropdowns come too.
+    for (const [key, look] of Object.entries(t.looks ?? {})) {
+      const p = parseAddr(key);
+      if (!p) continue;
+      const style = lookStyle(look);
+      if (!Object.keys(style).length) continue;
+      if (!tab.cells[key] && left-- <= 0) { truncated = true; continue; }
+      tab.cells[key] = {...(tab.cells[key] ?? {}), ...style};
+      tab.rows = Math.max(tab.rows, p.r + 1); tab.cols = Math.max(tab.cols, p.c + 1);
+    }
+    for (const [c, px] of Object.entries(t.widths ?? {})) if (Number(c) < MAX_COLS) tab.widths[colName(Number(c))] = clampInt(px, 30, 600, 100);
+    const freeze = cleanFreeze(t.freeze);
+    if (freeze) tab.freeze = freeze;
+    if (t.grid === false) tab.grid = false;
+    for (const list of t.lists ?? []) {
+      const opts = cleanOptions(list.options);
+      if (!opts.length) continue;
+      for (const part of String(list.sqref).split(/\s+/).slice(0, 50)) {
+        const range = parseRange(part);
+        if (!range || (range.r2 - range.r1 + 1) * (range.c2 - range.c1 + 1) > 5000) continue;
+        styleRange(tab, {...range, r2: Math.min(range.r2, tab.rows - 1 + 50)}, {ty: 'dropdown', opts});
+      }
+    }
   }
   if (!sheet.tabs.length) sheet.tabs.push(cleanTab({name: 'Sheet1'}));
   return {tab: made[0]?.id ?? sheet.tabs[0].id, truncated};
