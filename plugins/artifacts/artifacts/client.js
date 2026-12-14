@@ -2027,20 +2027,24 @@ window.__ModuleLoader__.load({
     // tables, text) computed by the server from datasets (artifacts/kinds/data.js). This draws the
     // results: SVG charts from the server, KPI numbers, sortable paged tables, a filter bar, an edit
     // panel per widget, a Data tab of the datasets (CSV paste or drop), comments on widgets, Ask,
-    // and version history. A new one starts as Claude's Data does: where the numbers come from (a
+    // and version history. Every number says where it comes from: a line under each card (its
+    // dataset, how fresh, the computation on hover) and a Sources panel (live connector sources
+    // refresh on open and on demand). Charts are redrawn at the size they are shown (so a 400 px
+    // editor beside a chat stays legible), every mark has a tooltip, and the dashboard exports as
+    // CSV, Excel, a web page, JSON or print. A new one starts as Claude's Data does: where the numbers come from (a
     // connector, a file, pasted data), then the format (dashboard, visual analysis, scrollyteller,
     // visual short), each with its own editor view. Registers KINDS.data and KIND_TOOLS.
     const DATA_CSS = '.vxk-main{flex:1;min-height:0;display:flex;flex-direction:column;position:relative}.vxk-scroll{flex:1;min-height:0;overflow:auto;position:relative;background:var(--dsw-alias-card-fill,#f6f5f2)}'
       + '.vxk-wrap{padding:14px 16px 90px;max-width:1500px;margin:0 auto;box-sizing:border-box}'
-      + '.vxk-tabs{display:flex;gap:16px;align-items:center;padding:0 16px;border-bottom:1px solid rgba(128,128,128,.2);background:var(--dsw-alias-bg-base,#fff)}.vxk-tabs [role=tab]{border:0;background:none;color:#8a8f98;font:inherit;font-size:13.5px;padding:9px 0;cursor:pointer;border-bottom:2px solid transparent;margin-bottom:-1px}.vxk-tabs [role=tab][aria-selected="true"]{color:inherit;border-bottom-color:currentColor;font-weight:500}.vxk-tabs .sp{flex:1}'
+      + '.vxk-tabs{display:flex;gap:16px;align-items:center;padding:0 16px;overflow-x:auto;scrollbar-width:none;white-space:nowrap;border-bottom:1px solid rgba(128,128,128,.2);background:var(--dsw-alias-bg-base,#fff)}.vxk-tabs [role=tab]{border:0;background:none;color:#8a8f98;font:inherit;font-size:13.5px;padding:9px 0;cursor:pointer;border-bottom:2px solid transparent;margin-bottom:-1px}.vxk-tabs [role=tab][aria-selected="true"]{color:inherit;border-bottom-color:currentColor;font-weight:500}.vxk-tabs .sp{flex:1}.vxk-tabs>*{flex:none}.vxk-tabs .sp{flex:1 1 0}'
       + '.vxk-filters{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:12px;position:relative}.vxk-chip{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 10px;border-radius:999px;border:1px solid rgba(128,128,128,.3);background:var(--dsw-alias-bg-base,#fff);color:inherit;font:inherit;font-size:12.5px;cursor:pointer}.vxk-chip b{font-weight:600}.vxk-chip.on{border-color:#3b6fd8;color:#2a62d1}.vxk-chip.add{border-style:dashed;color:#8a8f98}'
-      + '.vxk-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}@media (max-width:900px){.vxk-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.vxk-card{grid-column:span 2!important}.vxk-card.k{grid-column:span 1!important}}@media (max-width:520px){.vxk-card.k{grid-column:span 2!important}}'
+      + '.vxk-wrap{container-type:inline-size}.vxk-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}@container (max-width:760px){.vxk-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.vxk-card{grid-column:span 2!important}.vxk-card.k{grid-column:span 1!important}}@container (max-width:330px){.vxk-grid{grid-template-columns:minmax(0,1fr)}.vxk-card,.vxk-card.k{grid-column:span 1!important}}'
       + '.vxk-card{position:relative;display:flex;flex-direction:column;min-width:0;background:var(--dsw-alias-bg-base,#fff);border:1px solid rgba(128,128,128,.22);border-radius:12px;padding:10px 12px;box-sizing:border-box;overflow:hidden}.vxk-card.sel{border-color:#3b6fd8;box-shadow:0 0 0 2px rgba(59,111,216,.18)}'
       + '.vxk-card h3{margin:0 0 6px;font-size:13px;font-weight:600;display:flex;align-items:center;gap:6px;min-height:22px}.vxk-card h3 span{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}'
       + '.vxk-tools{display:flex;gap:2px;opacity:0;transition:opacity .12s}.vxk-card:hover .vxk-tools,.vxk-card.sel .vxk-tools,.vxk-tools:focus-within{opacity:1}@media (hover:none){.vxk-tools{opacity:1}}.vxk-tools button{width:24px;height:24px;border:0;border-radius:6px;background:none;color:inherit;cursor:pointer;font-size:12px;padding:0}.vxk-tools button:hover{background:rgba(128,128,128,.14)}'
       + '.vxk-badge{font-size:11px;font-weight:600;color:#b7791f;background:#fff3d6;border-radius:999px;padding:1px 7px;cursor:pointer;border:0}'
       + '.vxk-body{flex:1;min-height:0;overflow:hidden;position:relative}.vxk-body svg{width:100%;height:100%;display:block;color:var(--dsw-alias-label-primary,#1f1f1f)}'
-      + '.vxk-kpi{font:600 30px/1.1 -apple-system,sans-serif;letter-spacing:-.5px;margin-top:4px}.vxk-sub{font-size:12px;color:#8a8f98;margin-top:3px}.vxk-up{color:#2f9e6e}.vxk-down{color:#c0392b}.vxk-spark{height:28px;margin-top:6px}'
+      + '.vxk-kpi{font:600 30px/1.1 -apple-system,sans-serif;letter-spacing:-.5px;margin-top:4px}.vxk-sub{font-size:12px;color:#8a8f98;margin-top:3px}.vxk-up{color:#2f9e6e}.vxk-down{color:#c0392b}.vxk-spark,.vxk-body svg.vxk-spark{height:28px;margin-top:6px}'
       + '.vxk-err{font-size:12.5px;color:#c0392b;padding:8px 0}.vxk-text{font-size:13.5px;line-height:1.55;overflow:auto;height:100%}.vxk-text p{margin:.3em 0}.vxk-text h1,.vxk-text h2,.vxk-text h3{font-family:ui-serif,Georgia,serif;font-weight:500;margin:.3em 0}.vxk-text ul,.vxk-text ol{margin:.3em 0;padding-left:1.3em}'
       + '.vxk-table{overflow:auto;height:100%}.vxk-table table{border-collapse:collapse;width:100%;font-size:12.5px}.vxk-table th,.vxk-table td{text-align:left;padding:5px 8px;border-bottom:1px solid rgba(128,128,128,.15);white-space:nowrap}.vxk-table th{position:sticky;top:0;background:var(--dsw-alias-bg-base,#fff);font-weight:600;cursor:pointer;user-select:none}.vxk-table td.n{text-align:right;font-variant-numeric:tabular-nums}'
       + '.vxk-pager{display:flex;gap:6px;align-items:center;justify-content:flex-end;font-size:12px;color:#8a8f98;padding-top:4px}.vxk-pager button{height:24px;border:1px solid rgba(128,128,128,.3);border-radius:6px;background:none;color:inherit;cursor:pointer;padding:0 8px}'
@@ -2078,12 +2082,27 @@ window.__ModuleLoader__.load({
       + '.vxk-scroll{display:flex;flex-direction:column}.vxk-scroll>.vxk-wrap,.vxk-scroll>.vxk-start,.vxk-scroll>.vxk-doc,.vxk-scroll>.vxk-scrolly,.vxk-scroll>.vxk-shortwrap{flex:1 0 auto;width:100%}'
       + '.vxk-short .take .vxk-h,.vxk-short .src .vxk-h{font:inherit;color:inherit}'
       + '.vxk-fmt{height:28px;border:1px solid rgba(128,128,128,.3);border-radius:8px;background:transparent;color:inherit;font:inherit;font-size:12.5px;margin:4px 0}'
-      + '@media (prefers-color-scheme:dark){.vxk-scroll{background:#1a1a1a}.vxk-badge{background:#4a3a14;color:#f0c46a}.vxk-opt .ill{background:#262626}}';
+      // Where the numbers come from, KPI change and target, the summary, tooltips, the export menu.
+      + '.vxk-src{display:block;flex:none;max-width:100%;margin-top:6px;padding:0;border:0;background:none;color:#8a8f98;font:inherit;font-size:11.5px;text-align:left;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.vxk-src:hover,.vxk-src:focus-visible{color:inherit;text-decoration:underline}.vxk-src .st,.vxk-srcs .st{color:#b3261e}'
+      + '.vxk-note{flex:none;font-size:12px;color:#8a8f98;margin-top:4px;line-height:1.4}'
+      + '.vxk-chg{font-size:12.5px;font-weight:600;margin-top:4px}.vxk-chg span{font-weight:400;color:#8a8f98}.vxk-good{color:#1f7a4d}.vxk-bad{color:#b3261e}.vxk-target{height:5px;border-radius:3px;background:rgba(128,128,128,.2);margin-top:5px;overflow:hidden}.vxk-target i{display:block;height:100%;background:#3b6fd8}.vxk-target i.on{background:#2f9e6e}'
+      + '.vxk-summary{display:block;width:100%;box-sizing:border-box;margin:0 0 12px;padding:3px 6px;border:1px solid transparent;border-radius:8px;background:none;color:inherit;font:inherit;font-size:15px;line-height:1.5;text-align:left;max-width:900px;cursor:text}.vxk-summary:hover{border-color:rgba(128,128,128,.22)}.vxk-summary.empty{color:#a3a3a3;font-size:13px}.vxk-summary p{margin:0}textarea.vxk-summary{resize:vertical;min-height:60px;border-color:#3b6fd8;outline:0}'
+      + '.vx-live{font-weight:600;font-variant-numeric:tabular-nums;border-bottom:1px dotted currentColor}'
+      + '.vxk-body [data-tip]{cursor:default}.vxk-body rect[data-tip]:not(.vx-hit):hover,.vxk-body path[data-tip]:hover,.vxk-body circle[data-tip]:hover{opacity:.82}.vxk-body .vx-hit:hover{fill:currentColor;fill-opacity:.06}'
+      + '.vxk-tip{position:fixed;z-index:2147483000;display:none;pointer-events:none;max-width:260px;padding:6px 9px;border-radius:7px;background:#1f1f1f;color:#fff;font:12px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;white-space:pre-line;box-shadow:0 4px 14px rgba(0,0,0,.2)}'
+      + '.vxk-srcs .ds{border:1px solid rgba(128,128,128,.22);border-radius:10px;padding:10px 12px;margin-bottom:10px}.vxk-srcs .ds.on{border-color:#3b6fd8;box-shadow:0 0 0 2px rgba(59,111,216,.14)}.vxk-srcs .ds b{font-size:13.5px}.vxk-srcs p{margin:4px 0;font-size:12.5px;color:#8a8f98;line-height:1.45;overflow-wrap:anywhere}.vxk-srcs p.d{color:inherit}.vxk-srcs .acts{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}.vxk-srcs .acts .vxa-btn{height:28px;font-size:12px}.vxk-srcs a{color:#2a62d1}'
+      + '.vxk-kind{display:inline-block;font-size:11px;font-weight:500;border-radius:999px;padding:1px 8px;margin-left:6px;background:rgba(128,128,128,.14);vertical-align:1px}.vxk-kind.live{background:rgba(47,158,110,.15);color:#1f7a4d}.vxk-kind.sample{background:#fff3d6;color:#8a5a00}'
+      + '.vxk-how{background:rgba(59,111,216,.08);border-radius:8px;padding:8px 10px;font-size:12.5px;margin-bottom:12px;line-height:1.45;overflow-wrap:anywhere}.vxk-how b{display:block;margin-bottom:2px}'
+      + '.vxk-menu{position:absolute;right:12px;top:48px;z-index:30;width:250px;padding:6px;border-radius:12px;border:1px solid rgba(128,128,128,.28);background:var(--dsw-alias-bg-base,#fff);box-shadow:0 12px 36px rgba(0,0,0,.18)}.vxk-menu a,.vxk-menu button{display:block;width:100%;box-sizing:border-box;padding:7px 10px;border:0;border-radius:7px;background:none;color:inherit;font:inherit;font-size:13px;text-align:left;text-decoration:none;cursor:pointer}.vxk-menu a:hover,.vxk-menu button:hover{background:rgba(128,128,128,.12)}.vxk-menu small{display:block;font-size:11.5px;color:#8a8f98}.vxk-menu .sep{height:1px;background:rgba(128,128,128,.2);margin:4px 2px}'
+      + '.vxk-dtable th.calc{background:rgba(59,111,216,.07)}.vxk-dtable td.calc{background:rgba(59,111,216,.04)}.vxk-dtable th .x{border:0;background:none;color:#8a8f98;cursor:pointer;font-size:11px;padding:0 0 0 4px}.vxk-calcform{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:10px}.vxk-calcform input{height:28px;border:1px solid rgba(128,128,128,.3);border-radius:8px;background:transparent;color:inherit;font:inherit;font-size:12.5px;padding:0 8px}.vxk-calcform input.f{flex:1;min-width:180px;font-family:ui-monospace,Menlo,monospace}'
+      + '.vxk-panel .vxk-toggle{display:flex;align-items:center;gap:8px;font-size:13px;color:inherit;margin:10px 0 0}.vxk-panel .vxk-toggle input{width:auto;height:auto}.vxk-panel .hint{font-size:11.5px;color:#8a8f98;margin-top:4px;line-height:1.4}'
+      + '@media (prefers-color-scheme:dark){.vxk-scroll{background:#1a1a1a}.vxk-badge{background:#4a3a14;color:#f0c46a}.vxk-opt .ill{background:#262626}.vxk-good{color:#5cc48c}.vxk-bad,.vxk-src .st,.vxk-srcs .st{color:#f07b72}.vxk-kind.live{color:#5cc48c}.vxk-kind.sample{background:#4a3a14;color:#f0c46a}.vxk-tip{background:#f2f2f2;color:#1a1a1a}.vxk-srcs a{color:#8fb0f0}}';
     function ensureDataStyle() {
       ensureDocStyle();
       if (document.getElementById('vxk-style')) return;
       const style = document.createElement('style'); style.id = 'vxk-style'; style.textContent = DATA_CSS; document.head.appendChild(style);
     }
+    const CHART_KINDS = new Set(['bar', 'line', 'area', 'pie', 'scatter']);
     const DATA_PALETTE = ['#3b6fd8', '#e07a2e', '#2f9e6e', '#c2417a', '#7a5af5', '#c9a227', '#3aa6b9', '#8a8f98'];
     const DATA_KINDS = [['kpi', 'KPI'], ['bar', 'Bar'], ['line', 'Line'], ['area', 'Area'], ['pie', 'Pie'], ['scatter', 'Scatter'], ['table', 'Table'], ['text', 'Text']];
     const DATA_AGGS = [['sum', 'Sum'], ['avg', 'Average'], ['count', 'Count'], ['min', 'Min'], ['max', 'Max'], ['none', 'None (each row)']];
@@ -2099,6 +2118,52 @@ window.__ModuleLoader__.load({
       if (kind === 'compact' && Math.abs(n) >= 1000) { const u = Math.abs(n) >= 1e9 ? [1e9, 'B'] : Math.abs(n) >= 1e6 ? [1e6, 'M'] : [1e3, 'K']; return Math.round(n / u[0] * 10) / 10 + u[1]; }
       return n.toLocaleString('en-US', {maximumFractionDigits: Math.abs(n) < 1 ? 3 : 2});
     }
+    const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    // A period key as people read it (data.js prettyLabel): 2024-03 is Mar 2024, 2024-Q1 is Q1 2024.
+    function dataLabel(k) {
+      const s = String(k ?? '');
+      let m = /^(\d{4})-(\d{2})$/.exec(s);
+      if (m) return (MONTHS[Number(m[2]) - 1] || m[2]) + ' ' + m[1];
+      m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
+      if (m) return Number(m[3]) + ' ' + (MONTHS[Number(m[2]) - 1] || m[2]) + ' ' + m[1];
+      m = /^(\d{4})-Q([1-4])$/.exec(s);
+      return m ? 'Q' + m[2] + ' ' + m[1] : s;
+    }
+    // What a dataset's source is, in a badge and a sentence (data.js sourceWords).
+    function sourceBadge(ds) {
+      const k = ds?.source?.kind;
+      return k === 'connector' ? ['Live', 'live'] : k === 'file' ? ['File', ''] : k === 'paste' ? ['Pasted', ''] : k === 'agent' ? ['Gathered by Vertex', ''] : k === 'sample' ? ['Sample', 'sample'] : ['Source not given', 'sample'];
+    }
+    function sourceSentence(ds) {
+      const s = ds?.source;
+      if (!s) return 'Where these numbers come from is not recorded.';
+      if (s.kind === 'connector') return 'Read from ' + s.connector + ' with ' + s.tool + (s.refresh === 'manual' ? ', refreshed when you ask.' : ', refreshed each time the dashboard opens.');
+      if (s.kind === 'file') return 'Imported from ' + (s.file || 'a file') + '.';
+      if (s.kind === 'paste') return 'Pasted by hand.';
+      if (s.kind === 'agent') return 'Gathered by Vertex' + (s.note ? ': ' + s.note : '.');
+      return 'Sample data, not real numbers' + (s.note ? ': ' + s.note : '.');
+    }
+    const dataStale = (ds) => Boolean(ds?.staleAfterHours && ds.updated?.at) && (Date.now() - Date.parse(ds.updated.at)) / 3.6e6 > ds.staleAfterHours;
+    const httpLink = (v) => /^https?:\/\/[^\s<>"]+$/i.test(String(v || '')) ? String(v) : '';
+    // One tooltip for every chart mark (data-tip on SVG marks), kept on top of the page; its text
+    // is set with textContent.
+    let dataTipEl = null;
+    function dataTip() {
+      if (!dataTipEl || !dataTipEl.isConnected) { dataTipEl = document.createElement('div'); dataTipEl.className = 'vxk-tip'; dataTipEl.setAttribute('role', 'tooltip'); document.body.appendChild(dataTipEl); }
+      return dataTipEl;
+    }
+    function showDataTip(e) {
+      const t = e.target && e.target.closest ? e.target.closest('.vxk-body [data-tip]') : null;
+      const tip = dataTip();
+      if (!t) { tip.style.display = 'none'; return; }
+      tip.textContent = t.getAttribute('data-tip');
+      tip.style.display = 'block';
+      const r = tip.getBoundingClientRect();
+      const x = Math.max(8, Math.min(window.innerWidth - r.width - 8, e.clientX + 12));
+      const y = e.clientY - r.height - 12 < 8 ? e.clientY + 18 : e.clientY - r.height - 12;
+      tip.style.left = x + 'px'; tip.style.top = y + 'px';
+    }
+    const hideDataTip = () => { if (dataTipEl) dataTipEl.style.display = 'none'; };
     function Spark({values, color = '#3b6fd8'}) {
       const v = (values || []).map((x) => Number(x) || 0);
       if (v.length < 2) return null;
@@ -2130,10 +2195,18 @@ window.__ModuleLoader__.load({
       if (!r) return h('div', {className: 'vxk-sub'}, 'Computing\u2026');
       if (r.error) return h('div', {className: 'vxk-err', role: 'note'}, r.error);
       if (r.kind === 'text') return h('div', {className: 'vxk-text', dangerouslySetInnerHTML: {__html: r.html || '<p style="color:#8a8f98">Empty text</p>'}});
-      if (r.kind === 'kpi') return h('div', null,
-        h('div', {className: 'vxk-kpi', 'data-testid': 'data-kpi'}, r.display),
-        h('div', {className: 'vxk-sub'}, r.label, typeof r.change === 'number' ? h('span', {className: r.change >= 0 ? 'vxk-up' : 'vxk-down'}, '  ' + (r.change >= 0 ? '+' : '') + Math.round(r.change * 1000) / 10 + '%') : null),
-        r.spark ? h(Spark, {values: r.spark}) : null);
+      if (r.kind === 'kpi') {
+        const chg = typeof r.change === 'number';
+        const pct = chg ? Math.round(r.change * 1000) / 10 : 0;
+        const tgt = typeof r.target === 'number';
+        return h('div', null,
+          h('div', {className: 'vxk-kpi', 'data-testid': 'data-kpi'}, r.display),
+          h('div', {className: 'vxk-sub'}, r.label + (r.period && (w.latest || !chg) ? ' \u00b7 ' + dataLabel(r.period) : '')),
+          chg ? h('div', {className: 'vxk-chg ' + (r.good ? 'vxk-good' : 'vxk-bad'), 'data-testid': 'data-change', title: r.good ? 'A good change' : 'A bad change'}, (pct >= 0 ? '\u25b2 +' : '\u25bc ') + pct + '%', h('span', null, ' ' + dataLabel(r.period) + ' vs ' + dataLabel(r.vs))) : null,
+          tgt ? h('div', {className: 'vxk-sub', 'data-testid': 'data-target'}, 'Target ' + r.targetDisplay + (typeof r.progress === 'number' ? ' \u00b7 ' + Math.round(r.progress * 100) + '%' : '')) : null,
+          tgt ? h('div', {className: 'vxk-target', role: 'img', 'aria-label': Math.round((r.progress ?? 0) * 100) + '% of the target'}, h('i', {className: r.onTarget ? 'on' : '', style: {width: Math.max(0, Math.min(100, Math.round((r.progress ?? 0) * 100))) + '%'}})) : null,
+          r.spark ? h(Spark, {values: r.spark}) : null);
+      }
       if (r.kind === 'table') return h(DataTable, {r, size: w.h >= 3 ? 25 : 10});
       return h('div', {style: {height: '100%'}, dangerouslySetInnerHTML: {__html: svg || ''}});
     }
@@ -2182,6 +2255,21 @@ window.__ModuleLoader__.load({
       return wrap ? h('textarea', {...props, ...enter, rows: 1, style: {resize: 'none', overflow: 'hidden'}}) : h('input', {...props, ...enter});
     }
 
+    // A widget's formulas, one a line ("Win rate = sum(won) / count()"), saved when the field is left.
+    function DataMeasures({value, onSave}) {
+      const toText = (ms) => (ms || []).map((m) => (m.name ? m.name + ' = ' : '') + m.expr).join('\n');
+      const [text, setText] = useState(toText(value));
+      const [focus, setFocus] = useState(false);
+      const key = JSON.stringify(value || []);
+      useEffect(() => { if (!focus) setText(toText(value)); }, [key, focus]);
+      const parse = (t) => t.split('\n').map((l) => l.trim()).filter(Boolean).slice(0, 4).map((l) => {
+        const m = /^([A-Za-z][\w %.-]{0,79}?)\s*=(?!=)\s*(.+)$/.exec(l);
+        return m ? {name: m[1].trim(), expr: m[2].trim()} : {name: '', expr: l};
+      });
+      return h('textarea', {value: text, rows: 3, style: {height: 70, fontFamily: 'ui-monospace,Menlo,monospace', fontSize: 12}, placeholder: 'Win rate = sum(won) / count()', 'aria-label': 'Formulas', 'data-testid': 'data-measures',
+        onFocus: () => setFocus(true), onChange: (e) => setText(e.target.value), onBlur: () => { setFocus(false); if (text !== toText(value)) onSave(parse(text)); }});
+    }
+
     function DataEditor({id, onClose, embedded = false}) {
       ensureDataStyle();
       const [state, setState] = useState(null); // {artifact, data, results, svgs, comments, stamp, sessionId}
@@ -2224,6 +2312,51 @@ window.__ModuleLoader__.load({
       const busy = useRef(0);
       const timer = useRef(null);
       const fileRef = useRef(null);
+      const [srcFocus, setSrcFocus] = useState(null); // {dataset, widget} the Sources panel opens on
+      const [exportOpen, setExportOpen] = useState(false);
+      const [sumEdit, setSumEdit] = useState(false);
+      const [refreshing, setRefreshing] = useState(null); // a dataset id, or 'all'
+      const [dismissed, setDismissed] = useState(''); // the refresh notice the person closed
+      const [calcForm, setCalcForm] = useState(null); // {name, expr} a new calculated column
+      // Charts drawn at the size they are shown: each chart body is measured and the server draws
+      // its SVG again at that size, so text stays legible in a narrow editor beside a chat.
+      const [sizes, setSizes] = useState({});
+      const [fit, setFit] = useState(null); // {key, svgs}
+      const shownNow = preview || state;
+      const chartKey = shownNow?.data ? [tab, shownNow.data.layout, preview?.number ?? '', ...shownNow.data.widgets.map((w) => w.id + ':' + w.kind + ':' + w.w + ':' + w.h)].join('|') : '';
+      useEffect(() => {
+        const root = scrollRef.current;
+        if (!root || !chartKey) return undefined;
+        const measure = () => {
+          const next = {};
+          root.querySelectorAll('[data-chart]').forEach((el) => { const cw = Math.round(el.clientWidth / 8) * 8, ch = Math.round(el.clientHeight / 8) * 8; if (cw >= 120 && ch >= 80) next[el.getAttribute('data-chart')] = [cw, ch]; });
+          setSizes((old) => JSON.stringify(old) === JSON.stringify(next) ? old : next);
+        };
+        measure();
+        if (typeof ResizeObserver === 'undefined') return undefined;
+        let t = null;
+        const ro = new ResizeObserver(() => { clearTimeout(t); t = setTimeout(measure, 120); });
+        root.querySelectorAll('[data-chart]').forEach((el) => ro.observe(el));
+        return () => { clearTimeout(t); ro.disconnect(); };
+      }, [chartKey]);
+      const fitKey = preview ? 'v' + preview.number : state?.stamp ?? '';
+      const sizeKey = JSON.stringify(sizes);
+      useEffect(() => {
+        if (!fitKey || sizeKey === '{}') return undefined;
+        let live = true;
+        const t = setTimeout(() => {
+          post('/data/svgs', {id, version: preview?.number, sizes}).then((d) => { if (live) setFit({key: fitKey, svgs: d.svgs || {}}); }, () => { /* the default drawings stay */ });
+        }, 150);
+        return () => { live = false; clearTimeout(t); };
+      }, [fitKey, sizeKey]);
+      useEffect(() => hideDataTip, []);
+      // Live sources refresh when the dashboard opens (those set to refresh: open), once per open.
+      const autoDone = useRef('');
+      useEffect(() => {
+        if (!state?.data || autoDone.current === id) return;
+        autoDone.current = id;
+        if (state.data.datasets.some((d) => d.source?.kind === 'connector' && d.source.refresh !== 'manual')) void refresh(undefined, true);
+      }, [state?.data, id]);
 
       // The connector card opens the Ask bar with a sentence to complete: the shared AskBar has
       // no initial text, so it is typed into its field here, "<describe>" selected.
@@ -2270,6 +2403,22 @@ window.__ModuleLoader__.load({
           adopt(d); setSaving('Saved'); return d;
         } catch (e) { setError(e.message); setSaving(''); return null; } finally { busy.current--; }
       };
+      // Live sources: read again through the connector (the person's own access), then allow a
+      // connector this dashboard has not been allowed to use yet.
+      const refresh = async (dataset, auto = false) => {
+        busy.current++; setRefreshing(dataset || 'all'); if (!auto) setSaving('Refreshing\u2026');
+        try {
+          const d = await post('/data/refresh', {id, dataset, auto});
+          adopt(d); setDismissed('');
+          const failed = Object.values(d.refreshed || {}).some((x) => !x.ok);
+          if (!auto) setSaving(failed ? 'Refresh failed' : 'Refreshed');
+          return d;
+        } catch (e) { if (!auto) setError(e.message); setSaving(''); return null; } finally { busy.current--; setRefreshing(null); }
+      };
+      const allow = async (connector, dataset) => {
+        try { await post('/connectors/grant', {id, server: connector, allow: true}); await refresh(dataset); } catch (e) { setError(e.message); }
+      };
+      const openSources = (dataset = null, widget = null) => { void flushEdit(); setEditingW(null); setDraftW(null); setSrcFocus({dataset, widget}); setPanel('sources'); setExportOpen(false); };
       // The edit panel saves as the person types, half a second after the last change.
       const pendingOp = useRef(null);
       const flushEdit = async () => { clearTimeout(timer.current); timer.current = null; const op = pendingOp.current; pendingOp.current = null; if (op) await send([op]); };
@@ -2427,6 +2576,16 @@ window.__ModuleLoader__.load({
             data.datasets.map((ds) => h('div', {key: ds.id}, h('div', {style: {fontWeight: 600, marginTop: 6}}, ds.name),
               ds.columns.filter((c) => c.type !== 'number').map((c) => h('button', {key: c.name, type: 'button', className: 'vxk-chip', style: {margin: '4px 4px 0 0'}, onClick: () => { setChipPop(null); void setFilters([...data.filters, {dataset: ds.id, column: c.name, values: []}]); }}, c.name))))) : null) : null);
 
+      const svgOf = (wid) => (fit && fit.key === fitKey && fit.svgs[wid]) || shown.svgs?.[wid];
+      // The line under a card: its dataset, how fresh, and the computation on hover; it opens Sources.
+      const srcLine = (w, r) => {
+        if (w.kind === 'text') return null;
+        const ds = data.datasets.find((d) => d.id === (r?.src || w.dataset));
+        if (!ds) return null;
+        const stale = dataStale(ds);
+        return h('button', {type: 'button', className: 'vxk-src', title: (r?.how ? r.how + '\n' : '') + 'Where this comes from', 'data-testid': 'data-src', onClick: () => openSources(ds.id, w.id)},
+          ds.name + (ds.source?.kind === 'sample' ? ' (sample)' : ds.source?.kind === 'connector' ? ' (live)' : '') + (ds.updated ? ' \u00b7 ' + ago(ds.updated.at) : ''), stale ? h('span', {className: 'st'}, ' \u00b7 stale') : null);
+      };
       // A widget card: on the dashboard grid, or full width in a section, a step or a short (long).
       const card = (w, opt = {}) => {
         const r = shown.results?.[w.id];
@@ -2445,7 +2604,9 @@ window.__ModuleLoader__.load({
               opt.long ? null : h('button', {type: 'button', title: 'Move later', 'aria-label': 'Move later', onClick: () => moveWidget(w.id, 1)}, '\u2192'),
               h('button', {type: 'button', title: 'Duplicate', 'aria-label': 'Duplicate', onClick: () => duplicate(w)}, '\u29c9'),
               h('button', {type: 'button', title: 'Delete', 'aria-label': 'Delete widget', onClick: () => { if (window.confirm('Delete this widget?')) removeWidget(w.id); }}, '\u2715')) : null),
-          h('div', {className: 'vxk-body'}, h(WidgetBody, {w, r, svg: shown.svgs?.[w.id]})));
+          h('div', {className: 'vxk-body', 'data-chart': CHART_KINDS.has(w.kind) && r && !r.error ? w.id : undefined}, h(WidgetBody, {w, r, svg: svgOf(w.id)})),
+          w.note ? h('div', {className: 'vxk-note'}, w.note) : null,
+          srcLine(w, r));
       };
 
       const layout = data.layout || '';
@@ -2454,7 +2615,17 @@ window.__ModuleLoader__.load({
       const noWidgets = h('div', {className: 'vxk-empty'}, h('b', null, 'No charts yet'), data.datasets.length ? 'Add a chart, a KPI or a table from the bar, or ask the agent.' : 'Bring your numbers first: import a file, paste data or ask the agent to read them from a connector.',
         h('div', null, data.datasets.length ? h('button', {type: 'button', className: 'vxa-btn primary', onClick: () => addWidget('bar')}, '+ Chart') : h('button', {type: 'button', className: 'vxa-btn primary', onClick: () => pickRef.current?.click()}, 'Import a file'),
           h('button', {type: 'button', className: 'vxa-btn', onClick: () => openAsk(null, data.datasets.length ? '' : CONNECTOR_PROMPT)}, '\u2726 Ask the agent')));
+      const summaryHtml = shown.summaryHtml || '';
+      const summary = sumEdit && canEdit ? h('textarea', {className: 'vxk-summary', autoFocus: true, defaultValue: data.summary || '', 'aria-label': 'Summary', 'data-testid': 'data-summary-edit', maxLength: 600,
+          placeholder: 'One sentence on what the numbers say now. {{widget-id}} puts a live number in.',
+          onKeyDown: (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); e.currentTarget.blur(); } if (e.key === 'Escape') { e.currentTarget.value = data.summary || ''; e.currentTarget.blur(); } },
+          onBlur: (e) => { const t = e.currentTarget.value.trim(); setSumEdit(false); if (t !== (data.summary || '')) void send([{op: 'set_summary', text: t}]); }})
+        : summaryHtml ? h('div', {className: 'vxk-summary', 'data-testid': 'data-summary', role: canEdit ? 'button' : undefined, tabIndex: canEdit ? 0 : undefined, title: canEdit ? 'Edit the summary' : undefined,
+          onClick: () => { if (canEdit) setSumEdit(true); }, onKeyDown: (e) => { if (canEdit && e.key === 'Enter') setSumEdit(true); }, dangerouslySetInnerHTML: {__html: summaryHtml}})
+        : canEdit && data.widgets.length ? h('button', {type: 'button', className: 'vxk-summary empty', 'data-testid': 'data-summary-add', onClick: () => setSumEdit(true)}, '+ Add a one-sentence summary of what the numbers say')
+        : null;
       const dashboard = h('div', {className: 'vxk-wrap'},
+        summary,
         chips,
         data.widgets.length ? h('div', {className: 'vxk-grid', 'data-testid': 'data-grid'}, data.widgets.map((w) => card(w))) : noWidgets);
 
@@ -2491,7 +2662,7 @@ window.__ModuleLoader__.load({
         h('option', {value: ''}, none), data.widgets.filter((w) => !exclude.includes(w.id) || w.id === value).map((w) => h('option', {key: w.id, value: w.id}, wTitle(w))), h('option', {value: '+new'}, 'New chart\u2026')) : null;
       const intro = h(DataField, {value: data.intro, disabled: !canEdit, placeholder: 'Introduction: what this shows and why it matters', label: 'Introduction', onSave: (t) => send([{op: 'set_intro', text: t}])});
       const analysis = h('div', {className: 'vxk-doc', 'data-testid': 'data-analysis'},
-        chips, intro,
+        summary, chips, intro,
         data.sections.map((sec, i) => h('section', {key: sec.id, className: 'vxk-blk', 'data-testid': 'data-section'},
           blockTools('section', data.sections, i, sec),
           h(DataField, {heading: true, disabled: !canEdit, value: sec.heading, placeholder: 'Section heading', onSave: (t) => send([{op: 'update_section', section: sec.id, heading: t}])}),
@@ -2531,6 +2702,8 @@ window.__ModuleLoader__.load({
       // ------------------------------------------------------------ the Data tab
       const ds = data.datasets.find((d) => d.id === dsShown) ?? data.datasets[0];
       const PAGE = 50;
+      const calcCols = ds ? shown.calcs?.[ds.id] : null;
+      const exportUrl = (format, dataset) => API + '/data/export?id=' + encodeURIComponent(id) + '&format=' + format + (dataset ? '&dataset=' + encodeURIComponent(dataset) : '') + (preview ? '&version=' + preview.number : '');
       const dataTab = h('div', {className: 'vxk-wrap'},
         h('div', {className: 'vxk-ds'},
           data.datasets.map((d) => h('button', {key: d.id, type: 'button', className: 'vxk-chip' + (d === ds ? ' on' : ''), onClick: () => { setDsShown(d.id); setDataPage(0); }}, h('b', null, d.name), d.rows.length + ' rows')),
@@ -2538,11 +2711,25 @@ window.__ModuleLoader__.load({
           ds && canEdit ? h('span', {style: {flex: 1}}) : null,
           ds && canEdit ? h('button', {type: 'button', className: 'vxa-btn', style: {height: 28}, onClick: () => { const name = window.prompt('Dataset name', ds.name); if (name && name.trim()) void send([{op: 'rename_dataset', dataset: ds.id, name: name.trim()}]); }}, 'Rename') : null,
           ds && canEdit ? h('button', {type: 'button', className: 'vxa-btn', style: {height: 28}, onClick: () => { setPaste({name: ds.name, csv: '', mode: 'replace'}); setPanel('add-data'); }}, 'Replace or append rows') : null,
+          ds && canEdit ? h('button', {type: 'button', className: 'vxa-btn', style: {height: 28}, 'data-testid': 'data-add-calc', onClick: () => setCalcForm(calcForm ? null : {name: '', expr: ''})}, '+ Calculated column') : null,
           ds && canEdit ? h('button', {type: 'button', className: 'vxa-btn', style: {height: 28, color: '#c0392b'}, onClick: () => { if (window.confirm('Delete the dataset "' + ds.name + '"? Widgets that use it show an error.')) void send([{op: 'delete_dataset', dataset: ds.id}]); }}, 'Delete') : null),
+        ds ? h('div', {className: 'vxk-sub', style: {margin: '-2px 0 10px'}, 'data-testid': 'data-ds-source'}, h('span', {className: 'vxk-kind ' + sourceBadge(ds)[1], style: {marginLeft: 0, marginRight: 6}}, sourceBadge(ds)[0]), sourceSentence(ds), ds.updated ? ' Updated ' + ago(ds.updated.at) + '.' : '', ' ',
+          h('button', {type: 'button', className: 'vxk-src', style: {display: 'inline', fontSize: 12, color: '#2a62d1'}, onClick: () => openSources(ds.id)}, 'Sources'), ' \u00b7 ',
+          h('a', {href: exportUrl('csv', ds.id), download: '', style: {color: '#2a62d1', fontSize: 12}}, 'Download CSV')) : null,
+        ds && calcForm && canEdit ? h('form', {className: 'vxk-calcform', 'data-testid': 'data-calc-form', onSubmit: (e) => { e.preventDefault(); void send([{op: 'add_calc', dataset: ds.id, name: calcForm.name.trim(), expr: calcForm.expr.trim()}]).then((d) => { if (d) setCalcForm(null); }); }},
+          h('input', {value: calcForm.name, placeholder: 'Name', 'aria-label': 'Column name', autoFocus: true, onChange: (e) => setCalcForm({...calcForm, name: e.target.value})}),
+          h('span', null, '='),
+          h('input', {className: 'f', value: calcForm.expr, placeholder: 'revenue - cost, or if(won, 1, 0), or monthof(date)', 'aria-label': 'Formula', onChange: (e) => setCalcForm({...calcForm, expr: e.target.value})}),
+          h('button', {type: 'submit', className: 'vxa-btn primary', style: {height: 28}, disabled: !calcForm.name.trim() || !calcForm.expr.trim()}, 'Add'),
+          h('button', {type: 'button', className: 'vxa-btn', style: {height: 28}, onClick: () => setCalcForm(null)}, 'Cancel')) : null,
         ds ? h('div', {className: 'vxk-dtable', 'data-testid': 'data-table'}, h('table', null,
           h('thead', null, h('tr', null, h('th', null, '#'), ds.columns.map((c) => h('th', {key: c.name}, c.name,
-            h('select', {value: c.type, disabled: !canEdit, 'aria-label': 'Type of ' + c.name, onChange: (e) => send([{op: 'set_column_type', dataset: ds.id, column: c.name, type: e.target.value}])}, ['number', 'text', 'date'].map((t) => h('option', {key: t, value: t}, t))))))),
-          h('tbody', null, ds.rows.slice(dataPage * PAGE, dataPage * PAGE + PAGE).map((row, k) => h('tr', {key: k}, h('td', {className: 'i'}, dataPage * PAGE + k + 1), row.map((v, i) => h('td', {key: i, className: ds.columns[i].type === 'number' ? 'n' : ''}, v === null ? '' : ds.columns[i].type === 'number' ? dataFmt(v) : String(v)))))))) : h('div', {className: 'vxk-empty'}, h('b', null, 'No data yet'), 'Paste CSV text or drop a CSV file.'),
+            h('select', {value: c.type, disabled: !canEdit, 'aria-label': 'Type of ' + c.name, onChange: (e) => send([{op: 'set_column_type', dataset: ds.id, column: c.name, type: e.target.value}])}, ['number', 'text', 'date'].map((t) => h('option', {key: t, value: t}, t))))),
+            (ds.calcs || []).map((c) => h('th', {key: 'c:' + c.name, className: 'calc', title: c.name + ' = ' + c.expr, 'data-testid': 'data-calc-col'}, c.name,
+              canEdit ? h('button', {type: 'button', className: 'x', 'aria-label': 'Delete the calculated column ' + c.name, onClick: () => { if (window.confirm('Delete the calculated column "' + c.name + '"?')) void send([{op: 'delete_calc', dataset: ds.id, name: c.name}]); }}, '\u2715') : null,
+              h('span', {style: {display: 'block', color: '#8a8f98', fontSize: 11, fontWeight: 400, fontFamily: 'ui-monospace,Menlo,monospace'}}, '= ' + (c.expr.length > 28 ? c.expr.slice(0, 27) + '\u2026' : c.expr)))))),
+          h('tbody', null, ds.rows.slice(dataPage * PAGE, dataPage * PAGE + PAGE).map((row, k) => h('tr', {key: k}, h('td', {className: 'i'}, dataPage * PAGE + k + 1), row.map((v, i) => h('td', {key: i, className: ds.columns[i].type === 'number' ? 'n' : ''}, v === null ? '' : ds.columns[i].type === 'number' ? dataFmt(v) : String(v))),
+            (calcCols?.rows?.[dataPage * PAGE + k] || []).map((v, i) => h('td', {key: 'c' + i, className: 'calc' + (typeof v === 'number' ? ' n' : '')}, v === null || v === undefined ? '' : typeof v === 'number' ? dataFmt(v) : String(v)))))))) : h('div', {className: 'vxk-empty'}, h('b', null, 'No data yet'), 'Paste CSV text or drop a CSV file.'),
         ds && ds.rows.length > PAGE ? h('div', {className: 'vxk-pager'}, h('span', null, (dataPage * PAGE + 1) + '-' + Math.min(ds.rows.length, dataPage * PAGE + PAGE) + ' of ' + ds.rows.length),
           h('button', {type: 'button', disabled: dataPage === 0, onClick: () => setDataPage(dataPage - 1)}, '\u2039'),
           h('button', {type: 'button', disabled: (dataPage + 1) * PAGE >= ds.rows.length, onClick: () => setDataPage(dataPage + 1)}, '\u203a')) : null);
@@ -2552,7 +2739,8 @@ window.__ModuleLoader__.load({
       if (draftW && editing && canEdit) {
         const w = draftW;
         const wds = data.datasets.find((d) => d.id === w.dataset);
-        const cols = wds?.columns ?? [];
+        const cols = [...(wds?.columns ?? []), ...(shown.calcs?.[w.dataset]?.columns ?? [])];
+        const xDate = cols.find((c) => c.name === w.x)?.type === 'date';
         const colSelect = (value, onChange, label, filter = () => true, none = 'None') => h('select', {value: value || '', 'aria-label': label, onChange: (e) => onChange(e.target.value)}, h('option', {value: ''}, none), cols.filter(filter).map((c) => h('option', {key: c.name, value: c.name}, c.name + ' (' + c.type + ')')));
         side = h('div', {className: 'vxk-panel', role: 'dialog', 'aria-label': 'Edit widget', 'data-testid': 'data-edit'},
           h('h4', null, h('span', null, 'Edit widget'), h('button', {type: 'button', className: 'vxa-btn icon', 'aria-label': 'Close', onClick: () => openEdit(null)}, h(Close))),
@@ -2572,7 +2760,18 @@ window.__ModuleLoader__.load({
             h('div', {key: 'sl', className: 'vxk-row2'},
               h('div', null, h('label', null, 'Sort'), h('select', {value: w.sort || '', onChange: (e) => editField({sort: e.target.value})}, [['', 'Natural'], ['x', 'X ascending'], ['-x', 'X descending'], ['y', 'Value ascending'], ['-y', 'Value descending']].map(([k, l]) => h('option', {key: k, value: k}, l)))),
               h('div', null, h('label', null, 'Limit'), h('input', {type: 'number', min: 1, max: 1000, value: w.limit ?? '', placeholder: 'Default', onChange: (e) => editField({limit: e.target.value === '' ? null : Number(e.target.value)})}))),
+            xDate && w.kind !== 'scatter' ? [h('label', {key: 'grl'}, 'Group dates by'), h('select', {key: 'gr', value: w.grain || '', 'data-testid': 'data-grain', onChange: (e) => editField({grain: e.target.value})}, [['', 'As written'], ['day', 'Day'], ['week', 'Week'], ['month', 'Month'], ['quarter', 'Quarter'], ['year', 'Year']].map(([k, l]) => h('option', {key: k, value: k}, l)))] : null,
+            w.kind === 'bar' ? h('label', {key: 'hz', className: 'vxk-toggle'}, h('input', {type: 'checkbox', checked: Boolean(w.horizontal), onChange: (e) => editField({horizontal: e.target.checked})}), 'Horizontal bars (long names, rankings)') : null,
+            (w.kind === 'bar' || w.kind === 'area') && (w.groupBy || (w.y || []).length > 1) ? h('label', {key: 'st', className: 'vxk-toggle'}, h('input', {type: 'checkbox', checked: Boolean(w.stacked), onChange: (e) => editField({stacked: e.target.checked})}), 'Stack the series (parts of a total)') : null,
+            w.kind === 'kpi' ? h('div', {key: 'tg', className: 'vxk-row2'},
+              h('div', null, h('label', null, 'Target'), h('input', {type: 'number', value: w.target ?? '', placeholder: 'None', 'data-testid': 'data-target-input', onChange: (e) => editField({target: e.target.value === '' ? null : Number(e.target.value)})})),
+              h('div', null, h('label', null, 'A rise is'), h('select', {value: w.good === 'down' ? 'down' : 'up', onChange: (e) => editField({good: e.target.value})}, h('option', {value: 'up'}, 'Good (sales)'), h('option', {value: 'down'}, 'Bad (costs, churn)')))) : null,
+            w.kind === 'kpi' && xDate ? h('label', {key: 'lt', className: 'vxk-toggle'}, h('input', {type: 'checkbox', checked: Boolean(w.latest), onChange: (e) => editField({latest: e.target.checked})}), 'Show the latest period, not the total') : null,
+            w.kind === 'kpi' && xDate ? h('label', {key: 'cp', className: 'vxk-toggle'}, h('input', {type: 'checkbox', checked: w.compare !== 'none', onChange: (e) => editField({compare: e.target.checked ? 'previous' : 'none'})}), 'Compare with the period before') : null,
+            w.kind !== 'scatter' && w.kind !== 'pie' ? [h('label', {key: 'msl'}, 'Formulas (in place of values)'), h(DataMeasures, {key: 'ms', value: w.measures, onSave: (ms) => editField({measures: ms})}),
+              h('div', {key: 'msh', className: 'hint'}, 'One a line, over each group: sum(won) / count(), avg([Deal size]). Calculated columns are added in the Data tab.')] : null,
           ],
+          w.kind !== 'text' ? [h('label', {key: 'nl'}, 'Note under the widget'), h('input', {key: 'n', value: w.note || '', placeholder: 'A caveat or the source in words', onChange: (e) => editField({note: e.target.value})})] : null,
           h('div', {className: 'vxk-row2'},
             h('div', null, h('label', null, 'Width'), h('select', {value: w.w, onChange: (e) => editField({w: Number(e.target.value)})}, [1, 2, 3, 4].map((n) => h('option', {key: n, value: n}, n + ' of 4')))),
             h('div', null, h('label', null, 'Height'), h('select', {value: w.h, onChange: (e) => editField({h: Number(e.target.value)})}, [1, 2, 3, 4].map((n) => h('option', {key: n, value: n}, n === 1 ? 'Short' : n === 2 ? 'Medium' : n === 3 ? 'Tall' : 'Very tall'))))),
@@ -2595,6 +2794,38 @@ window.__ModuleLoader__.load({
             h('span', {style: {flex: 1}}),
             h('button', {type: 'button', className: 'vxa-btn primary', 'data-testid': 'data-paste-add', onClick: () => addCsv(paste.name, paste.csv, paste.mode, ds?.id)}, paste.mode === 'new' ? 'Add' : paste.mode === 'append' ? 'Append' : 'Replace')),
           h('input', {ref: fileRef, type: 'file', accept: '.csv,.tsv,.txt,.xlsx,.xlsm,.json,text/csv', hidden: true, onChange: async (e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f && /\.(xlsx|xlsm|json)$/i.test(f.name)) { void importFile(f); return; } if (f) { try { const text = await readFile(f); setPaste((p) => ({...p, csv: text, name: p.name || f.name.replace(/\.[^.]+$/, '')})); } catch (err) { setError(err?.message || 'Could not read the file.'); } } }}));
+      } else if (panel === 'sources') {
+        const fw = srcFocus?.widget ? data.widgets.find((x) => x.id === srcFocus.widget) : null;
+        const fr = fw ? shown.results?.[fw.id] : null;
+        const fsvg = fw ? svgOf(fw.id) : '';
+        side = h('div', {className: 'vxk-panel vxk-srcs', role: 'dialog', 'aria-label': 'Sources', 'data-testid': 'data-sources'},
+          h('h4', null, h('span', null, 'Sources'), h('button', {type: 'button', className: 'vxa-btn icon', 'aria-label': 'Close', onClick: () => setPanel(null)}, h(Close))),
+          fw && fr ? h('div', {className: 'vxk-how', 'data-testid': 'data-how'}, h('b', null, fr.title || fw.title || 'This widget'), fr.how || fr.error || '',
+            h('div', {className: 'acts', style: {display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 8}},
+              h('a', {className: 'vxa-btn', href: API + '/data/part?id=' + encodeURIComponent(id) + '&widget=' + encodeURIComponent(fw.id), target: '_blank', rel: 'noopener noreferrer'}, 'Open alone'),
+              fsvg ? h('button', {type: 'button', className: 'vxa-btn', onClick: () => { const url = URL.createObjectURL(new Blob([fsvg], {type: 'image/svg+xml'})); const link = document.createElement('a'); link.href = url; link.download = (fr.title || 'chart').replace(/[^\w -]+/g, '').trim().replace(/\s+/g, '-').toLowerCase() + '.svg'; link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000); }}, 'Download SVG') : null)) : null,
+          !data.datasets.length ? h('div', {className: 'vxk-sub'}, 'No data yet. Import a file, paste rows or ask Vertex to read them from a connector.') : null,
+          data.datasets.map((d) => {
+            const [label, cls] = sourceBadge(d);
+            const run = shown.refreshes?.[d.id] || state.refreshes?.[d.id];
+            const users = data.widgets.filter((x) => x.dataset === d.id);
+            const link = httpLink(d.link);
+            const isLive = d.source?.kind === 'connector';
+            return h('div', {key: d.id, className: 'ds' + (srcFocus?.dataset === d.id ? ' on' : ''), 'data-testid': 'data-source', 'data-dataset': d.id},
+              h('div', null, h('b', null, d.name), h('span', {className: 'vxk-kind ' + cls}, label)),
+              d.description ? h('p', {className: 'd'}, d.description) : null,
+              h('p', null, sourceSentence(d)),
+              h('p', null, [d.rows.length + ' rows', (d.calcs || []).length ? d.calcs.length + ' calculated' : '', d.updated ? 'updated ' + ago(d.updated.at) + ({agent: ' by Vertex', refresh: ' by a refresh', person: ' by you'}[d.updated.by] || '') : ''].filter(Boolean).join(' \u00b7 '),
+                dataStale(d) ? h('span', {className: 'st'}, ' \u00b7 stale (older than ' + d.staleAfterHours + ' h)') : null),
+              users.length ? h('p', null, 'Used by ' + users.map((x) => shown.results?.[x.id]?.title || x.title || x.kind).join(', ')) : null,
+              link ? h('p', null, h('a', {href: link, target: '_blank', rel: 'noopener noreferrer'}, 'Open the source')) : null,
+              run ? h('p', {className: run.ok ? '' : 'st', 'data-testid': 'data-run'}, run.ok ? 'Last refresh ' + ago(run.at) + ': ' + (run.changed ? run.rows + ' rows, new numbers' : 'no change') : 'Last refresh failed: ' + run.message) : null,
+              h('div', {className: 'acts'},
+                isLive && canEdit && run && !run.ok && run.code === 'approval_required' ? h('button', {type: 'button', className: 'vxa-btn primary', 'data-testid': 'data-allow', onClick: () => allow(run.connector || d.source.connector, d.id)}, 'Allow ' + (run.connector || d.source.connector)) : null,
+                isLive && canEdit ? h('button', {type: 'button', className: 'vxa-btn', 'data-testid': 'data-refresh', disabled: Boolean(refreshing), onClick: () => refresh(d.id)}, refreshing === d.id || refreshing === 'all' ? 'Refreshing\u2026' : 'Refresh') : null,
+                h('a', {className: 'vxa-btn', href: exportUrl('csv', d.id), download: ''}, 'Download CSV'),
+                h('button', {type: 'button', className: 'vxa-btn', onClick: () => { setDsShown(d.id); setDataPage(0); setTab('data'); setPanel(null); }}, 'See rows')));
+          }));
       } else if (panel === 'comments') {
         const list = comments.filter((c) => !c.resolved || active === c.id);
         const titleOf = (wid) => data.widgets.find((w) => w.id === wid) ? (shown.results?.[wid]?.title || 'Widget') : 'Dashboard';
@@ -2628,6 +2859,15 @@ window.__ModuleLoader__.load({
         placeholder: askWidget ? 'Describe a change to "' + askWidgetTitle + '"' : 'Describe a change'})) : null;
       const working = canEdit && !askOpen ? h('div', {className: 'vxk-working'}, h(WorkingPill, {id})) : null;
 
+      const failedRuns = canEdit ? data.datasets.map((d) => [d, state.refreshes?.[d.id]]).filter(([d, run]) => run && !run.ok && d.source?.kind === 'connector') : [];
+      const noticeKey = failedRuns.map(([d, run]) => d.id + run.at).join(',');
+      const askOk = failedRuns.find(([, run]) => run.code === 'approval_required');
+      const notice = failedRuns.length && dismissed !== noticeKey ? h('div', {className: 'vxa-ask', role: 'status', 'data-testid': 'data-refresh-notice', style: {position: 'sticky', top: 8, margin: '8px 12px', zIndex: 8}},
+        h('p', null, askOk ? h('b', null, askOk[0].name + ' reads live from ' + (askOk[1].connector || askOk[0].source.connector)) : h('b', null, 'Could not refresh ' + failedRuns.map(([d]) => d.name).join(', ')),
+          h('span', null, askOk ? 'Allow this dashboard to read it with your access; the numbers shown are from ' + (askOk[0].updated ? ago(askOk[0].updated.at) : 'the last save') + '.' : failedRuns[0][1].message)),
+        askOk ? h('button', {type: 'button', className: 'vxa-btn primary', 'data-testid': 'data-notice-allow', onClick: () => allow(askOk[1].connector || askOk[0].source.connector)}, 'Allow and refresh') : h('button', {type: 'button', className: 'vxa-btn', onClick: () => openSources(failedRuns[0][0].id)}, 'Sources'),
+        h('button', {type: 'button', className: 'vxa-btn', onClick: () => setDismissed(noticeKey)}, 'Not now')) : null;
+      const sourceProblems = data.datasets.filter((d) => dataStale(d) || (state.refreshes?.[d.id] && !state.refreshes[d.id].ok)).length;
       const versionsLabel = (v) => (v.author === 'agent' ? 'Vertex' : v.author === 'person' ? 'You' : '') + (v.label ? (v.author ? ' \u00b7 ' : '') + v.label : '');
       return h(ArtifactShell, {onClose, embedded, title: a.title, type: 'data', label: 'Data', wide: true,
         meta: [preview ? 'Version ' + preview.number + ' of ' + a.version : null, data.datasets.length ? data.datasets.map((d) => d.name).join(', ') : null, a.projectName || null].filter(Boolean).join(' \u00b7 '),
@@ -2635,9 +2875,17 @@ window.__ModuleLoader__.load({
           h('span', {key: 'st', className: 'vxd-status vxa-wide', 'aria-live': 'polite'}, waiting && !waiting.commentId ? 'Vertex is working\u2026' : saving),
           state.sessionId && openChat ? h('button', {key: 'chat', type: 'button', className: 'vxa-btn vxa-wide', title: 'Open the chat that works on this dashboard', onClick: () => openChat(state.sessionId)}, 'Chat') : null,
           h('button', {key: 'ren', type: 'button', className: 'vxa-btn vxa-wide', title: 'Rename', onClick: () => { const t = window.prompt('Dashboard name', a.title); if (t && t.trim()) void send([], {title: t.trim()}); }}, 'Rename'),
-          h('button', {key: 'hist', type: 'button', className: 'vxa-btn', 'aria-expanded': history, title: 'Version history', 'data-testid': 'data-history', onClick: () => { setHistory((v) => !v); setPanel(null); setDraft(null); void openEdit(null); }}, '\u21ba ' + a.version),
-          h('button', {key: 'share', type: 'button', className: 'vxa-btn', 'aria-expanded': sharing, onClick: () => { setSharing((v) => !v); setPanel(null); setDraft(null); void openEdit(null); }}, 'Share'),
+          h('button', {key: 'hist', type: 'button', className: 'vxa-btn', 'aria-expanded': history, title: 'Version history', 'data-testid': 'data-history', onClick: () => { setHistory((v) => !v); setExportOpen(false); setPanel(null); setDraft(null); void openEdit(null); }}, '\u21ba ' + a.version),
+          h('button', {key: 'exp', type: 'button', className: 'vxa-btn', 'aria-expanded': exportOpen, 'aria-haspopup': 'menu', 'data-testid': 'data-export', onClick: () => { setExportOpen((v) => !v); setHistory(false); setSharing(false); }}, 'Export'),
+          h('button', {key: 'share', type: 'button', className: 'vxa-btn', 'aria-expanded': sharing, onClick: () => { setSharing((v) => !v); setExportOpen(false); setPanel(null); setDraft(null); void openEdit(null); }}, 'Share'),
         ]},
+        exportOpen ? h('div', {className: 'vxk-menu', role: 'menu', 'aria-label': 'Export', 'data-testid': 'data-export-menu', onClick: (e) => { if (e.target.closest('a,button')) setExportOpen(false); }},
+          data.datasets.map((d) => h('a', {key: d.id, role: 'menuitem', href: exportUrl('csv', d.id), download: ''}, 'CSV: ' + d.name, h('small', null, d.rows.length + ' rows' + ((d.calcs || []).length ? ', with calculated columns' : '')))),
+          data.datasets.length ? h('a', {role: 'menuitem', href: exportUrl('xlsx'), download: ''}, 'Excel workbook', h('small', null, 'Every dataset, and a Sources sheet')) : null,
+          h('a', {role: 'menuitem', href: exportUrl('html'), download: ''}, 'Web page (.html)', h('small', null, 'Opens anywhere: charts, tooltips, sources')),
+          h('a', {role: 'menuitem', href: exportUrl('json'), download: ''}, 'Dashboard data (.json)'),
+          h('div', {className: 'sep'}),
+          h('button', {type: 'button', role: 'menuitem', onClick: () => window.open(API + '/view?id=' + encodeURIComponent(id) + (preview ? '&version=' + preview.number : '') + '#print', '_blank', 'noopener')}, 'Print or save as PDF')) : null,
         sharing ? h(SharePanel, {item: a, onClose: () => setSharing(false)}) : null,
         history ? h('div', {className: 'vxd-hist', role: 'dialog', 'aria-label': 'Version history'},
           [...a.versions].reverse().map((v) => h('button', {key: v.id, type: 'button', 'aria-current': (preview?.number ?? a.version) === v.number, onClick: () => showVersion(v.number)},
@@ -2647,6 +2895,8 @@ window.__ModuleLoader__.load({
           h('button', {type: 'button', role: 'tab', 'aria-selected': tab === 'dash', onClick: () => setTab('dash')}, (DATA_LAYOUTS.find(([k]) => k === (layout || 'dashboard')) || DATA_LAYOUTS[0])[1]),
           h('button', {type: 'button', role: 'tab', 'aria-selected': tab === 'data', 'data-testid': 'data-tab', onClick: () => setTab('data')}, 'Data' + (data.datasets.length ? ' (' + data.datasets.length + ')' : '')),
           h('span', {className: 'sp'}),
+          data.datasets.length ? h('button', {type: 'button', className: 'vxk-chip' + (panel === 'sources' ? ' on' : ''), 'data-testid': 'data-sources-btn', title: 'Where the numbers come from', onClick: () => { if (panel === 'sources') setPanel(null); else openSources(); }},
+            'Sources ' + data.datasets.length, sourceProblems ? h('span', {style: {color: '#b3261e'}, 'aria-label': sourceProblems + ' to check'}, ' \u25cf') : null) : null,
           layout && canEdit ? h('select', {className: 'vxk-fmt', value: layout, 'aria-label': 'Format', 'data-testid': 'data-format', onChange: (e) => { void post('/data/format', {id, format: e.target.value}).then(adopt, (err) => setError(err.message)); }},
             DATA_LAYOUTS.map(([k, label]) => h('option', {key: k, value: k}, label))) : null,
           h(DesignSystemPicker, {id})),
@@ -2655,7 +2905,10 @@ window.__ModuleLoader__.load({
           h('button', {type: 'button', className: 'vxa-btn', onClick: () => setPreview(null)}, 'Back to current'),
           h('button', {type: 'button', className: 'vxa-btn primary', onClick: restore}, 'Restore')) : null,
         error ? h('div', {className: 'vxa-ask', role: 'alert', style: {position: 'sticky', top: 8, margin: '8px 12px', zIndex: 8}}, h('p', null, error), h('button', {type: 'button', className: 'vxa-btn', onClick: () => setError('')}, 'Dismiss')) : null,
+        notice,
         h('div', {className: 'vxk-scroll', 'data-testid': 'data-page', ref: scrollRef,
+          onPointerMove: showDataTip, onPointerLeave: hideDataTip, onScroll: hideDataTip,
+          onPointerDown: (e) => { if (e.pointerType !== 'mouse') showDataTip(e); },
           onDragOver: (e) => { if (canEdit && e.dataTransfer?.types?.includes('Files')) { e.preventDefault(); setDropping(true); } },
           onDragLeave: (e) => { if (e.currentTarget === e.target) setDropping(false); },
           onDrop: canEdit ? onDrop : undefined,

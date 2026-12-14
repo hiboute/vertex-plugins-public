@@ -2036,7 +2036,7 @@ export function createKind({service, where, ask, comments, designSystemOf, conne
     const results = computeAll(data);
     const theme = designSystemOf ? await themeFor(view.id) : data.theme;
     return {stamp: await stampOf(view), artifact: view, data, results, svgs: svgsOf(data, results, paletteOf(theme)), palette: paletteOf(theme), theme,
-      calcs: calcCells(data), check: checkData(data, results), refreshes: Object.fromEntries(refreshes.get(view.id) ?? [])};
+      calcs: calcCells(data), summaryHtml: data.summary ? live(data.summary, data, results) : '', check: checkData(data, results), refreshes: Object.fromEntries(refreshes.get(view.id) ?? [])};
   };
   /** A change by the person (author person, coalesced): fn(data) edits the parsed data. */
   const personEdit = async (id, fn, label = 'Edited by you') => {
@@ -2230,7 +2230,7 @@ export function createKind({service, where, ask, comments, designSystemOf, conne
     route('/api/artifacts/data/version', ['GET'], async (_r, url) => {
       const {view, data, number} = await load(url.searchParams.get('id') ?? '', Number(url.searchParams.get('version')) || undefined);
       const results = computeAll(data);
-      return {artifact: view, number, data, results, svgs: svgsOf(data, results), calcs: calcCells(data)};
+      return {artifact: view, number, data, results, svgs: svgsOf(data, results), calcs: calcCells(data), summaryHtml: data.summary ? live(data.summary, data, results) : ''};
     });
     route('/api/artifacts/data/create', ['POST'], async (request) => {
       const input = await body(request);
