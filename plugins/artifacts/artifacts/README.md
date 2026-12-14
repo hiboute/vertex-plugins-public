@@ -134,9 +134,14 @@ tells the model how to make each type look finished and work offline where it ca
   ops `set_frame`, `set_css`, and `insert_slide`/`replace_slide` with `html`. Markup is
   cleaned (no scripts, handlers, forms or outside URLs). The editor draws each slide in a
   frame without scripts, edits its text in place (`set_html`) and posts what overflows to
-  `POST /slides/measure` (the agent's checks). Download draws each slide as a picture in
-  the browser and sends it (`POST /slides/export`); the apps' GET reuses the last pictures
-  of that version, else a text version. The shared page inlines the system's files.
+  `POST /slides/measure` (the agent's checks). Download walks each drawn slide in the
+  browser: for PowerPoint it sends its text (runs with the system's font, size, weight,
+  colour, spacing, capitals, gradient text), boxes (solid or linear gradient fill, border,
+  corners) and pictures (cropped as shown; radial gradients and what has no PowerPoint
+  equal, such as shadows and pseudo elements, as transparent pictures), written as editable
+  text boxes and shapes (`cleanShapes`, slides-export.js); for PDF each slide as a picture
+  (`POST /slides/export`). The apps' GET reuses what was last sent for that version, else a
+  text version. The shared page inlines the system's files.
   Test: `tests/slides-ds-runtime.test.mjs` (SLIDES_DS_ZIP, SLIDES_DS_DECK for another system).
 
 ## Connectors in a page (connectors.js)

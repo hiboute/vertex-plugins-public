@@ -4,7 +4,8 @@
  * put in it (design_system use says to write HTML), the model reads the kit (canvas, components,
  * pictures) and builds HTML slides (set_frame, insert_slide, set_css). The editor draws them with
  * the system's CSS and font, measures what overflows (the agent's checks), edits text in place,
- * presents, and downloads PowerPoint and PDF with the slides as drawn; the shared page inlines the
+ * presents, and downloads PowerPoint (editable text boxes, shapes and pictures where the browser drew
+ * them) and PDF (the slides as drawn); the shared page inlines the
  * system's files. SLIDES_DS_ZIP and SLIDES_DS_DECK (JSON {frame, css, slides}) run it on another
  * system. ARTIFACTS_SHOTS=<dir> saves screenshots. No external model request is made.
  */
@@ -97,6 +98,8 @@ async function harbourZip() {
     '.cards{display:grid;grid-template-columns:repeat(3,1fr);gap:20px}.card{background:var(--panel);border-top:3px solid var(--accent);border-radius:6px;padding:20px 22px}.card h3{margin:0 0 8px;font-size:20px;font-weight:600}.card p{margin:0;font-size:15px;line-height:1.5;color:var(--muted)}',
     '.box{height:64px;overflow:hidden;font-size:22px;line-height:32px}',
     '.foot{position:absolute;left:0;right:0;bottom:0;height:52px;display:flex;align-items:center;justify-content:space-between;padding:0 72px;border-top:1px solid rgba(255,255,255,.14);font-size:11px;letter-spacing:.2em;text-transform:uppercase;color:var(--muted)}',
+    '.grad{font-size:22px;font-weight:600;margin-top:22px;background:linear-gradient(90deg,#f2a33a,#3ad1c4);-webkit-background-clip:text;background-clip:text;color:transparent;align-self:flex-start}',
+    '.glow{position:absolute;inset:0;background:radial-gradient(600px 300px at 80% 0%,rgba(242,163,58,.25),transparent 60%);pointer-events:none}',
     '.logo{display:inline-block;width:132px;height:26px;background:url("../assets/Logos/harbour.svg") left center/contain no-repeat}',
   ].join('\n');
   const files = {
@@ -119,7 +122,7 @@ const HARBOUR = {
   css: '.num{font-variant-numeric:tabular-nums}',
   slides: [
     '<section class="slide s-title"><div class="eyebrow">Q3 review · Draft</div><h1 class="display">Harbour<br>quarterly review</h1><aside>Open on the numbers.</aside></section>',
-    '<section class="slide"><div class="eyebrow">Context</div><h2 class="title">Arrivals grew faster than berths</h2><div class="cards"><div class="card"><h3>Volume</h3><p>Ships up a fifth on last year.</p></div><div class="card"><h3>Berths</h3><p>Two new berths, one delayed.</p></div><div class="card"><h3>Waiting</h3><p>Average wait now nine hours.</p></div></div><img src="ds:assets/Logos/missing.png" alt="Logo" style="width:80px"></section>',
+    '<section class="slide"><div class="eyebrow">Context</div><h2 class="title">Arrivals grew faster than berths</h2><div class="cards"><div class="card"><h3>Volume</h3><p>Ships up a fifth on last year.</p></div><div class="card"><h3>Berths</h3><p>Two new berths, one delayed.</p></div><div class="card"><h3>Waiting</h3><p>Average wait now nine hours.</p></div></div><div class="grad">Three numbers, one constraint.</div><div class="glow"></div><img src="ds:assets/Logos/missing.png" alt="Logo" style="width:80px"></section>',
     '<section class="slide"><div class="eyebrow">Waiting</div><h2 class="title">Where the nine hours go</h2><div class="box">Pilot boarding takes two hours at dawn because one boat covers both channels. Tug crews change shift at the busiest hour. Customs holds every third container for a manual check. Berth planning still runs on a spreadsheet updated twice a day.</div></section>',
     '<section class="slide s-title"><div class="eyebrow">Decision</div><h1 class="display">Decide,<br>then build.</h1></section>',
   ],
@@ -277,23 +280,47 @@ test('slides in a design system: HTML slides drawn by the system, checks, editin
       await show.waitFor({ state: 'detached' });
     });
 
-    await t.test('PowerPoint and PDF carry the slides as drawn (pictures), and the apps download the same', async () => {
+    await t.test('PowerPoint has editable text, shapes and pictures as drawn; PDF the slides as pictures; the apps download the same', async () => {
       const get = async (format) => {
         await page.locator('[data-testid="slides-download"]').click();
-        const [download] = await Promise.all([page.waitForEvent('download', { timeout: 60_000 }), page.locator(`[data-testid="slides-download-${format}"]`).click()]);
+        const [download] = await Promise.all([page.waitForEvent('download', { timeout: 90_000 }), page.locator(`[data-testid="slides-download-${format}"]`).click()]);
         return readFile(await download.path());
       };
       const pptx = await get('pptx');
-      const media = readZip(pptx).filter((e) => /^ppt\/media\/.*\.jpe?g$/i.test(e.name));
-      assert.equal(media.length, plan.slides.length);
-      assert.ok(media.every((m) => m.data.length > 8000), 'each slide is a real picture');
-      if (shots) for (const [i, m] of media.entries()) await writeFile(join(shots, `ds-5-pptx-slide-${i + 1}.jpg`), m.data);
+      if (shots) await writeFile(join(shots, 'ds-5-deck.pptx'), pptx);
+      const files = readZip(pptx);
+      const slideXml = files.filter((e) => /^ppt\/slides\/slide\d+\.xml$/.test(e.name)).sort((a, b) => parseInt(a.name.slice(16), 10) - parseInt(b.name.slice(16), 10)).map((e) => e.data.toString('utf8'));
+      assert.equal(slideXml.length, plan.slides.length);
+      const texts = slideXml.map((x) => [...x.matchAll(/<a:t>([^<]*)<\/a:t>/g)].map((m) => m[1]).join(' '));
+      // Every slide's words are text in PowerPoint, not a picture of them.
+      for (const [i, x] of slideXml.entries()) {
+        assert.match(x, /<p:sp><p:nvSpPr><p:cNvPr id="\d+" name="Text"\/><p:cNvSpPr txBox="1"\/>/, 'slide ' + (i + 1) + ' has text boxes');
+        assert.doesNotMatch(x, /name="Picture" descr="[^"]*"\/>[\s\S]*<a:ext cx="12192000" cy="6858000"\/><\/a:xfrm><a:prstGeom prst="rect"><a:avLst\/><\/a:prstGeom><\/p:spPr><\/p:pic>$/, 'slide ' + (i + 1) + ' is not one picture on top');
+      }
+      const words = (html) => (html.replace(/<aside[\s\S]*?<\/aside>/g, '').replace(/<br\s*\/?>/g, ' ').replace(/<[^>]+>/g, ' ').match(/[A-Za-z]{4,}/g) ?? []).slice(0, 6);
+      for (const [i, html] of plan.slides.entries()) for (const w of words(html)) assert.ok(texts[i].toLowerCase().includes(w.toLowerCase()), 'slide ' + (i + 1) + ' has "' + w + '" as text');
+      if (!own) {
+        // The system's font, its capitals, colours and the amber eyebrow carried as run properties.
+        assert.match(slideXml[0], /<a:latin typeface="Fixture Grotesk"\/>/);
+        assert.match(slideXml[0], /cap="all"/);
+        assert.match(slideXml[0], /<a:srgbClr val="F2A33A"/);
+        assert.match(texts[0], /Harbour quarterly review|Harbour\s+quarterly review/i);
+        // The cards are shapes in the panel colour; the ground and logo are pictures.
+        assert.match(slideXml[1], /<a:prstGeom prst="roundRect">[\s\S]*?<a:srgbClr val="13263D"/);
+        // Gradient text keeps its gradient on the run; a radial glow comes as a picture.
+        assert.match(slideXml[1], /<a:rPr[^>]*><a:gradFill[^>]*><a:gsLst><a:gs pos="0"><a:srgbClr val="F2A33A"><\/a:srgbClr><\/a:gs>[\s\S]*?<\/a:rPr><a:t>Three numbers, one constraint\.<\/a:t>/);
+        assert.ok((slideXml[1].match(/<p:pic>/g) ?? []).length >= 3, 'ground, glow and logo pictures');
+        assert.ok(files.some((e) => /^ppt\/media\/.*\.png$/.test(e.name)), 'the ground and logo are pictures');
+        assert.match(texts[0], /01 \/ 4/);
+      }
       const pdf = await get('pdf');
       assert.equal(pdf.subarray(0, 4).toString(), '%PDF');
       assert.equal((pdf.toString('latin1').match(/\/DCTDecode/g) ?? []).length, plan.slides.length);
       const fromApp = await page.evaluate(async (id) => { const r = await fetch('/api/artifacts/slides/export?format=pdf&id=' + id); return { ok: r.ok, text: await r.text() }; }, deck);
       assert.ok(fromApp.ok);
       assert.equal((fromApp.text.match(/\/DCTDecode/g) ?? []).length, plan.slides.length);
+      const appPptx = await page.evaluate(async (id) => { const r = await fetch('/api/artifacts/slides/export?format=pptx&id=' + id); return { ok: r.ok, size: (await r.arrayBuffer()).byteLength }; }, deck);
+      assert.ok(appPptx.ok && appPptx.size > 1000);
     });
 
     await t.test('the shared page inlines the system: no ds: left, its font and pictures as data', async () => {

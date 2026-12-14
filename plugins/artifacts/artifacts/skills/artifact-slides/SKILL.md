@@ -123,6 +123,7 @@ When the deck has a design system (`slides read` shows `designSystem`, or the pe
 4. Name the system's files as `ds:<path>`, for example `<img src="ds:assets/Logos/logo.svg" alt="Logo">` or `style="background-image:url(ds:assets/Backgrounds/ground.png)"`; never invent a path that the file list does not have.
 5. Write CSS only for what the system lacks, once, with `set_css {css}`; never restyle what it already draws. No `<script>`: slides are static, and the system's JavaScript does not run.
 6. Speaker notes go in an `<aside>` as the last child of the `<section>`.
-7. Read the checks after each edit: a missing file, too many words, text that runs past the slide or is cut off in its box (measured in the editor). Fix them with `replace_slide`.
+7. Keep every word as text in an element, so the PowerPoint download gives editable text boxes: never words inside a picture, an SVG or CSS `content`, and one element for each block of text (a title, a line, a card's sentence).
+8. Read the checks after each edit: a missing file, too many words, text that runs past the slide or is cut off in its box (measured in the editor). Fix them with `replace_slide`.
 
 Keep to the rest of this guide for the story, one idea a slide, titles that state a point and the notes; the system decides colours, type and spacing.

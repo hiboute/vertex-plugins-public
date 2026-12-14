@@ -9,7 +9,7 @@ import {join} from 'node:path';
 import test from 'node:test';
 import {deflateSync} from 'node:zlib';
 import {readZip} from '../zip.js';
-import {decodePng, deckPdf, deckPptx, fetchImage, htmlRuns, imageSize, winAnsi} from './slides-export.js';
+import {cleanShapes, decodePng, deckPdf, deckPptx, fetchImage, htmlRuns, imageSize, winAnsi} from './slides-export.js';
 import {cleanElement, mdSlides, parseDeck} from './slides.js';
 
 const crcTable = Array.from({length: 256}, (_x, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
@@ -130,4 +130,59 @@ test('the PDF reads back as the slides\' text (pdftotext, when installed)', {ski
   const out = spawnSync('pdftotext', ['-layout', join(dir, 'd.pdf'), '-'], {encoding: 'utf8'});
   assert.equal(out.status, 0, out.stderr);
   for (const words of ['Field notes \u00e9t\u00e9', 'Three lessons', 'Plan less', '41%', 'cheaper', 'Kochi', '75%']) assert.ok(out.stdout.includes(words), words + ' in ' + out.stdout);
+});
+
+test('HTML slides as shapes: cleaned within bounds, written as editable text boxes, shapes and cropped pictures', async () => {
+  const sent = cleanShapes({
+    media: {m1: DATA, m2: 'data:text/html;base64,PGI+', 'x/../y': DATA},
+    slides: {
+      s1: [
+        {t: 'pic', x: 0, y: 0, w: 1600, h: 900, m: 'm1', crop: {l: 0.1, t: 0, r: 0.1, b: 5}},
+        {t: 'pic', x: 0, y: 0, w: 10, h: 10, m: 'm2'},
+        {t: 'box', x: 70, y: 300, w: 300, h: 250, fill: '#FEFFFF', fa: 0.12, r: 20},
+        {t: 'box', x: 70, y: 278, w: 1400, h: 1, grad: {ang: 90, stops: [[0, '#feffff', 0], [0.1, '#feffff', 0.55], [1, '#feffff', 0]]}},
+        {t: 'box', x: 70, y: 600, w: 300, h: 100, ln: '#3ad1c4', lw: 2, r: 6},
+        {t: 'box', x: 0, y: 0, w: 5, h: 5, fill: 'red'},
+        {t: 'text', x: 70, y: 100, w: 1200, h: 60, wrap: false, paras: [{al: 'l', lh: 66, runs: [{s: 'The model proposes', f: 'BT Sans', z: 50, b: true, c: '#feffff', cap: true, sp: 2}, {s: ' <& "disposes"', f: 'BT Sans;}', z: 50, c: '#feffff', ca: 0.7, href: 'javascript:alert(1)'}]}]},
+        {t: 'text', x: 70, y: 800, w: 600, h: 40, paras: [{al: 'ctr', runs: [{s: 'Five stages', z: 26, grad: {ang: 90, stops: [[0, '#43b7f5', 1], [1, '#3fd0a5', 1]]}, href: 'https://example.com/a'}]}]},
+        {t: 'text', paras: [{runs: [{s: ''}]}]},
+      ],
+      'bad id!': [{t: 'box', x: 0, y: 0, w: 1, h: 1, fill: '#000000'}],
+    },
+  });
+  assert.deepEqual([...sent.media.keys()], ['m1']);
+  assert.deepEqual([...sent.slides.keys()], ['s1']);
+  const items = sent.slides.get('s1');
+  assert.deepEqual(items.map((i) => i.t), ['pic', 'box', 'box', 'box', 'text', 'text']);
+  assert.equal(items[0].crop.b, 0.99);
+  assert.equal(items[4].paras[0].runs[1].f, 'BT Sans');
+  assert.equal(items[4].paras[0].runs[1].href, null);
+  const d = parseDeck({theme: 'paper', slides: mdSlides('# One')});
+  d.slides[0] = {...d.slides[0], elements: [], shapes: items.map((it) => (it.t === 'pic' ? {...it, src: sent.media.get(it.m)} : it))};
+  const pptx = await deckPptx(d, {fetchImage});
+  const files = readZip(pptx);
+  const x = files.find((f) => f.name === 'ppt/slides/slide1.xml').data.toString('utf8');
+  assert.match(x, /<p:cNvSpPr txBox="1"\/>[\s\S]*<a:bodyPr wrap="none" lIns="0" tIns="0" rIns="0" bIns="0"/);
+  assert.match(x, /<a:rPr lang="en-US" sz="3000" b="1" cap="all" spc="120" dirty="0"><a:solidFill><a:srgbClr val="FEFFFF"><\/a:srgbClr><\/a:solidFill><a:latin typeface="BT Sans"\/>/);
+  assert.match(x, /<a:t> &lt;&amp; &quot;disposes&quot;<\/a:t>/);
+  assert.match(x, /<a:alpha val="70000"\/>/);
+  assert.match(x, /<a:lnSpc><a:spcPts val="3960"\/><\/a:lnSpc>/);
+  assert.match(x, /<a:rPr[^>]*><a:gradFill rotWithShape="1"><a:gsLst><a:gs pos="0"><a:srgbClr val="43B7F5"><\/a:srgbClr><\/a:gs><a:gs pos="100000"><a:srgbClr val="3FD0A5"><\/a:srgbClr><\/a:gs><\/a:gsLst><a:lin ang="0" scaled="0"\/><\/a:gradFill>/);
+  assert.match(x, /<a:hlinkClick r:id="rId\d+"\/>/);
+  assert.match(x, /<a:prstGeom prst="roundRect"><a:avLst><a:gd name="adj" fmla="val 8000"\/><\/a:avLst><\/a:prstGeom><a:solidFill><a:srgbClr val="FEFFFF"><a:alpha val="12000"\/>/);
+  assert.match(x, /<a:gs pos="10000"><a:srgbClr val="FEFFFF"><a:alpha val="55000"\/>/);
+  assert.match(x, /<a:ln w="15240"><a:solidFill><a:srgbClr val="3AD1C4">/);
+  assert.match(x, /<a:srcRect l="10000" t="0" r="10000" b="99000"\/>/);
+  assert.equal(files.filter((f) => /^ppt\/media\//.test(f.name)).length, 1);
+  // Shapes are painted in the order sent: the picture first, the text last.
+  assert.ok(x.indexOf('<p:pic>') < x.indexOf('name="Shape"') && x.lastIndexOf('name="Text"') > x.lastIndexOf('name="Shape"'));
+  if (has('python3', ['-c', 'import pptx'])) {
+    const dir = await mkdtemp(join(tmpdir(), 'vx-shapes-'));
+    try {
+      await writeFile(join(dir, 'd.pptx'), pptx);
+      const r = spawnSync('python3', ['-c', 'import sys\nfrom pptx import Presentation\np=Presentation(sys.argv[1])\nprint("|".join(s.text_frame.text for s in p.slides[0].shapes if s.has_text_frame and s.text_frame.text))', join(dir, 'd.pptx')], {encoding: 'utf8'});
+      assert.equal(r.status, 0, r.stderr);
+      assert.equal(r.stdout.trim(), 'The model proposes <& "disposes"|Five stages');
+    } finally { await rm(dir, {recursive: true, force: true}); }
+  }
 });
