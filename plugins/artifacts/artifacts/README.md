@@ -111,3 +111,45 @@ As the Claude app:
 - iPhone, iPad and Mac (ArtifactPins.swift): the iPad/Mac panel's + menu and closable tabs
   (ProjectPanel.swift), the iPhone Threads page menu lists the pins and "Pin an artifact",
   and the viewer has Share link (ArtifactShareView) and Pin to the project.
+
+## Sheets (kinds/sheet.js)
+
+As Claude's Sheets: a live spreadsheet the person and the agent edit together, with Vertex's own
+formula engine (no dependency) computing every cell on the Host.
+
+- **Formulas.** About 110 functions (maths, statistics, logic, lookups with XLOOKUP and HLOOKUP,
+  text, dates, finance with PMT, NPV and IRR), each with a line of help
+  (`GET /api/artifacts/sheet/functions`). An error carries why it shows and where it began: a cell
+  that only passes on another's error says "It reads B4, which shows #REF!". The agent's edit
+  result lists every error with its reason.
+- **Looks.** Bold, italic, underline, strikethrough, colours, fills, borders, alignment, wrap,
+  number formats (presets, or an Excel pattern such as `#,##0;[Red](#,##0)` or `d mmm yyyy`, kept
+  as `n: "custom"` and `p`), dropdowns with a pill colour per option, checkboxes, people, dates,
+  frozen rows and columns (`freeze`), hidden gridlines (`grid: false`), and conditional formats
+  (`cf`: value tests, text, empty, errors, top and bottom, duplicates, colour scales, or a formula
+  for the range's first cell; the first rule a cell meets wins). Rules and charts follow inserted
+  and deleted rows and columns.
+- **Charts** on the grid: column, bar, stacked, line, area, scatter, pie and donut, drawn as SVG
+  from the cells (`GET /sheet/chart`), dragged to a cell.
+- **Editing.** Sort by a column (the header stays), fill down and right (Ctrl+D, Ctrl+R), copy and
+  paste that move a formula's references, and a filter by a column's values that only hides rows
+  for the person who set it. While a formula is typed, the editor suggests functions and shows the
+  help of the one the cursor is in.
+- **Errors explained and fixed.** On an error cell, a strip under the formula bar says what it
+  means and offers "How is this computed?" (`GET /sheet/explain?id&tab&cell`: the formula, the
+  cells it reads with their labels and values, a range's count and total, the functions, its error)
+  and "Ask Vertex to fix" (`POST /sheet/ask {fix: true, tab, range}`: the errors of the selection
+  with why, and how to fix them at the cause without hiding them).
+- **Walkthroughs.** The tool's `guide {id, stops: [{range, say}]}` shows the open sheet a card per
+  stop that selects and lights its cells. The newest walkthrough rides on `GET /api/artifacts/sheet`
+  (`guide: {seq, at, stops}`), kept in memory on the Host.
+- **Import and download.** CSV, TSV, Excel (.xlsx) and public Google Sheets come in; an Excel file
+  keeps its looks, number formats, widths, frozen panes, gridlines and list dropdowns.
+  `GET /sheet/export?id&format=xlsx|csv&tab&version` downloads the workbook (xlsx.js writes it:
+  formulas with their values, looks, widths, panes, gridlines, conditional formats and dropdowns;
+  charts stay in Vertex) or one tab as CSV of what the cells show.
+- The skill `artifact-sheet` (skills/artifact-sheet/SKILL.md) tells the agent how to lay out a
+  sheet, keep inputs apart from formulas, format, chart, build dashboards and check errors.
+
+Tests: `kinds/sheet.test.mjs`, `xlsx.test.mjs`, and `plugins/artifacts/tests/sheet-runtime.test.mjs`
+(the editor in Chromium; `ARTIFACTS_SHOTS=<dir>` saves screenshots in light and dark).

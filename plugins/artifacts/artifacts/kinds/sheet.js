@@ -304,7 +304,7 @@ const FUNCTIONS = new Set(['SUM', 'AVERAGE', 'MIN', 'MAX', 'COUNT', 'COUNTA', 'I
   'INDEX', 'MATCH', 'IFS', 'LEFT', 'RIGHT', 'MID', 'TRIM', 'INT', 'MOD', 'ROUNDUP', 'ROUNDDOWN',
   'PRODUCT', 'POWER', 'SQRT', 'EXP', 'LN', 'LOG', 'LOG10', 'PI', 'SIGN', 'CEILING', 'FLOOR', 'MROUND', 'TRUNC', 'QUOTIENT', 'LARGE', 'SMALL', 'RANK', 'RANK.EQ',
   'STDEV', 'STDEV.S', 'STDEVP', 'STDEV.P', 'VAR', 'VAR.S', 'VARP', 'VAR.P', 'COUNTUNIQUE',
-  'IFNA', 'XOR', 'ISBLANK', 'ISNUMBER', 'ISTEXT', 'ISLOGICAL', 'ISERROR', 'ISNA', 'CHOOSE', 'SWITCH', 'ROW', 'COLUMN', 'ROWS', 'COLUMNS',
+  'IFNA', 'NA', 'XOR', 'ISBLANK', 'ISNUMBER', 'ISTEXT', 'ISLOGICAL', 'ISERROR', 'ISNA', 'CHOOSE', 'SWITCH', 'ROW', 'COLUMN', 'ROWS', 'COLUMNS',
   'XLOOKUP', 'HLOOKUP', 'FIND', 'SEARCH', 'SUBSTITUTE', 'REPLACE', 'PROPER', 'REPT', 'EXACT', 'TEXTJOIN', 'VALUE', 'TEXT',
   'DATE', 'YEAR', 'MONTH', 'DAY', 'WEEKDAY', 'EDATE', 'EOMONTH', 'DAYS', 'DATEDIF', 'NETWORKDAYS', 'NOW', 'DATEVALUE',
   'PMT', 'FV', 'PV', 'NPV', 'IRR']);
@@ -325,7 +325,7 @@ export const FUNCTION_HELP = {
   SUMIF: 'SUMIF(range, criteria, [sum_range]): the total where the criteria hold.', SUMIFS: 'SUMIFS(sum_range, range1, criteria1, ...): the total where every criteria holds.', COUNTIF: 'COUNTIF(range, criteria): how many cells meet the criteria.', COUNTIFS: 'COUNTIFS(range1, criteria1, ...): how many rows meet every criteria.',
   AVERAGEIF: 'AVERAGEIF(range, criteria, [average_range]): the mean where the criteria hold.', AVERAGEIFS: 'AVERAGEIFS(average_range, range1, criteria1, ...): the mean where every criteria holds.', MINIFS: 'MINIFS(min_range, range1, criteria1, ...): the smallest where every criteria holds.', MAXIFS: 'MAXIFS(max_range, range1, criteria1, ...): the largest where every criteria holds.',
   SUMPRODUCT: 'SUMPRODUCT(range1, range2, ...): the sum of the products, row by row; with conditions as (A2:A9="x")*B2:B9.',
-  IF: 'IF(test, if_true, if_false): one of two values.', IFS: 'IFS(test1, value1, test2, value2, ...): the value of the first true test.', IFERROR: 'IFERROR(value, if_error): the value, or the fallback if it is an error.', IFNA: 'IFNA(value, if_na): the value, or the fallback if it is #N/A.',
+  IF: 'IF(test, if_true, if_false): one of two values.', IFS: 'IFS(test1, value1, test2, value2, ...): the value of the first true test.', IFERROR: 'IFERROR(value, if_error): the value, or the fallback if it is an error.', IFNA: 'IFNA(value, if_na): the value, or the fallback if it is #N/A.', NA: 'NA(): the #N/A error, for a value that is not there yet.',
   AND: 'AND(tests...): TRUE when all are true.', OR: 'OR(tests...): TRUE when any is true.', NOT: 'NOT(test): the opposite.', XOR: 'XOR(tests...): TRUE when an odd number are true.', SWITCH: 'SWITCH(value, case1, result1, ..., [default]): the result of the matching case.', CHOOSE: 'CHOOSE(index, value1, value2, ...): the value at that place.',
   ISBLANK: 'ISBLANK(cell): TRUE when it is empty.', ISNUMBER: 'ISNUMBER(value): TRUE for a number.', ISTEXT: 'ISTEXT(value): TRUE for text.', ISLOGICAL: 'ISLOGICAL(value): TRUE for TRUE or FALSE.', ISERROR: 'ISERROR(value): TRUE for any error.', ISNA: 'ISNA(value): TRUE for #N/A.',
   VLOOKUP: 'VLOOKUP(key, range, column, [sorted]): finds key in the first column and gives that row\'s value from the column (pass FALSE for an exact match).', HLOOKUP: 'HLOOKUP(key, range, row, [sorted]): finds key in the first row and gives that column\'s value from the row.',
@@ -1000,6 +1000,7 @@ export function computeSheet(sheet) {
         return seen.size;
       }
       // ---- logic and information
+      case 'NA': return args.length ? arity() : E('#N/A', 'NA() marks a value as not available.');
       case 'IFNA': { if (!need(2, 2)) return arity(); const v = arg(0); return isErr(v) && v.code === '#N/A' ? arg(1) ?? 0 : v ?? 0; }
       case 'XOR': {
         if (!args.length) return arity();
@@ -1660,8 +1661,17 @@ export function shiftTab(sheet, tab, axis, at, count) {
     });
   }
   // Conditional formats follow their cells the same way; a rule whose cells were all deleted goes.
+  // A rule's formula is written for the range's first cell: its relative references move with it
+  // (its absolute ones stay, so a fixed threshold cell on a moved row is not followed).
   if (Array.isArray(tab.cf)) {
-    tab.cf = tab.cf.flatMap((rule) => { const range = shiftRange(rule.range); return range === null ? [] : [{...rule, range}]; });
+    tab.cf = tab.cf.flatMap((rule) => {
+      const range = shiftRange(rule.range);
+      if (range === null) return [];
+      const next = {...rule, range};
+      const p = parseAddr(rule.range.split(':')[0]), q = parseAddr(range.split(':')[0]);
+      if (rule.formula && p && q && (p.c !== q.c || p.r !== q.r)) next.formula = offsetFormula(rule.formula, q.c - p.c, q.r - p.r);
+      return [next];
+    });
     if (!tab.cf.length) delete tab.cf;
   }
   if (axis === 'col') {
@@ -2773,7 +2783,7 @@ export function importIntoSheet(sheet, tabs, mode = 'new-tab') {
 
 // ------------------------------------------------------------------ the kind
 
-export const SHEET_DESCRIPTION = 'Sheets, as Claude\'s Sheets: a live spreadsheet the person edits with you (tabs, formulas computed by Vertex, formats, conditional formats, charts, comments; it downloads as .xlsx). Use it for tables of numbers, budgets, trackers, models and lists people keep updating. Before you make or substantially change one, load the skill artifact-sheet. '
+export const SHEET_DESCRIPTION = 'Sheets: a live spreadsheet the person edits with you (tabs, formulas computed by Vertex, formats, conditional formats, charts, comments; it downloads as .xlsx). Use it for tables of numbers, budgets, trackers, models and lists people keep updating. Before you make or substantially change one, load the skill artifact-sheet. '
   + 'create {title, tabs: [{name, rows}]}: rows of raw inputs (text, numbers, or formulas starting with =) from A1. '
   + 'read {id} gives each tab as lines of cells (address, raw input, => what a formula comes to, {format}), its frozen panes, charts and rules with their ids, and the open comment threads. Read before you edit: the person may have changed it. '
   + 'edit {id, ops, label}, ops in order, tab by name: set_cells {cells: {"B9": "=SUM(B2:B8)"}}, set_range {start, rows}, clear {range}, copy {from: "D2", to: "D3:D40"} (fills formulas down, references follow), sort {range, by: [{column, desc}], header}, '
