@@ -97,6 +97,35 @@ tells the model how to make each type look finished and work offline where it ca
   `POST /fix`, `GET /export?id=&version=&format=html` (an attachment). Restore and fix
   answer 400 for the editable kinds, which keep their own versions.
 
+## Slides (kinds/slides.js, slides-chart.js, slides-export.js)
+
+- A deck is JSON (`vx-slides` v1): a theme, `size: '4:3'` or 16:9 (1200 or 1600 x 900
+  units), and slides of positioned elements with roles (title, subtitle, body, quote,
+  stat, caption, card...). A slide may set `bg` (invert, accent, muted, #hex: its text,
+  accent and card colours are picked to stay readable), `transition` (fade, push) and
+  `build` (one click per element or list line when presenting).
+- The `slides` tool writes Markdown: `###` headings make cards, `- **41%** caption` lines
+  big numbers, `> quote` then `-- who`, a `chart` block of JSON, directives
+  `<!-- layout | bg | transition | build -->`. Titles and big numbers are set smaller
+  until they fit; cards and quotes take the height of their content. Every create, read
+  and edit returns `checks` (overflow, text under 20 units, long lists, contrast,
+  elements off the slide). The tool tells the model to load the skill `artifact-slides`
+  (skills/artifact-slides/SKILL.md), the deck design guide.
+- Charts are drawn at slide scale in the slide's colours (slides-chart.js), as SVG in the
+  editor and the page and as shapes in the exports.
+- `GET /api/artifacts/slides/export?id=&format=pptx|pdf&version=` (slides-export.js, no
+  dependency: zip.js and a small PDF writer): PowerPoint with text boxes, tables, shapes,
+  pictures, charts as shapes, notes pages and transitions; PDF with the standard fonts,
+  pictures, links and one page a slide. Pictures come from data URLs or public https hosts
+  (no private addresses, 8 MB, 8 s).
+- Web: the editor's slide toolbar (background, transition, step by step) with nothing
+  selected, the theme menu with the slide size, Download (PowerPoint, PDF), Present (full
+  screen, transitions, click steps, N for the notes) and the presenter view, a window of
+  its own with the notes, the next slide or step and the time.
+- Tests: `kinds/slides.test.mjs`, `kinds/slides-export.test.mjs` (python-pptx and
+  pdftotext checks when installed) and `tests/slides-runtime.test.mjs` (a scripted model
+  makes two decks; editor, downloads and presenting in Chromium, light and dark).
+
 ## Connectors in a page (connectors.js)
 
 As in the Claude app, a page reads the person's connectors live: `const mcp = await

@@ -8,7 +8,8 @@ import test from 'node:test';
 import {apply as applyMemory} from '../../../projects/project-memory/index.js';
 import {apply} from '../index.js';
 import {renderArtifact} from '../render.js';
-import {applyAgentOps, applyEditorOps, cleanElement, cleanSystem, cleanTheme, deckLook, deckMd, deckPage, deckPreview, deckText, layoutSlide, mdSlides, mdTable, parseDeck, slideMd, splitSlides, videoInfo} from './slides.js';
+import {applyAgentOps, applyEditorOps, cleanElement, cleanSystem, cleanTheme, contrast, deckChecks, deckLook, deckMd, deckPage, deckPreview, deckText, deckW, layoutSlide, mdSlides, mdTable, parseDeck, resize, slideLook, slideMd, splitSlides, textHeight, videoInfo} from './slides.js';
+import {chartParts, chartSvg as slideChartSvg, formatValue, seriesColors} from './slides-chart.js';
 
 const DECK = '# Field notes\n## A short talk\n\n---\n\n# Agenda\n- One\n- **Two**\n- Three\nNotes: Say hello first.\n\n---\n\n# Growth\n- Users up\n\n```chart\n{"kind":"bar","title":"Users","labels":["Q1","Q2"],"series":[{"name":"Users","values":[3,5]}]}\n```\n\n---\n\n# Compare\nLeft side\n||\nRight side\n\n---\n\n# Picture\n![A lake](https://example.com/lake.png)\n\n---\n\n# Part two';
 
@@ -110,7 +111,7 @@ test('a design system draws the deck: colours, fonts and radius over the theme',
   assert.equal(parseDeck(deckText(deck)).system.colors.accent, '#c2410c');
   applyEditorOps(deck, [{op: 'add_element', slide: deck.slides[0].id, element: {kind: 'shape', style: {shape: 'round', fill: 'primary'}}}]);
   const html = deckPage(deck, {title: 'Talk'});
-  assert.match(html, /<section class="slide" style="background:#fbf8f3;color:#222222;font-family:Inter,[^"]*;--accent:#c2410c">/);
+  assert.match(html, /<section class="slide" style="aspect-ratio:1600\/900;background:#fbf8f3;color:#222222;font-family:Inter,[^"]*;--accent:#c2410c">/);
   assert.match(html, /color:#1b1b1b;text-align:left;font-family:Georgia,/);
   assert.match(html, /background:#1b1b1b;border-radius:0\.500cqw;/);
   assert.match(html, /Editorial/);
@@ -228,7 +229,7 @@ async function world(t) {
   const call = async (path, input) => {
     const url = new URL(path, 'http://localhost');
     const response = await routes.get(url.pathname).fetch(new Request(url, input ? {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify(input)} : {}));
-    return {status: response.status, body: (response.headers.get('content-type') ?? '').includes('json') ? await response.json() : await response.text()};
+    return {status: response.status, headers: response.headers, body: (response.headers.get('content-type') ?? '').includes('json') ? await response.json() : await response.text()};
   };
   return {call, prompts, created, tools, services};
 }
@@ -315,4 +316,177 @@ test('the slides tool creates, reads and edits a deck in Markdown', async (t) =>
   // The agent's edit copied the design system into the deck: its page draws in it.
   assert.match(kind.page((await store.artifacts.bytes(made.artifact.id)).bytes.toString('utf8'), {title: 'Deck'}), /background:#101010;color:#fafafa;font-family:Inter,/);
   assert.doesNotMatch(again.slides[1].markdown, /^- /m);
+});
+
+const RICH = '<!-- bg: invert -->\n# Field notes\n## For the team\n\n---\n\n# Three lessons\n### Plan less\nTwo days is enough.\n### Book early\n- Boats fill up\n- Trains too\n### Eat local\nAppam, every morning.\n\n---\n\n# The numbers\n- **41%** cheaper\n- **6** towns\n- **9/10** would go again\n\n---\n\n<!-- bg: accent -->\n<!-- transition: fade -->\n> The slowest, best hour of the trip.\n-- Anna, our guide\n\n---\n\n<!-- build -->\n# Plan\n- One\n- Two\nNotes: Say it slowly.';
+
+test('cards, big numbers and quotes come from plain Markdown and read back the same', () => {
+  const slides = mdSlides(RICH);
+  assert.deepEqual(slides.map((s) => s.layout), ['title', 'cards', 'stats', 'quote', 'title_body']);
+  const [cover, cards, stats, quote, plan] = slides;
+  assert.equal(cover.bg, 'invert');
+  assert.equal(cards.elements.filter((e) => e.role === 'card').length, 3);
+  assert.equal(cards.elements.filter((e) => e.kind === 'shape' && e.style.fill === 'muted').length, 3);
+  assert.equal(cards.elements.find((e) => e.role === 'cardtext' && e.style.list === 'bullet').text, 'Boats fill up<br>Trains too');
+  assert.deepEqual(stats.elements.filter((e) => e.role === 'stat').map((e) => e.text), ['41%', '6', '9/10']);
+  assert.deepEqual(stats.elements.filter((e) => e.role === 'caption').map((e) => e.text), ['cheaper', 'towns', 'would go again']);
+  assert.equal(quote.bg, 'accent'); assert.equal(quote.transition, 'fade');
+  assert.match(quote.elements.find((e) => e.role === 'quote').text, /^\u201cThe slowest, best hour of the trip\.\u201d$/);
+  assert.equal(quote.elements.find((e) => e.role === 'subtitle').text, 'Anna, our guide');
+  assert.equal(plan.build, true); assert.equal(plan.notes, 'Say it slowly.');
+  // Read back as Markdown and parsed again, every slide comes out the same.
+  const again = mdSlides(slides.map(slideMd).join('\n\n---\n\n'));
+  const shape = (list) => list.map((s) => ({layout: s.layout, bg: s.bg, transition: s.transition, build: s.build, notes: s.notes, els: s.elements.map((e) => [e.kind, e.role, e.text, e.x, e.y, e.w, e.h])}));
+  assert.deepEqual(shape(again), shape(slides));
+  assert.match(slideMd(stats), /<!-- layout: stats -->[\s\S]*- \*\*41%\*\* cheaper/);
+  assert.match(slideMd(quote), /<!-- bg: accent -->\n<!-- transition: fade -->[\s\S]*> The slowest[\s\S]*-- Anna/);
+  // A single ### stays a bold line; numbers without bold stay bullets.
+  assert.equal(mdSlides('# A\n### Only one\n- x')[0].layout, 'title_body');
+  assert.equal(mdSlides('# A\n- 41% cheaper\n- 6 towns')[0].layout, 'title_body');
+  // Every layout has a template the editor inserts.
+  for (const l of ['quote', 'stats', 'cards']) assert.ok(layoutSlide(l).elements.length >= 3, l);
+});
+
+test('titles and big numbers are set smaller until they fit; cards are as tall as their content', () => {
+  const [long, stats, cards, full] = mdSlides('# Year two: storage, more homes, open books\n- One\n\n---\n\n# N\n- **1.4 GWh** generated\n- **212** homes\n- **\u20ac310** saved\n\n---\n\n# C\n### A\nShort.\n### B\nShort too.\n\n---\n\n# C\n### A\n' + Array.from({length: 7}, (_, i) => '- Line ' + i).join('\n') + '\n### B\nx');
+  const title = long.elements.find((e) => e.role === 'title');
+  assert.ok(title.style.size < 60 && title.style.size >= 45, 'a long title steps down from 60: ' + title.style.size);
+  assert.ok(textHeight(title).height <= title.h, 'and fits its box');
+  assert.equal(mdSlides('# Short title\n- x')[0].elements[0].style.size, 60, 'a short one keeps its size');
+  const big = stats.elements.filter((e) => e.role === 'stat');
+  assert.ok(big[0].style.size < 140 && big[0].style.size >= 64, 'the long number is smaller: ' + big[0].style.size);
+  assert.equal(big[1].style.size, 140);
+  for (const e of big) assert.ok(textHeight(e).height <= e.h, e.text + ' fits');
+  assert.deepEqual(deckChecks(parseDeck({slides: [long, stats, cards, full]})), []);
+  const box = (sl) => sl.elements.find((e) => e.kind === 'shape');
+  assert.ok(box(cards).h < 400, 'short cards are short: ' + box(cards).h);
+  assert.ok(box(cards).y > 240, 'and sit lower, in the space under the title');
+  assert.ok(box(full).h > box(cards).h, 'a long card makes the row taller');
+  for (const sl of [cards, full]) for (const e of sl.elements.filter((x) => x.kind === 'text' && x.role !== 'title')) {
+    const card = sl.elements.find((x) => x.kind === 'shape' && e.x >= x.x && e.x + e.w <= x.x + x.w);
+    assert.ok(e.y >= card.y && e.y + e.h <= card.y + card.h, 'the text is inside its card');
+  }
+  assert.equal(box(layoutSlide('cards')).h, 830 - 240, 'a new cards slide has the whole body');
+});
+
+test('a slide background sets its text and accent colours so they stay readable', () => {
+  const look = deckLook('light');
+  assert.equal(slideLook(look, {}), look);
+  const inv = slideLook(look, {bg: 'invert'});
+  assert.deepEqual([inv.bg, inv.fg], [look.fg, look.bg]);
+  const acc = slideLook(look, {bg: 'accent'});
+  assert.equal(acc.bg, look.accent);
+  assert.ok(contrast(acc.fg, acc.bg) >= 4.5);
+  assert.equal(acc.accent, acc.fg, 'the accent on an accent slide is the text colour');
+  const pale = slideLook(look, {bg: '#fff3a3'});
+  assert.ok(contrast(pale.fg, pale.bg) >= 4.5);
+  assert.equal(slideLook(look, {bg: 'muted'}).bg, look.muted);
+  // The editor and the agent set and clear it; bad values never pass.
+  const deck = parseDeck({slides: mdSlides('# A\n- b')});
+  const id = deck.slides[0].id;
+  applyEditorOps(deck, [{op: 'set_slide_props', slide: id, bg: 'accent', transition: 'push', build: true}]);
+  assert.deepEqual([deck.slides[0].bg, deck.slides[0].transition, deck.slides[0].build], ['accent', 'push', true]);
+  applyAgentOps(deck, [{op: 'style_slide', slide: id, bg: 'default', transition: 'none', build: false}]);
+  assert.deepEqual([deck.slides[0].bg, deck.slides[0].transition, deck.slides[0].build], [undefined, undefined, undefined]);
+  assert.throws(() => applyAgentOps(deck, [{op: 'style_slide', slide: id, bg: 'url(x)'}]), /bg is default/);
+  assert.equal(parseDeck({slides: [{bg: 'javascript:x', transition: 'spin', build: 'yes'}]}).slides[0].bg, undefined);
+  // A replace_slide that does not say keeps the background, transition and build.
+  applyAgentOps(deck, [{op: 'style_slide', slide: id, bg: 'invert', build: true}]);
+  applyAgentOps(deck, [{op: 'replace_slide', slide: id, markdown: '# New title\n- c'}]);
+  assert.deepEqual([deck.slides[0].bg, deck.slides[0].build], ['invert', true]);
+  assert.match(deckPage(deck), /<section class="slide" style="aspect-ratio:1600\/900;background:#1f1f1f;color:#ffffff;/);
+});
+
+test('a deck is 16:9 or 4:3: elements keep their places, layouts fit the width', () => {
+  const deck = parseDeck({size: '4:3', slides: mdSlides('# A\n- b', 1200)});
+  assert.equal(deck.size, '4:3'); assert.equal(deckW(deck), 1200);
+  assert.equal(parseDeck(deckText(deck)).size, '4:3');
+  const body = deck.slides[0].elements.find((e) => e.role === 'body');
+  assert.equal(body.x + body.w, 1125);
+  assert.match(deckPage(deck), /aspect-ratio:1200\/900/);
+  assert.equal(layoutSlide('two_column', 1200).elements.find((e) => e.role === 'body2').x, 615);
+  resize(deck, '16:9');
+  assert.equal(deck.size, undefined);
+  assert.equal(deck.slides[0].elements.find((e) => e.role === 'body').x + deck.slides[0].elements.find((e) => e.role === 'body').w, 1500);
+  applyAgentOps(deck, [{op: 'set_size', size: '4:3'}, {op: 'insert_slide', after: 'end', markdown: '# Two\n- c'}]);
+  assert.equal(deck.slides[1].elements.find((e) => e.role === 'body').w, 1050);
+  assert.throws(() => applyAgentOps(deck, [{op: 'set_size', size: '21:9'}]), /16:9 or 4:3/);
+  assert.equal(deckPreview(deck).size, '4:3');
+});
+
+test('checks find text that overflows, small text, long lists, low contrast and elements off the slide', () => {
+  const long = Array.from({length: 12}, (_x, i) => '- A long bullet point number ' + i + ' that goes on and on about details').join('\n');
+  const deck = parseDeck({slides: mdSlides('# Too much\n' + long + '\n\n---\n\n# Fine\n- One\n- Two')});
+  const s = deck.slides[0];
+  s.elements.push(cleanElement({kind: 'text', x: 1500, y: 800, w: 300, h: 50, text: 'tiny', style: {size: 14, color: '#f0f0f0'}}));
+  const checks = deckChecks(deck);
+  assert.ok(checks.some((c) => /^Slide 1 .*needs about \d+ units of height/.test(c)), checks.join('\n'));
+  assert.ok(checks.some((c) => /more than 7 lines/.test(c)));
+  assert.ok(checks.some((c) => /"tiny" is 14 units/.test(c)));
+  assert.ok(checks.some((c) => /"tiny" runs off the slide/.test(c)));
+  assert.ok(checks.some((c) => /"tiny" has a contrast of 1\.\d:1/.test(c)));
+  assert.ok(!checks.some((c) => /^Slide 2/.test(c)), 'a short slide passes');
+  assert.ok(textHeight({text: 'a', w: 600, h: 100, style: {size: 32}}).height < 100);
+  assert.deepEqual(deckChecks(parseDeck({slides: mdSlides(RICH)})), []);
+});
+
+test('charts are drawn at slide scale in the slide colours', () => {
+  const look = deckLook('paper');
+  const parts = chartParts({kind: 'bar', title: 'Spend', labels: ['A', 'B', 'C'], series: [{name: 'x', values: [10, 20, 5]}], unit: '$'}, 1400, 650, look);
+  const texts = parts.filter((p) => p.t === 'text');
+  assert.ok(texts.every((p) => p.size >= 18), 'no label under 18 units');
+  assert.ok(parts.filter((p) => p.t === 'rect').every((p) => p.fill === look.accent));
+  assert.ok(texts.some((p) => p.s === '$20'));
+  assert.deepEqual(seriesColors('#2a62d1', 3).length, 3);
+  assert.equal(seriesColors('#2a62d1', 2)[1] !== '#2a62d1', true);
+  assert.equal(formatValue(7.5), '7.5'); assert.equal(formatValue(12500), '12.5k'); assert.equal(formatValue(-3, '%'), '-3%'); assert.equal(formatValue(2000000, '\u20ac'), '\u20ac2M');
+  const pie = chartParts({kind: 'pie', labels: ['a', 'b'], series: [{values: [1, 3]}]}, 800, 500, look);
+  assert.equal(pie.filter((p) => p.t === 'wedge').length, 2);
+  assert.ok(pie.some((p) => p.t === 'text' && p.s === '75%'));
+  const line = chartParts({kind: 'area', labels: ['a', 'b', 'c'], series: [{name: 'u', values: [1, -2, 3]}, {name: 'v', values: [2, 2, 2]}]}, 800, 500, look);
+  assert.equal(line.filter((p) => p.t === 'path' && p.closed).length, 2);
+  assert.match(slideChartSvg({kind: 'line', labels: ['<a>'], series: [{values: [1]}]}, 600, 300, look), /^<svg[^>]*viewBox="0 0 600 300"[\s\S]*&lt;a&gt;/);
+});
+
+test('a deck downloads as PowerPoint and PDF, the current version or an earlier one', async (t) => {
+  const w = await world(t);
+  const made = await w.call('/api/artifacts/slides/create', {title: 'Q3 / review', markdown: RICH, size: '4:3'});
+  assert.equal(made.body.deck.size, '4:3');
+  assert.equal(made.body.templates.title_body.elements.find((e) => e.role === 'body').w, 1050);
+  const id = made.body.artifact.id;
+  const pptx = await w.call('/api/artifacts/slides/export?id=' + id + '&format=pptx');
+  assert.equal(pptx.status, 200);
+  assert.equal(pptx.headers.get('content-type'), 'application/vnd.openxmlformats-officedocument.presentationml.presentation');
+  assert.match(pptx.headers.get('content-disposition'), /^attachment; filename="Q3 review\.pptx"/);
+  assert.ok(pptx.body.startsWith('PK'));
+  const pdf = await w.call('/api/artifacts/slides/export?id=' + id + '&format=pdf');
+  assert.equal(pdf.headers.get('content-type'), 'application/pdf');
+  assert.ok(pdf.body.startsWith('%PDF-1.4'));
+  assert.match(pdf.body, /\/MediaBox \[0 0 720 540\]/);
+  await w.call('/api/artifacts/slides/ops', {id, ops: [{op: 'delete_slide', id: made.body.deck.slides[0].id}]});
+  const old = await w.call('/api/artifacts/slides/export?id=' + id + '&format=pdf&version=1');
+  assert.equal((old.body.match(/\/Type \/Page\b/g) ?? []).length, 5);
+  assert.equal(((await w.call('/api/artifacts/slides/export?id=' + id + '&format=pdf')).body.match(/\/Type \/Page\b/g) ?? []).length, 4);
+  assert.equal((await w.call('/api/artifacts/slides/export?id=' + id + '&format=docx')).status, 400);
+});
+
+test('the slides tool reports checks after create, read and edit', async (t) => {
+  const w = await world(t);
+  const {createKind} = await import('./slides.js');
+  const {createComments} = await import('../docs.js');
+  const kind = createKind({service: () => w.services.get('projectKnowledge'), where: async () => ({sessionId: null, projectId: ''}), ask: async () => ({sessionId: 'x'}), comments: createComments({home: process.env.DSH_HOME})});
+  const tool = kind.tool();
+  assert.match(tool.description, /load the skill artifact-slides/);
+  const exec = {agent: {session: {header: {id: 's1'}}}};
+  const made = await tool.execute({action: 'create', title: 'Deck', size: '4:3', markdown: RICH}, exec);
+  assert.deepEqual(made.checks, []);
+  assert.deepEqual(made.slides.map((s) => s.layout), ['title', 'cards', 'stats', 'quote', 'title_body']);
+  const read = await tool.execute({action: 'read', id: made.artifact.id}, exec);
+  assert.equal(read.size, '4:3');
+  const long = Array.from({length: 14}, (_x, i) => '- point ' + i + ' with quite a few words in it to wrap').join('\n');
+  const edited = await tool.execute({action: 'edit', id: made.artifact.id, ops: [{op: 'replace_slide', slide: read.slides[4].id, markdown: '# Plan\n' + long}, {op: 'style_slide', slide: read.slides[1].id, bg: 'muted', transition: 'fade'}]}, exec);
+  assert.ok(edited.checks.some((c) => /^Slide 5 .*needs about/.test(c)), edited.checks.join('\n'));
+  const again = await tool.execute({action: 'read', id: made.artifact.id}, exec);
+  assert.match(again.slides[1].markdown, /<!-- bg: muted -->\n<!-- transition: fade -->/);
+  assert.equal(again.slides[4].markdown.includes('<!-- build -->'), true, 'replace_slide keeps the build');
 });

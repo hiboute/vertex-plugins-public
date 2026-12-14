@@ -4842,10 +4842,13 @@ window.__ModuleLoader__.load({
     KIND_TOOLS.push(['sheet', 'sheet']);
     // kinds/slides.client.js: the Slides editor, as Claude's Slides (artifacts/kinds/slides.js). A
     // filmstrip of thumbnails at the left (drag to reorder, + for a new slide of a layout), the slide
-    // on a stage scaled to fit, its elements selectable, draggable, resizable and edited in place
-    // (double click), a toolbar for the selection (size, bold, colour, align, fill), the theme menu,
-    // speaker notes, version history and Present (full screen, arrow keys); a floating bar at the
-    // bottom inserts text, images, videos, tables and shapes, comments and Asks the agent (AskBar).
+    // (16:9 or 4:3) on a stage scaled to fit, its elements selectable, draggable, resizable and edited
+    // in place (double click), a toolbar for the selection (size, bold, colour, align, fill) or, with
+    // nothing selected, for the slide (background, transition, step by step), the theme and size menu,
+    // speaker notes, version history, Download (PowerPoint, PDF) and Present: full screen, arrow keys,
+    // transitions, click steps, N for the notes, and a presenter view (notes, next slide, timer) in a
+    // window of its own. A floating bar at the bottom inserts text, images, videos, tables and shapes,
+    // comments and Asks the agent (AskBar).
     // A deck without slides shows the tips, "Add slide" and the design system picker. When the deck
     // has a design system, its colours, fonts and radius draw the slides (slides.js deckLook).
     // Edits go to /api/artifacts/slides/ops; the deck is read again every 2.5 s.
@@ -4859,6 +4862,8 @@ window.__ModuleLoader__.load({
       + '.vxs-new{width:100%;height:30px;border:1px dashed rgba(128,128,128,.45);border-radius:7px;background:none;color:inherit;font:13px -apple-system,sans-serif;cursor:pointer}'
       + '.vxs-center{flex:1;min-width:0;display:flex;flex-direction:column}.vxs-stage{flex:1;min-height:0;position:relative;display:flex;align-items:center;justify-content:center;padding:20px;box-sizing:border-box;overflow:hidden}'
       + '.vxs-frame{position:relative;flex:none;box-shadow:0 4px 24px rgba(0,0,0,.16);border-radius:4px;overflow:hidden}.vxs-slide{position:absolute;left:0;top:0;width:1600px;height:900px;transform-origin:0 0;overflow:hidden}'
+      + '.vxs-show .vxs-el,.vxs-show li,.vxp .vxs-el,.vxp li{transition:opacity .35s ease,visibility .35s}.vxs-el.hid,.vxs-el li.hid{opacity:0;visibility:hidden}'
+      + '.vxs-t-fade{animation:vxs-fade .5s ease both}.vxs-t-push{animation:vxs-push .55s cubic-bezier(.2,.7,.2,1) both}.vxs-t-push.back{animation-name:vxs-pushb}@keyframes vxs-fade{from{opacity:0}}@keyframes vxs-push{from{transform:translateX(100vw)}}@keyframes vxs-pushb{from{transform:translateX(-100vw)}}@media (prefers-reduced-motion:reduce){.vxs-t-fade,.vxs-t-push{animation:none}}'
       + '.vxs-el{position:absolute;box-sizing:border-box;display:flex;flex-direction:column;line-height:1.25;word-break:break-word;overflow:hidden}.vxs-el.t{padding:6px 10px}.vxs-el ul,.vxs-el ol{margin:0;padding-left:1.3em}.vxs-el li{margin:.25em 0}.vxs-el li::marker{color:var(--vxs-accent)}.vxs-el a{color:var(--vxs-accent)}.vxs-el img{width:100%;height:100%;object-fit:contain;pointer-events:none}.vxs-el svg{width:100%;height:100%;display:block}'
       + '.vxs-el .ph{opacity:.38}.vxs-ed .vxs-el{cursor:move}.vxs-el.sel{outline:3px solid #2a62d1;outline-offset:2px;overflow:visible}.vxs-el.hot{outline:3px dashed #e0a43a;outline-offset:2px}.vxs-el [contenteditable]{outline:none;min-height:1em;cursor:text}'
       + '.vxs-h{position:absolute;width:22px;height:22px;background:#fff;border:3px solid #2a62d1;border-radius:4px;box-sizing:border-box;z-index:5}.vxs-h.nw{left:-14px;top:-14px;cursor:nwse-resize}.vxs-h.ne{right:-14px;top:-14px;cursor:nesw-resize}.vxs-h.sw{left:-14px;bottom:-14px;cursor:nesw-resize}.vxs-h.se{right:-14px;bottom:-14px;cursor:nwse-resize}'
@@ -4870,28 +4875,89 @@ window.__ModuleLoader__.load({
       + '.vxs-empty{display:flex;flex-direction:column;align-items:center;gap:14px;text-align:center;max-width:460px;color:var(--dsw-alias-label-secondary,#6b6b6b);font-size:14px;line-height:1.5}.vxs-empty .tips{position:relative;width:360px;max-width:90vw}.vxs-empty .tips .vxw-tips{position:static}.vxs-pager{display:inline-flex;align-items:center;gap:2px;font-size:12px;color:var(--dsw-alias-label-secondary,#6b6b6b);font-variant-numeric:tabular-nums}.vxs-pager>span{padding:0 4px}.vxs-empty p{margin:0;font-size:13px}.vxs-empty-icon{color:var(--dsw-alias-label-tertiary,#9a9a9a);opacity:.8}.vxs-empty-icon svg{width:40px;height:40px;stroke-width:1.3}.vxs-empty .vxa-btn{font-size:13px}'
       + '.vxs-play{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none}.vxs-play span{width:120px;height:120px;border-radius:50%;background:rgba(0,0,0,.55);display:grid;place-items:center}.vxs-vid{width:100%;height:100%;background:#111 center/cover no-repeat;position:relative}.vxs-vid video{width:100%;height:100%;object-fit:cover;pointer-events:none}'
       + '.vxs-el table{width:100%;height:100%;border-collapse:collapse}.vxs-el th,.vxs-el td{border:2px solid color-mix(in srgb,var(--vxs-accent) 45%,transparent);padding:.3em .5em;text-align:inherit;vertical-align:top}.vxs-el th{background:color-mix(in srgb,var(--vxs-accent) 16%,transparent);font-weight:700}.vxs-el td [contenteditable],.vxs-el th [contenteditable]{min-width:1em}'
-      + '.vxs-pop{position:absolute;z-index:40;padding:6px;border-radius:10px;border:1px solid rgba(128,128,128,.28);background:var(--dsw-alias-bg-base,#fff);color:var(--dsw-alias-label-primary,#1f1f1f);box-shadow:0 8px 26px rgba(0,0,0,.16);display:flex;flex-direction:column;min-width:180px}.vxs-pop button{justify-content:flex-start;height:30px;width:100%;border:0;border-radius:6px;background:none;color:inherit;font:13px -apple-system,sans-serif;text-align:left;padding:0 8px;cursor:pointer;display:flex;align-items:center;gap:8px}.vxs-pop button:hover{background:rgba(128,128,128,.14)}.vxs-pop textarea{width:340px;height:160px;font:12px/1.4 ui-monospace,Menlo,monospace;border:1px solid rgba(128,128,128,.3);border-radius:6px;background:transparent;color:inherit;padding:6px}'
+      + '.vxs-pop{position:absolute;z-index:40;padding:6px;border-radius:10px;border:1px solid rgba(128,128,128,.28);background:var(--dsw-alias-bg-base,#fff);color:var(--dsw-alias-label-primary,#1f1f1f);box-shadow:0 8px 26px rgba(0,0,0,.16);display:flex;flex-direction:column;min-width:180px}.vxs-pop button{justify-content:flex-start;height:30px;width:100%;border:0;border-radius:6px;background:none;color:inherit;font:13px -apple-system,sans-serif;text-align:left;padding:0 8px;cursor:pointer;display:flex;align-items:center;gap:8px}.vxs-pop button:hover,.vxs-pop a:hover{background:rgba(128,128,128,.14)}.vxs-pop a{height:30px;border-radius:6px;color:inherit;font:13px -apple-system,sans-serif;padding:0 8px;display:flex;align-items:center;gap:8px;text-decoration:none}.vxs-pop hr{width:100%;border:0;border-top:1px solid rgba(128,128,128,.22);margin:4px 0}.vxs-pop small{font-size:11.5px;color:#8a8f98;padding:2px 8px}.vxs-pop textarea{width:340px;height:160px;font:12px/1.4 ui-monospace,Menlo,monospace;border:1px solid rgba(128,128,128,.3);border-radius:6px;background:transparent;color:inherit;padding:6px}'
       + '.vxs-sw{display:inline-block;width:14px;height:14px;border-radius:3px;border:1px solid rgba(0,0,0,.15)}'
-      + '.vxs-show{position:fixed;inset:0;z-index:2000;background:#000;display:flex;align-items:center;justify-content:center;cursor:pointer}.vxs-show .vxs-frame{box-shadow:none;border-radius:0}.vxs-count{position:absolute;right:14px;bottom:10px;color:rgba(255,255,255,.5);font:12px -apple-system,sans-serif}.vxs-x{position:absolute;right:12px;top:10px;color:#fff;background:rgba(255,255,255,.12);border:0;border-radius:8px;height:30px;padding:0 10px;font:13px -apple-system,sans-serif;cursor:pointer;opacity:.6}'
+      + '.vxs-show{position:fixed;inset:0;z-index:2000;background:#000;display:flex;align-items:center;justify-content:center;cursor:pointer}.vxs-show .vxs-frame{box-shadow:none;border-radius:0}.vxs-count{position:absolute;right:14px;bottom:10px;color:rgba(255,255,255,.5);font:12px -apple-system,sans-serif}.vxs-x{position:absolute;right:12px;top:10px;color:#fff;background:rgba(255,255,255,.12);border:0;border-radius:8px;height:30px;padding:0 10px;font:13px -apple-system,sans-serif;cursor:pointer;opacity:.6}.vxs-x.fs{right:72px}'
+      + '.vxs-shownotes{position:absolute;left:50%;bottom:34px;transform:translateX(-50%);width:min(900px,86vw);max-height:32vh;overflow:auto;padding:14px 18px;border-radius:12px;background:rgba(20,20,22,.88);color:#f2f2f2;font:20px/1.45 -apple-system,sans-serif;white-space:pre-wrap;cursor:default}'
+      + '.vxs-tools .vxs-sl{font-size:12px;color:#8a8f98;padding:0 2px 0 6px}'
       + '.vxs-card{position:absolute;inset:14px 14% auto;aspect-ratio:16/9;container-type:inline-size;overflow:hidden;border-radius:4px;box-shadow:0 1px 6px rgba(0,0,0,.14)}.vxs-card div{position:absolute;overflow:hidden;line-height:1.2;white-space:pre-wrap;word-break:break-word}'
       + '@media (max-width:760px){.vxd-panel.vxd-wide{width:100vw}.vxs-main{flex-direction:column}.vxs-center{order:1}.vxs-strip{order:2;width:auto;height:66px;flex:none;display:flex;gap:6px;overflow-x:auto;overflow-y:hidden;padding:6px;border-right:0;border-top:1px solid rgba(128,128,128,.18)}.vxs-th{margin:0;flex:none}.vxs-th>span{display:none}.vxs-new{width:auto;height:44px;padding:0 10px;flex:none}.vxs-side{display:none}.vxs-stage{padding:10px}.vxs-notes textarea{height:44px}}';
+    // The presenter view's window: the slide now, the next one, the notes and the time.
+    const PRESENTER_CSS = 'html,body{margin:0;height:100%;background:#16171a}.vxp{position:fixed;inset:0;display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto;gap:14px 18px;padding:16px 18px;box-sizing:border-box;background:#16171a;color:#eceef2;font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}'
+      + '.vxp header{grid-column:1/3;display:flex;align-items:center;gap:18px}.vxp header b{font:600 30px/1 ui-monospace,SFMono-Regular,Menlo,monospace;font-variant-numeric:tabular-nums}.vxp header span{color:#a3a7b0}.vxp header i{flex:1}'
+      + '.vxp button{height:34px;padding:0 14px;border:1px solid rgba(255,255,255,.18);border-radius:8px;background:rgba(255,255,255,.06);color:inherit;font:inherit;cursor:pointer}.vxp button:hover{background:rgba(255,255,255,.14)}.vxp button:disabled{opacity:.35;cursor:default}'
+      + '.vxp .now{display:flex;align-items:center;justify-content:center;min-height:0}.vxp .side{display:flex;flex-direction:column;gap:12px;min-height:0}.vxp h3{margin:0;font-size:12px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:#a3a7b0}'
+      + '.vxp .next{flex:none}.vxp .next .vxs-frame{box-shadow:none;outline:1px solid rgba(255,255,255,.16)}.vxp .notes{flex:1;min-height:0;overflow:auto;font-size:22px;line-height:1.5;white-space:pre-wrap;color:#f4f5f7}.vxp .notes.none{color:#80848d;font-size:15px}'
+      + '.vxp footer{grid-column:1/3;display:flex;gap:8px;align-items:center}.vxp footer span{flex:1;color:#a3a7b0}.vxp .end{color:#ff9b8f}';
     function ensureSlidesStyle() {
       ensureDocStyle();
       if (document.getElementById('vxs-style')) return;
       const style = document.createElement('style'); style.id = 'vxs-style'; style.textContent = SLIDES_CSS; document.head.appendChild(style);
     }
-    const SFONTS = {sans: '-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif', serif: 'ui-serif,Georgia,"Times New Roman",serif', mono: 'ui-monospace,SFMono-Regular,Menlo,monospace'};
-    const LAYOUT_NAMES = [['title', 'Title'], ['title_body', 'Title and body'], ['two_column', 'Two columns'], ['section', 'Section'], ['image', 'Image'], ['chart', 'Chart'], ['blank', 'Blank']];
+    const SFONTS = {sans: '-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif', serif: 'ui-serif,Georgia,"Times New Roman",serif', mono: 'ui-monospace,SFMono-Regular,Menlo,monospace',
+      grotesk: '"Helvetica Neue",Helvetica,Arial,-apple-system,"Segoe UI",sans-serif', rounded: 'ui-rounded,"SF Pro Rounded","Nunito","Segoe UI",-apple-system,sans-serif'};
+    const LAYOUT_NAMES = [['title', 'Title'], ['title_body', 'Title and body'], ['two_column', 'Two columns'], ['section', 'Section'], ['quote', 'Quote'], ['stats', 'Big numbers'], ['cards', 'Cards'], ['image', 'Image'], ['chart', 'Chart'], ['blank', 'Blank']];
+    const BG_NAMES = [['default', 'Theme background'], ['invert', 'Inverted'], ['accent', 'Accent'], ['muted', 'Muted']];
+    const TRANSITION_NAMES = [['none', 'No transition'], ['fade', 'Fade'], ['push', 'Push']];
+    const HEADING_ROLES = ['title', 'subtitle', 'quote', 'stat', 'card'];
+    // The width of a deck's slides: 1600 (16:9) or 1200 (4:3); the height is always 900 (slides.js deckW).
+    const deckWOf = (d) => (d?.size === '4:3' ? 1200 : 1600);
     const SIZES = [14, 18, 20, 24, 28, 32, 36, 40, 48, 56, 60, 72, 80, 96, 120, 144];
     const sid = (p) => p + Math.random().toString(16).slice(2, 12).padEnd(10, '0');
-    const fillOf = (v, look) => (v === 'accent' ? look.accent : v === 'primary' ? look.primary : v);
+    const fillOf = (v, look) => (v === 'accent' ? look.accent : v === 'primary' ? look.primary : v === 'muted' ? look.muted : v);
+    // Colours as slides.js computes them: mixes and WCAG contrast.
+    const rgbOf = (hex) => { let v = String(hex || '#000000').slice(1); if (v.length === 3) v = v.split('').map((c) => c + c).join(''); return [0, 2, 4].map((i) => parseInt(v.slice(i, i + 2), 16) || 0); };
+    const mixOf = (a, b, t) => { const x = rgbOf(a), y = rgbOf(b); return '#' + x.map((v, i) => Math.round(Math.max(0, Math.min(255, v + (y[i] - v) * t))).toString(16).padStart(2, '0')).join(''); };
+    const lumOf = (hex) => { const c = rgbOf(hex).map((v) => { const s = v / 255; return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4; }); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
+    const contrastOf = (a, b) => { const x = lumOf(a), y = lumOf(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+    const inkOf = (bg) => (contrastOf(bg, '#ffffff') >= contrastOf(bg, '#161616') ? '#ffffff' : '#161616');
     // How the deck looks: its theme, or its design system over it (as slides.js deckLook).
     const lookOf = (theme, system) => {
       const t = theme || {bg: '#ffffff', fg: '#1f1f1f', accent: '#2a62d1', font: 'sans'};
-      if (!system?.colors) return {name: t.name, bg: t.bg, fg: t.fg, accent: t.accent, primary: t.fg, body: SFONTS[t.font] || SFONTS.sans, heading: SFONTS[t.font] || SFONTS.sans, radius: 24, system: null};
+      if (!system?.colors) return {name: t.name, bg: t.bg, fg: t.fg, accent: t.accent, primary: t.fg, muted: mixOf(t.bg, t.fg, 0.07), soft: mixOf(t.fg, t.bg, 0.32), body: SFONTS[t.font] || SFONTS.sans, heading: SFONTS[t.heading || t.font] || SFONTS.sans, radius: 24, system: null};
       const c = system.colors; const fam = (n) => (n ? n + ',' + SFONTS.sans : SFONTS.sans);
-      return {name: t.name, bg: c.background || t.bg, fg: c.text || t.fg, accent: c.accent || t.accent, primary: c.primary || c.text || t.fg, body: fam(system.fonts?.body), heading: fam(system.fonts?.heading || system.fonts?.body), radius: (Number(system.radius) || 0) * 2, system: system.name};
+      const bg = c.background || t.bg, fg = c.text || t.fg;
+      return {name: t.name, bg, fg, accent: c.accent || t.accent, primary: c.primary || c.text || t.fg, muted: c.muted || mixOf(bg, fg, 0.07), soft: mixOf(fg, bg, 0.32), body: fam(system.fonts?.body), heading: fam(system.fonts?.heading || system.fonts?.body), radius: (Number(system.radius) || 0) * 2, system: system.name};
     };
+    // One slide's look: the deck's, or its own background (invert, accent, muted, #hex) with colours that read on it (slides.js slideLook).
+    const slideLookOf = (look, slide) => {
+      const bg = slide?.bg;
+      if (!bg || bg === 'default') return look;
+      if (bg === 'muted') return {...look, bg: look.muted, muted: mixOf(look.muted, look.fg, 0.08)};
+      const b = bg === 'invert' ? look.fg : bg === 'accent' ? look.accent : bg;
+      const f = bg === 'invert' ? look.bg : contrastOf(look.fg, b) >= 4.5 ? look.fg : contrastOf(look.bg, b) >= 4.5 ? look.bg : inkOf(b);
+      const accent = bg !== 'accent' && contrastOf(look.accent, b) >= 3 ? look.accent : f;
+      return {...look, bg: b, fg: f, primary: contrastOf(look.primary, b) >= 4.5 ? look.primary : f, accent, muted: mixOf(b, f, 0.1), soft: mixOf(f, b, 0.3)};
+    };
+    // The colour of an element's text: its own, or its role's (slides.js textColor).
+    const textColorOf = (e, look) => {
+      const c = e.style?.color;
+      if (c) return fillOf(c, look);
+      if (e.role === 'stat') return look.accent;
+      if (e.role === 'caption') return look.soft;
+      if ((e.role === 'title' || e.role === 'card') && look.system) return look.primary;
+      return undefined;
+    };
+    // The click steps of a slide built step by step (slide.build). The title and subtitle, and lines,
+    // show at once; every other element is a step, each line of a list its own step; what sits on a
+    // shape shows with the shape, and a caption with the big number above it. {map: {id: step or
+    // [step per list line]}, count}; step 0 shows only what shows at once.
+    function buildSteps(slide) {
+      const map = {}; let n = 0;
+      if (!slide?.build) return {map, count: 0};
+      const boxes = []; let prev = null;
+      for (const e of slide.elements) {
+        const st = e.style || {};
+        if (e.role === 'title' || e.role === 'subtitle' || (e.kind === 'shape' && st.shape === 'line')) { prev = e; continue; }
+        const host = boxes.find((b) => e.x >= b.x - 2 && e.y >= b.y - 2 && e.x + e.w <= b.x + b.w + 2 && e.y + e.h <= b.y + b.h + 2);
+        if (host) map[e.id] = host.step;
+        else if (e.role === 'caption' && prev?.role === 'stat' && typeof map[prev.id] === 'number') map[e.id] = map[prev.id];
+        else if (e.kind === 'text' && st.list) { const lines = String(e.text || '').split('<br>').filter((l) => plainOf(l).trim()); map[e.id] = lines.length ? lines.map(() => ++n) : ++n; }
+        else { map[e.id] = ++n; if (e.kind === 'shape' && st.shape !== 'arrow') boxes.push({x: e.x, y: e.y, w: e.w, h: e.h, step: n}); }
+        prev = e;
+      }
+      return {map, count: n};
+    }
     // Which video a link plays, and its player and poster (as slides.js videoInfo).
     const videoOf = (src) => {
       let u; try { u = new URL(String(src || '')); } catch { return null; }
@@ -4920,12 +4986,14 @@ window.__ModuleLoader__.load({
     const reid = (slide) => ({...structuredClone(slide), id: sid('s'), elements: slide.elements.map((e) => ({...structuredClone(e), id: sid('e')}))});
 
     // One element, drawn in the 1600 x 900 space (live: a video plays, as in Present).
-    function SlideEl({e, look, charts, editable, selected, hot, editing, live, onDown, onEdit, onText, onRows}) {
+    // reveal (presenting a slide built step by step): the element's step, or its list lines' steps, against the step shown.
+    function SlideEl({e, look, charts, editable, selected, hot, editing, live, reveal, onDown, onEdit, onText, onRows}) {
       const st = e.style || {};
-      const color = st.color || (e.role === 'title' && look.system ? look.primary : undefined);
+      const color = textColorOf(e, look);
       const box = {left: e.x, top: e.y, width: e.w, height: e.h, fontSize: st.size || 32, fontWeight: st.bold ? 700 : undefined, fontStyle: st.italic ? 'italic' : undefined, color, textAlign: st.align || 'left',
-        fontFamily: e.role === 'title' || e.role === 'subtitle' ? look.heading : undefined,
+        fontFamily: HEADING_ROLES.includes(e.role) ? look.heading : undefined, ...(e.role === 'stat' ? {lineHeight: 1.05, letterSpacing: '-.02em'} : {}),
         justifyContent: ({top: 'flex-start', middle: 'center', bottom: 'flex-end'})[st.valign || (e.kind === 'shape' ? 'middle' : 'top')]};
+      const hidden = reveal && typeof reveal.at === 'number' && reveal.at > reveal.step;
       if (e.kind === 'text' && st.fill) box.background = fillOf(st.fill, look);
       if (e.kind === 'shape' && st.shape !== 'arrow') {
         const bg = fillOf(st.fill, look) || look.accent;
@@ -4933,7 +5001,7 @@ window.__ModuleLoader__.load({
         else { box.background = bg; if (st.shape === 'ellipse') box.borderRadius = '50%'; if (st.shape === 'round') box.borderRadius = look.radius; }
       }
       if (e.kind === 'video') box.borderRadius = look.radius / 2;
-      const cls = 'vxs-el' + (e.kind === 'text' || (e.kind === 'shape' && st.shape !== 'arrow') ? ' t' : '') + (selected ? ' sel' : '') + (hot ? ' hot' : '');
+      const cls = 'vxs-el' + (e.kind === 'text' || (e.kind === 'shape' && st.shape !== 'arrow') ? ' t' : '') + (selected ? ' sel' : '') + (hot ? ' hot' : '') + (hidden ? ' hid' : '');
       const handles = selected && editable && !editing ? ['nw', 'ne', 'sw', 'se'].map((k) => h('span', {key: k, className: 'vxs-h ' + k, onPointerDown: (ev) => onDown(ev, e, k)})) : null;
       let body = null;
       if (e.kind === 'image') body = e.src ? h('img', {src: e.src, alt: e.alt || ''}) : h('div', {className: 'ph', style: {margin: 'auto', fontSize: 28}}, 'Image');
@@ -4951,6 +5019,7 @@ window.__ModuleLoader__.load({
           : h('table', null, h('tbody', null, (e.rows || []).map((r, i) => h('tr', {key: i}, r.map((c, j) => h(i === 0 && st.header ? 'th' : 'td', {key: j, dangerouslySetInnerHTML: {__html: c}}))))));
       } else if (e.kind === 'shape' && st.shape === 'arrow') {
         const stroke = fillOf(st.fill, look) || look.accent;
+        // As slides.js arrowGeometry.
         const t = Math.max(3, Math.round(Math.min(e.h, 60) / 6)); const head = Math.min(e.w / 2, t * 4); const y = e.h / 2;
         body = h('svg', {viewBox: '0 0 ' + e.w + ' ' + e.h, preserveAspectRatio: 'none', style: {overflow: 'visible'}},
           h('path', {d: 'M0 ' + y + 'H' + (e.w - head * 0.8), stroke, strokeWidth: t, strokeLinecap: 'round', fill: 'none'}),
@@ -4960,7 +5029,8 @@ window.__ModuleLoader__.load({
       else if (!plainOf(e.text).trim()) body = editable && e.kind === 'text' ? h('div', {className: 'ph'}, e.role === 'title' ? 'Click to add title' : e.role === 'subtitle' ? 'Click to add subtitle' : 'Click to add text') : null;
       else if (st.list) {
         const items = String(e.text).split('<br>').filter((l) => plainOf(l).trim());
-        body = h(st.list === 'number' ? 'ol' : 'ul', null, items.map((l, i) => h('li', {key: i, dangerouslySetInnerHTML: {__html: l}})));
+        const lineAt = Array.isArray(reveal?.at) ? reveal.at : null;
+        body = h(st.list === 'number' ? 'ol' : 'ul', null, items.map((l, i) => h('li', {key: i, className: lineAt && lineAt[i] > reveal.step ? 'hid' : undefined, dangerouslySetInnerHTML: {__html: l}})));
       } else body = h('div', {dangerouslySetInnerHTML: {__html: e.text}});
       const editableKind = e.kind === 'text' || e.kind === 'table' || (e.kind === 'shape' && st.shape !== 'arrow' && st.shape !== 'line');
       return h('div', {className: cls, style: box, 'data-el': e.id, 'data-kind': e.kind,
@@ -4990,11 +5060,47 @@ window.__ModuleLoader__.load({
         onKeyDown: (ev) => { if (ev.key === 'Escape') { ev.preventDefault(); ev.currentTarget.blur(); } if ((ev.metaKey || ev.ctrlKey) && ['b', 'i', 'u'].includes(ev.key.toLowerCase())) { ev.preventDefault(); document.execCommand({b: 'bold', i: 'italic', u: 'underline'}[ev.key.toLowerCase()]); } },
         onPaste: (ev) => { const t = ev.clipboardData?.getData('text/plain'); if (t == null) return; ev.preventDefault(); document.execCommand('insertText', false, t); }});
     }
-    // A whole slide at a scale: the stage, the filmstrip, Present and the history preview draw this.
-    function SlideView({slide, look, charts, scale, editable = false, live = false, sel = null, hot = null, editing = null, onDown, onEdit, onText, onRows, onBack}) {
-      return h('div', {className: 'vxs-frame', style: {width: 1600 * scale, height: 900 * scale}},
-        h('div', {className: 'vxs-slide' + (editable ? ' vxs-ed' : ''), style: {transform: 'scale(' + scale + ')', background: look.bg, color: look.fg, fontFamily: look.body, '--vxs-accent': look.accent}, onPointerDown: editable ? onBack : undefined},
-          slide.elements.map((e) => h(SlideEl, {key: e.id, e, look, charts, editable, live, selected: sel === e.id, hot: hot === e.id, editing: editing === e.id, onDown, onEdit, onText: (html) => onText(e.id, html), onRows: (rows) => onRows?.(e.id, rows)}))));
+    // A whole slide at a scale, in its own look (its background): the stage, the filmstrip, Present,
+    // the presenter view and the history preview draw this. width: 1600 (16:9) or 1200 (4:3). step:
+    // presenting a slide built step by step, the click step shown (undefined shows everything).
+    function SlideView({slide, look: deckLook, charts, scale, width = 1600, step, editable = false, live = false, sel = null, hot = null, editing = null, onDown, onEdit, onText, onRows, onBack}) {
+      const look = slideLookOf(deckLook, slide);
+      const steps = step === undefined ? null : buildSteps(slide).map;
+      return h('div', {className: 'vxs-frame', style: {width: width * scale, height: 900 * scale}},
+        h('div', {className: 'vxs-slide' + (editable ? ' vxs-ed' : ''), style: {width, transform: 'scale(' + scale + ')', background: look.bg, color: look.fg, fontFamily: look.body, '--vxs-accent': look.accent}, onPointerDown: editable ? onBack : undefined},
+          slide.elements.map((e) => h(SlideEl, {key: e.id, e, look, charts, editable, live, reveal: steps && steps[e.id] !== undefined ? {at: steps[e.id], step} : null, selected: sel === e.id, hot: hot === e.id, editing: editing === e.id, onDown, onEdit, onText: (html) => onText(e.id, html), onRows: (rows) => onRows?.(e.id, rows)}))));
+    }
+    // The presenter view, in a window of its own: the time, the slide and step now, the next one, the notes.
+    function PresenterConsole({win, deck, look, charts, at, started, onGo, onEnd}) {
+      const [, tick] = useState(0);
+      useEffect(() => {
+        const t = win.setInterval(() => tick((n) => n + 1), 1000);
+        const re = () => tick((n) => n + 1);
+        win.addEventListener('resize', re);
+        return () => { win.clearInterval(t); win.removeEventListener('resize', re); };
+      }, [win]);
+      const all = deck.slides; const W = deckWOf(deck);
+      const cur = all[at.i] || all[0]; const count = buildSteps(cur).count;
+      const next = at.step < count ? {slide: cur, step: at.step + 1} : all[at.i + 1] ? {slide: all[at.i + 1], step: 0} : null;
+      const secs = Math.max(0, Math.floor((Date.now() - started) / 1000));
+      const clock = String(Math.floor(secs / 3600)).padStart(2, '0') + ':' + String(Math.floor(secs / 60) % 60).padStart(2, '0') + ':' + String(secs % 60).padStart(2, '0');
+      const vw = win.innerWidth || 1100, vh = win.innerHeight || 700;
+      const big = Math.max(0.05, Math.min((vw * 0.6 - 40) / W, (vh - 150) / 900));
+      const small = Math.max(0.05, Math.min((vw * 0.38 - 40) / W, (vh * 0.34) / 900));
+      return h('div', {className: 'vxp', 'data-testid': 'slides-presenter'},
+        h('header', null, h('b', {'data-testid': 'slides-presenter-clock'}, clock),
+          h('span', {'data-testid': 'slides-presenter-at'}, 'Slide ' + (at.i + 1) + ' of ' + all.length + (count ? ' \u00b7 step ' + at.step + ' of ' + count : '')), h('i'),
+          h('button', {type: 'button', className: 'end', onClick: onEnd}, 'End show')),
+        h('div', {className: 'now'}, h(SlideView, {slide: cur, look, charts, scale: big, width: W, step: count ? at.step : undefined})),
+        h('div', {className: 'side'},
+          h('h3', null, next ? (next.slide === cur ? 'Next step' : 'Next slide') : 'End of the deck'),
+          next ? h('div', {className: 'next'}, h(SlideView, {slide: next.slide, look, charts, scale: small, width: W, step: buildSteps(next.slide).count ? next.step : undefined})) : null,
+          h('h3', null, 'Notes'),
+          h('div', {className: 'notes' + (cur.notes ? '' : ' none'), 'data-testid': 'slides-presenter-notes'}, cur.notes || 'No notes for this slide.')),
+        h('footer', null,
+          h('button', {type: 'button', onClick: () => onGo(-1), disabled: at.i === 0 && at.step === 0}, '\u2039 Previous'),
+          h('button', {type: 'button', onClick: () => onGo(1), disabled: !next, 'data-testid': 'slides-presenter-next'}, 'Next \u203a'),
+          h('span', null, 'Arrow keys move; N shows the notes on the slide; Esc ends.')));
     }
 
     function SlidesEditor({id, onClose, embedded = false}) {
@@ -5026,7 +5132,11 @@ window.__ModuleLoader__.load({
       const [sharing, setSharing] = useState(false);
       const [history, setHistory] = useState(false);
       const [preview, setPreview] = useState(null); // {number, deck}
-      const [present, setPresent] = useState(null); // slide index
+      const [present, setPresent] = useState(null); // {i: slide index, step: click step, dir: 1 or -1}
+      const [showNotes, setShowNotes] = useState(false);
+      const [, setFull] = useState(false);
+      const presRef = useRef(null); // the presenter view: {win, root, started}
+      const presentKey = useRef(null);
       const [dropAt, setDropAt] = useState(null);
       const [box, setBox] = useState({w: 800, h: 450});
       const [titleText, setTitleText] = useState(null);
@@ -5086,8 +5196,8 @@ window.__ModuleLoader__.load({
         try {
           const d = await post('/slides/ops', {id, ops});
           stampRef.current = d.stamp;
-          if (!pending.current.size && !drag.current) { deckRef.current = structuredClone(d.deck); setState((s) => ({...s, artifact: d.artifact, deck: d.deck, charts: d.charts, stamp: d.stamp, designSystem: d.designSystem ?? null})); setCur((c) => (d.deck.slides.some((x) => x.id === c) ? c : d.deck.slides[0]?.id ?? null)); }
-          else setState((s) => ({...s, artifact: d.artifact, charts: {...s.charts, ...d.charts}, stamp: d.stamp, designSystem: d.designSystem ?? null}));
+          if (!pending.current.size && !drag.current) { deckRef.current = structuredClone(d.deck); setState((s) => ({...s, artifact: d.artifact, deck: d.deck, charts: d.charts, stamp: d.stamp, designSystem: d.designSystem ?? null, templates: d.templates ?? s.templates})); setCur((c) => (d.deck.slides.some((x) => x.id === c) ? c : d.deck.slides[0]?.id ?? null)); }
+          else setState((s) => ({...s, artifact: d.artifact, charts: {...s.charts, ...d.charts}, stamp: d.stamp, designSystem: d.designSystem ?? null, templates: d.templates ?? s.templates}));
           setSaving('Saved');
         } catch (e) { setSaving(''); setError(e.message); }
         inflight.current = false;
@@ -5132,10 +5242,32 @@ window.__ModuleLoader__.load({
       };
       const setNotes = (text) => { const s = slide(); if (!s) return; s.notes = text; queue({op: 'set_notes', slide: s.id, notes: text}, 'n:' + s.id); };
       const setTheme = (name) => { const t = state.themes?.[name]; if (!t) return; deck().theme = {...t}; queue({op: 'set_theme', theme: name}, 'theme'); setPop(null); };
+      // The slide's background, transition and step by step ('default', 'none' and false clear them).
+      const setSlideProps = (patch) => {
+        const s = slide(); if (!s) return;
+        for (const [k2, v] of Object.entries(patch)) { delete s[k2]; if (v !== 'default' && v !== 'none' && v !== false) s[k2] = v; }
+        queue({op: 'set_slide_props', slide: s.id, ...patch}, 'p:' + s.id + ':' + Object.keys(patch).join(','));
+      };
+      // 16:9 or 4:3: every element keeps its place and width in proportion (slides.js resize).
+      const setSize = (size) => {
+        const d = deck(); const from = deckWOf(d), to = size === '4:3' ? 1200 : 1600;
+        setPop(null); if (from === to) return;
+        if (size === '4:3') d.size = '4:3'; else delete d.size;
+        for (const x of d.slides) for (const el of x.elements) { el.x = Math.round(el.x * to / from); el.w = Math.max(10, Math.round(el.w * to / from)); }
+        queue({op: 'set_size', size}, 'size');
+      };
+      const download = async (format) => {
+        setPop(null);
+        await flush();
+        const a = document.createElement('a');
+        a.href = API + '/slides/export?id=' + encodeURIComponent(id) + '&format=' + format + (preview ? '&version=' + preview.number : '');
+        a.download = ''; document.body.appendChild(a); a.click(); a.remove();
+      };
 
       // --------------------------------------------------- moving and resizing elements
       const stopEdit = () => { if (editing) document.activeElement?.blur?.(); setEditing(null); };
-      const scale = Math.max(0.05, Math.min(box.w / 1600, box.h / 900));
+      const DW = deckWOf(preview ? preview.deck : deck());
+      const scale = Math.max(0.05, Math.min(box.w / DW, box.h / 900));
       const onDown = (ev, e, corner) => {
         if (preview || ev.button !== 0) return;
         ev.stopPropagation(); ev.preventDefault();
@@ -5182,15 +5314,15 @@ window.__ModuleLoader__.load({
       });
 
       // ----------------------------------------------------------------------- inserts
-      const addText = () => addEl({id: sid('e'), kind: 'text', x: 400, y: 380, w: 800, h: 140, text: 'Text', style: {size: 40}});
-      const addShape = (shape) => addEl({id: sid('e'), kind: 'shape', x: shape === 'line' || shape === 'arrow' ? 550 : 650, y: shape === 'line' || shape === 'arrow' ? 420 : 300, w: shape === 'line' || shape === 'arrow' ? 500 : 300, h: shape === 'line' ? 20 : shape === 'arrow' ? 60 : 300, text: '', style: {shape, fill: 'accent', color: '#ffffff', align: 'center', size: 32}});
-      const addTable = () => addEl({id: sid('e'), kind: 'table', x: 200, y: 220, w: 1200, h: 420, rows: [['Column 1', 'Column 2', 'Column 3'], ['', '', ''], ['', '', '']], style: {size: 28, header: true}});
+      const addText = () => addEl({id: sid('e'), kind: 'text', x: DW / 2 - 400, y: 380, w: 800, h: 140, text: 'Text', style: {size: 40}});
+      const addShape = (shape) => addEl({id: sid('e'), kind: 'shape', x: shape === 'line' || shape === 'arrow' ? DW / 2 - 250 : DW / 2 - 150, y: shape === 'line' || shape === 'arrow' ? 420 : 300, w: shape === 'line' || shape === 'arrow' ? 500 : 300, h: shape === 'line' ? 20 : shape === 'arrow' ? 60 : 300, text: '', style: {shape, fill: 'accent', color: '#ffffff', align: 'center', size: 32}});
+      const addTable = () => addEl({id: sid('e'), kind: 'table', x: DW / 2 - Math.min(600, DW / 2 - 100), y: 220, w: Math.min(1200, DW - 200), h: 420, rows: [['Column 1', 'Column 2', 'Column 3'], ['', '', ''], ['', '', '']], style: {size: 28, header: true}});
       const addVideo = () => {
         setPop(null);
         const url = window.prompt('Video address: a YouTube or Vimeo link, or an https link to an .mp4 or .webm file', 'https://');
         if (!url || url.trim() === 'https://') return;
         if (!videoOf(url.trim())) { setError('Use a YouTube or Vimeo link, or an https link to an .mp4 or .webm file.'); return; }
-        addEl({id: sid('e'), kind: 'video', x: 260, y: 160, w: 1080, h: 608, src: url.trim(), alt: ''});
+        addEl({id: sid('e'), kind: 'video', x: DW / 2 - 540, y: 160, w: 1080, h: 608, src: url.trim(), alt: ''});
       };
       // A table's rows and columns, from the toolbar of a selected table.
       const tableAct = (act) => {
@@ -5203,7 +5335,7 @@ window.__ModuleLoader__.load({
         if (act === 'header') { setEl({...e, rows, style: {...e.style, header: e.style.header ? undefined : true}}); return; }
         setEl({...e, rows});
       };
-      const addChart = () => addEl({id: sid('e'), kind: 'chart', x: 300, y: 220, w: 1000, h: 560, chart: {kind: 'bar', title: 'Chart', labels: ['A', 'B', 'C', 'D'], series: [{name: 'Series 1', values: [4, 7, 3, 6]}]}});
+      const addChart = () => addEl({id: sid('e'), kind: 'chart', x: DW / 2 - 500, y: 220, w: 1000, h: 560, chart: {kind: 'bar', title: 'Chart', labels: ['A', 'B', 'C', 'D'], series: [{name: 'Series 1', values: [4, 7, 3, 6]}]}});
       const addImage = async (file) => {
         if (!file) return;
         if (!/^image\/(?:png|jpeg|gif|webp)$/.test(file.type)) { setError('Pick a PNG, JPEG, GIF or WebP image.'); return; }
@@ -5215,10 +5347,10 @@ window.__ModuleLoader__.load({
             c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); src = c.toDataURL('image/jpeg', 0.85);
           }
           const ratio = img.height / img.width || 0.6; const w = Math.min(1000, 600 / ratio);
-          addEl({id: sid('e'), kind: 'image', x: Math.round(800 - w / 2), y: 150, w: Math.round(w), h: Math.round(w * ratio), src, alt: file.name.replace(/\.[^.]+$/, '')});
+          addEl({id: sid('e'), kind: 'image', x: Math.round(DW / 2 - w / 2), y: 150, w: Math.round(w), h: Math.round(w * ratio), src, alt: file.name.replace(/\.[^.]+$/, '')});
         } catch (e) { setError('Could not read the image: ' + (e?.message || 'unknown error')); }
       };
-      const imageLink = () => { const url = window.prompt('Image address', 'https://'); if (url && /^https?:\/\//i.test(url.trim())) addEl({id: sid('e'), kind: 'image', x: 400, y: 150, w: 800, h: 600, src: url.trim(), alt: ''}); else setPop(null); };
+      const imageLink = () => { const url = window.prompt('Image address', 'https://'); if (url && /^https?:\/\//i.test(url.trim())) addEl({id: sid('e'), kind: 'image', x: DW / 2 - 400, y: 150, w: 800, h: 600, src: url.trim(), alt: ''}); else setPop(null); };
 
       // ---------------------------------------------------------------------- comments
       const reload = async () => { try { const d = await get('/slides?id=' + encodeURIComponent(id)); if (!pending.current.size) adopt(d); else setState((s) => ({...s, comments: d.comments})); } catch { /* next poll */ } };
@@ -5260,22 +5392,64 @@ window.__ModuleLoader__.load({
       const rename = async (t) => { setTitleText(null); if (!t.trim() || t.trim() === state.artifact.title) return; try { const d = await post('/slides/ops', {id, title: t.trim(), ops: []}); setState((s) => ({...s, artifact: d.artifact})); } catch (e) { setError(e.message); } };
 
       // ----------------------------------------------------------------------- present
+      // Forward: the next click step, then the next slide (its steps hidden); back: the step before,
+      // then the slide before with all of its steps shown.
+      const go = (dir) => setPresent((p) => {
+        if (!p) return p;
+        const all = deck()?.slides || []; const n = buildSteps(all[p.i]).count;
+        if (dir > 0) return p.step < n ? {...p, step: p.step + 1} : p.i < all.length - 1 ? {i: p.i + 1, step: 0, dir: 1} : p;
+        return p.step > 0 ? {...p, step: p.step - 1} : p.i > 0 ? {i: p.i - 1, step: buildSteps(all[p.i - 1]).count, dir: -1} : p;
+      });
+      const jump = (i) => setPresent((p) => ({i, step: 0, dir: i >= (p?.i ?? 0) ? 1 : -1}));
+      const closePresenter = () => {
+        const p = presRef.current; presRef.current = null;
+        if (!p) return;
+        try { p.root.unmount(); } catch { /* the window is already gone */ }
+        if (!p.win.closed) p.win.close();
+      };
+      const endShow = () => { setPresent(null); setShowNotes(false); closePresenter(); if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {}); };
+      presentKey.current = (ev) => {
+        const n = deck()?.slides.length || 1;
+        if (['ArrowRight', 'ArrowDown', 'PageDown', ' ', 'Enter'].includes(ev.key)) { ev.preventDefault(); go(1); }
+        else if (['ArrowLeft', 'ArrowUp', 'PageUp', 'Backspace'].includes(ev.key)) { ev.preventDefault(); go(-1); }
+        else if (ev.key === 'Home') jump(0);
+        else if (ev.key === 'End') jump(n - 1);
+        else if (ev.key === 'n' || ev.key === 'N') setShowNotes((v) => !v);
+        else if ((ev.key === 'f' || ev.key === 'F') && !document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => {});
+        else if (ev.key === 'Escape') { ev.preventDefault(); ev.stopImmediatePropagation(); endShow(); }
+      };
       useEffect(() => {
         if (present === null) return undefined;
-        const n = deck()?.slides.length || 1;
-        const key = (ev) => {
-          if (['ArrowRight', 'ArrowDown', 'PageDown', ' ', 'Enter'].includes(ev.key)) { ev.preventDefault(); setPresent((p) => Math.min(n - 1, p + 1)); }
-          else if (['ArrowLeft', 'ArrowUp', 'PageUp', 'Backspace'].includes(ev.key)) { ev.preventDefault(); setPresent((p) => Math.max(0, p - 1)); }
-          else if (ev.key === 'Home') setPresent(0);
-          else if (ev.key === 'End') setPresent(n - 1);
-          else if (ev.key === 'Escape') { ev.preventDefault(); ev.stopImmediatePropagation(); setPresent(null); }
-        };
-        const off = () => { if (!document.fullscreenElement) setPresent(null); };
+        const key = (ev) => presentKey.current?.(ev);
+        // Leaving full screen ends a show that started in it; with the presenter view the show goes on.
+        const off = () => { setFull(Boolean(document.fullscreenElement)); if (!document.fullscreenElement && !presRef.current) endShow(); };
         window.addEventListener('keydown', key, true); document.addEventListener('fullscreenchange', off);
         return () => { window.removeEventListener('keydown', key, true); document.removeEventListener('fullscreenchange', off); };
       }, [present !== null]);
-      const startShow = (from) => { setSel(null); setEditing(null); setPresent(from); document.documentElement.requestFullscreen?.().catch(() => {}); };
-      const endShow = () => { setPresent(null); if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {}); };
+      useEffect(() => () => closePresenter(), []);
+      const startShow = (from) => { setSel(null); setEditing(null); setPop(null); setPresent({i: from, step: 0, dir: 0}); document.documentElement.requestFullscreen?.().catch(() => {}); };
+      // The presenter view: a window of its own for the notes, the next slide and the time; this window shows the slides.
+      const startPresenter = (from) => {
+        setPop(null);
+        closePresenter();
+        const win = createRoot ? window.open('', 'vxs-presenter', 'popup=yes,width=1120,height=720') : null;
+        if (!win) { setError('The presenter view opens in a new window: allow pop-ups for Vertex, then try again.'); return; }
+        const d = win.document;
+        d.title = 'Presenter view';
+        d.body.textContent = '';
+        const st = d.createElement('style'); st.textContent = SLIDES_CSS + PRESENTER_CSS; d.head.appendChild(st);
+        const host = d.createElement('div'); d.body.appendChild(host);
+        presRef.current = {win, root: createRoot(host), started: Date.now()};
+        win.addEventListener('keydown', (ev) => presentKey.current?.(ev));
+        win.addEventListener('pagehide', () => { if (presRef.current?.win === win) presRef.current = null; });
+        setSel(null); setEditing(null); setPresent({i: from, step: 0, dir: 0});
+      };
+      // The presenter view follows the show.
+      useEffect(() => {
+        const p = presRef.current;
+        if (!p || present === null || !deck()?.slides.length) return;
+        p.root.render(h(PresenterConsole, {win: p.win, deck: deck(), look: lookOf(deck().theme, state?.designSystem ?? deck().system), charts: state?.charts, at: present, started: p.started, onGo: go, onEnd: endShow}));
+      });
 
       if (error && !state) return h(ArtifactShell, {onClose, embedded, title: 'Slides', type: 'slides', label: 'Slides'}, h('div', {className: 'vxa-note', role: 'alert'}, error));
       if (!state?.deck || !deck()) return h(ArtifactShell, {onClose, embedded, title: 'Slides', type: 'slides', label: 'Slides'}, h('div', {className: 'vxa-note'}, 'Loading\u2026'));
@@ -5286,6 +5460,7 @@ window.__ModuleLoader__.load({
       const s = slides[curIndex] || slides[0] || null;
       const theme = shown.theme;
       const look = lookOf(theme, preview ? preview.deck.system : (state.designSystem ?? deck().system));
+      const sl = slideLookOf(look, s);
       const canEdit = !preview;
       const e = canEdit ? elOf(sel) : null;
       const comments = state.comments || [];
@@ -5295,18 +5470,27 @@ window.__ModuleLoader__.load({
       const hotEl = active ? comments.find((c) => c.id === active)?.element : null;
 
       if (present !== null && deck().slides.length) {
-        const ps = deck().slides[present] || deck().slides[0];
-        const k = Math.min(window.innerWidth / 1600, window.innerHeight / 900);
-        return h('div', {className: 'vxs-show', role: 'dialog', 'aria-label': 'Presenting', 'data-testid': 'slides-present', onClick: () => setPresent((p) => Math.min(deck().slides.length - 1, p + 1))},
-          h(SlideView, {slide: ps, look, charts: state.charts, scale: k, live: true}),
-          h('span', {className: 'vxs-count'}, (present + 1) + ' / ' + deck().slides.length),
+        const all = deck().slides; const ps = all[present.i] || all[0];
+        const W = deckWOf(deck()); const count = buildSteps(ps).count;
+        const k = Math.min(window.innerWidth / W, window.innerHeight / 900);
+        return h('div', {className: 'vxs-show', role: 'dialog', 'aria-label': 'Presenting', 'data-testid': 'slides-present', 'data-slide': present.i + 1, 'data-step': present.step, onClick: () => go(1)},
+          h('div', {key: ps.id, className: ps.transition && present.dir ? 'vxs-t-' + ps.transition + (present.dir < 0 ? ' back' : '') : undefined, 'data-testid': 'slides-present-slide'},
+            h(SlideView, {slide: ps, look, charts: state.charts, scale: k, width: W, live: true, step: count ? present.step : undefined})),
+          showNotes ? h('div', {className: 'vxs-shownotes', 'data-testid': 'slides-present-notes', onClick: (ev) => ev.stopPropagation()}, ps.notes || 'No notes for this slide.') : null,
+          h('span', {className: 'vxs-count'}, (present.i + 1) + ' / ' + all.length),
+          !document.fullscreenElement ? h('button', {type: 'button', className: 'vxs-x fs', onClick: (ev) => { ev.stopPropagation(); document.documentElement.requestFullscreen?.().catch(() => {}); }}, 'Full screen') : null,
           h('button', {type: 'button', className: 'vxs-x', onClick: (ev) => { ev.stopPropagation(); endShow(); }}, 'Exit'));
       }
 
       const popEl = pop ? h('div', {className: 'vxs-pop', style: {position: 'fixed', left: Math.max(8, Math.min(pop.x, window.innerWidth - 380)), top: pop.y, transform: pop.up ? 'translateY(-100%)' : undefined}, role: 'menu', onClick: (ev) => ev.stopPropagation(), onPointerDown: (ev) => ev.stopPropagation()},
         pop.kind === 'layout' ? LAYOUT_NAMES.map(([l, label]) => h('button', {key: l, type: 'button', role: 'menuitem', 'data-testid': 'slides-layout-' + l, onClick: () => insertSlide(reid(state.templates?.[l] || {layout: l, elements: [], notes: ''}), s?.id)}, label))
-          : pop.kind === 'theme' ? Object.values(state.themes || {}).map((t) => h('button', {key: t.name, type: 'button', role: 'menuitemradio', 'aria-checked': theme.name === t.name, onClick: () => setTheme(t.name)},
-            h('span', {className: 'vxs-sw', style: {background: t.bg}}), h('span', {className: 'vxs-sw', style: {background: t.accent}}), (theme.name === t.name ? '\u2713 ' : '') + t.name[0].toUpperCase() + t.name.slice(1)))
+          : pop.kind === 'theme' ? [...Object.values(state.themes || {}).map((t) => h('button', {key: t.name, type: 'button', role: 'menuitemradio', 'aria-checked': theme.name === t.name, 'data-testid': 'slides-theme-' + t.name, onClick: () => setTheme(t.name)},
+            h('span', {className: 'vxs-sw', style: {background: t.bg}}), h('span', {className: 'vxs-sw', style: {background: t.accent}}), h('span', {style: {fontFamily: SFONTS[t.heading || t.font]}}, (theme.name === t.name ? '\u2713 ' : '') + t.name[0].toUpperCase() + t.name.slice(1)))),
+            h('hr', {key: 'hr'}), h('small', {key: 'sz'}, 'Slide size'),
+            ...[['16:9', 'Widescreen 16:9'], ['4:3', 'Standard 4:3']].map(([z, label]) => h('button', {key: z, type: 'button', role: 'menuitemradio', 'aria-checked': (deck().size || '16:9') === z, 'data-testid': 'slides-size-' + z.replace(':', 'x'), onClick: () => setSize(z)}, ((deck().size || '16:9') === z ? '\u2713 ' : '') + label))]
+          : pop.kind === 'download' ? [h('button', {key: 'pptx', type: 'button', role: 'menuitem', 'data-testid': 'slides-download-pptx', onClick: () => download('pptx')}, 'PowerPoint (.pptx)'), h('button', {key: 'pdf', type: 'button', role: 'menuitem', 'data-testid': 'slides-download-pdf', onClick: () => download('pdf')}, 'PDF')]
+          : pop.kind === 'present' ? [h('button', {key: 'here', type: 'button', role: 'menuitem', onClick: () => startShow(curIndex)}, 'From this slide'), h('button', {key: 'start', type: 'button', role: 'menuitem', onClick: () => startShow(0)}, 'From the start'),
+            h('button', {key: 'pv', type: 'button', role: 'menuitem', 'data-testid': 'slides-presenter-btn', onClick: () => startPresenter(curIndex)}, 'Presenter view'), h('small', {key: 'pvh'}, 'Notes, next slide and time in a new window')]
           : pop.kind === 'image' ? [h('button', {key: 'u', type: 'button', role: 'menuitem', onClick: () => { setPop(null); fileRef.current?.click(); }}, 'Upload an image\u2026'), h('button', {key: 'l', type: 'button', role: 'menuitem', onClick: imageLink}, 'From a link\u2026')]
           : pop.kind === 'shape' ? [...[['rect', 'Rectangle'], ['round', 'Rounded rectangle'], ['ellipse', 'Ellipse'], ['line', 'Line'], ['arrow', 'Arrow']].map(([k2, label]) => h('button', {key: k2, type: 'button', role: 'menuitem', 'data-testid': 'slides-shape-' + k2, onClick: () => addShape(k2)}, label)),
             h('button', {key: 'chart', type: 'button', role: 'menuitem', onClick: addChart}, 'Chart')]
@@ -5320,11 +5504,18 @@ window.__ModuleLoader__.load({
           h('select', {key: 'size', value: e.style.size || 32, 'aria-label': 'Font size', onChange: (ev) => styleSel({size: Number(ev.target.value)})}, [...new Set([...SIZES, e.style.size || 32])].sort((x, y) => x - y).map((n) => h('option', {key: n, value: n}, n))),
           h('button', {key: 'b', type: 'button', 'aria-pressed': Boolean(e.style.bold), title: 'Bold', onClick: () => styleSel({bold: e.style.bold ? undefined : true})}, h('b', null, 'B')),
           h('button', {key: 'i', type: 'button', 'aria-pressed': Boolean(e.style.italic), title: 'Italic', onClick: () => styleSel({italic: e.style.italic ? undefined : true})}, h('i', null, 'I')),
-          h('input', {key: 'c', type: 'color', title: 'Text colour', value: hex6(e.style.color || look.fg), onChange: (ev) => styleSel({color: ev.target.value})}),
+          h('input', {key: 'c', type: 'color', title: 'Text colour', value: hex6(textColorOf(e, sl) || sl.fg), onChange: (ev) => styleSel({color: ev.target.value})}),
           h('button', {key: 'al', type: 'button', title: 'Align', onClick: () => styleSel({align: ({left: 'center', center: 'right', right: 'left'})[e.style.align || 'left']})}, ({left: '\u2261 Left', center: '\u2261 Center', right: '\u2261 Right'})[e.style.align || 'left']),
           e.kind === 'text' ? h('button', {key: 'li', type: 'button', 'aria-pressed': Boolean(e.style.list), title: 'Bullets', onClick: () => styleSel({list: e.style.list === 'bullet' ? 'number' : e.style.list === 'number' ? undefined : 'bullet'})}, e.style.list === 'number' ? '1. List' : '\u2022 List') : null,
         ] : null,
-        e && (e.kind === 'shape' || e.kind === 'text') ? h('input', {type: 'color', title: e.kind === 'shape' ? 'Colour' : 'Fill', value: hex6(fillOf(e.style.fill, look) || (e.kind === 'shape' ? look.accent : '#ffffff')), onChange: (ev) => styleSel({fill: ev.target.value})}) : null,
+        e && (e.kind === 'shape' || e.kind === 'text') ? h('input', {type: 'color', title: e.kind === 'shape' ? 'Colour' : 'Fill', value: hex6(fillOf(e.style.fill, sl) || (e.kind === 'shape' ? sl.accent : '#ffffff')), onChange: (ev) => styleSel({fill: ev.target.value})}) : null,
+        !e && s && canEdit ? [
+          h('span', {key: 'sl', className: 'vxs-sl'}, 'Slide'),
+          h('select', {key: 'bg', value: s.bg && !BG_NAMES.some(([v]) => v === s.bg) ? 'own' : s.bg || 'default', 'aria-label': 'Slide background', title: 'Slide background', 'data-testid': 'slides-bg', onChange: (ev) => setSlideProps({bg: ev.target.value})},
+            BG_NAMES.map(([v, label]) => h('option', {key: v, value: v}, label)), s.bg && !BG_NAMES.some(([v]) => v === s.bg) ? h('option', {key: 'own', value: 'own', disabled: true}, 'Own colour') : null),
+          h('select', {key: 'tr', value: s.transition || 'none', 'aria-label': 'Transition', title: 'Transition into this slide when presenting', 'data-testid': 'slides-transition', onChange: (ev) => setSlideProps({transition: ev.target.value})},
+            TRANSITION_NAMES.map(([v, label]) => h('option', {key: v, value: v}, label))),
+          h('button', {key: 'bd', type: 'button', 'aria-pressed': Boolean(s.build), title: 'When presenting, show the elements and list lines one click at a time', 'data-testid': 'slides-build', onClick: () => setSlideProps({build: !s.build})}, 'Step by step')] : null,
         e && e.kind === 'shape' && look.system ? [h('button', {key: 'fp', type: 'button', title: 'Primary colour of the design system', onClick: () => styleSel({fill: 'primary'})}, h('span', {className: 'vxs-sw', style: {background: look.primary}})), h('button', {key: 'fa', type: 'button', title: 'Accent colour of the design system', onClick: () => styleSel({fill: 'accent'})}, h('span', {className: 'vxs-sw', style: {background: look.accent}}))] : null,
         e && e.kind === 'table' ? [
           h('button', {key: 'r+', type: 'button', title: 'Add a row', onClick: () => tableAct('row+')}, '+ Row'), h('button', {key: 'r-', type: 'button', title: 'Remove the last row', onClick: () => tableAct('row-')}, '\u2212 Row'),
@@ -5344,6 +5535,7 @@ window.__ModuleLoader__.load({
         h('button', {type: 'button', disabled: !canEdit, onClick: (ev) => popAt(ev, 'theme'), 'data-testid': 'slides-theme', title: look.system ? 'The design system draws the slides; the theme shows when there is none' : 'Theme'}, h('span', {className: 'vxs-sw', style: {background: theme.accent}}), 'Theme'),
         h('button', {type: 'button', 'aria-pressed': side, onClick: () => setSide((v) => !v), 'data-testid': 'slides-comments', title: 'Comments'}, ICON(SICONS.comment), String(comments.filter((c) => !c.resolved).length)),
         h('button', {type: 'button', disabled: !slides.length, onClick: () => startShow(curIndex), 'data-testid': 'slides-present-btn'}, '\u25b6 Present'),
+        h('button', {type: 'button', disabled: !slides.length, title: 'More ways to present', 'aria-label': 'More ways to present', 'aria-haspopup': 'menu', 'aria-expanded': pop?.kind === 'present', 'data-testid': 'slides-present-more', style: {minWidth: 22, padding: '0 4px', marginLeft: -4}, onClick: (ev) => popAt(ev, 'present')}, '\u25be'),
         h('input', {ref: fileRef, type: 'file', accept: 'image/png,image/jpeg,image/gif,image/webp', hidden: true, onChange: (ev) => { void addImage(ev.target.files?.[0]); ev.target.value = ''; }}));
 
       const strip = h('div', {className: 'vxs-strip', 'aria-label': 'Slides', 'data-testid': 'slides-strip'},
@@ -5354,7 +5546,7 @@ window.__ModuleLoader__.load({
           onDragEnd: () => { dragSlide.current = null; setDropAt(null); },
           onDrop: (ev) => { ev.preventDefault(); if (dragSlide.current != null && dropAt != null) moveSlide(dragSlide.current, dropAt); dragSlide.current = null; setDropAt(null); }},
           h('span', null, i + 1),
-          h('div', {className: 'vxs-mini'}, h(SlideView, {slide: x, look, charts: state.charts, scale: (window.innerWidth <= 760 ? 74 : 132) / 1600})),
+          h('div', {className: 'vxs-mini'}, h(SlideView, {slide: x, look, charts: state.charts, width: DW, scale: (window.innerWidth <= 760 ? 74 : 132) / DW})),
           openOn(x.id) ? h('i', null, openOn(x.id)) : null,
           canEdit ? h('div', {className: 'vxs-act', onClick: (ev) => ev.stopPropagation()},
             h('button', {type: 'button', title: 'Duplicate', onClick: () => insertSlide(reid(x), x.id)}, '\u29c9'),
@@ -5409,6 +5601,7 @@ window.__ModuleLoader__.load({
           h('span', {key: 'st', className: 'vxd-status vxa-wide', 'aria-live': 'polite'}, waiting && !waiting.commentId ? 'Vertex is editing\u2026' : saving),
           state.sessionId && openChat ? h('button', {key: 'chat', type: 'button', className: 'vxa-btn vxa-wide', title: 'Open the chat that works on this deck', onClick: () => openChat(state.sessionId)}, 'Chat') : null,
           h('button', {key: 'hist', type: 'button', className: 'vxa-btn', 'aria-expanded': history, title: 'Version history', 'data-testid': 'slides-history', onClick: () => setHistory((v) => !v)}, '\u21ba ' + a.version),
+          slides.length ? h('button', {key: 'dl', type: 'button', className: 'vxa-btn', 'aria-haspopup': 'menu', 'aria-expanded': pop?.kind === 'download', title: 'Download as PowerPoint or PDF', 'data-testid': 'slides-download', onClick: (ev) => popAt(ev, 'download')}, 'Download') : null,
           h('button', {key: 'share', type: 'button', className: 'vxa-btn', 'aria-expanded': sharing, onClick: () => setSharing((v) => !v)}, 'Share'),
         ]},
         sharing ? h(SharePanel, {item: a, onClose: () => setSharing(false)}) : null,
@@ -5426,7 +5619,7 @@ window.__ModuleLoader__.load({
             empty || !rail ? null : strip,
             h('div', {className: 'vxs-center'},
               h('div', {className: 'vxs-stage bar', ref: stageRef, 'data-testid': 'slides-stage', onPointerDown: () => { stopEdit(); setSel(null); }},
-                empty ? emptyStage : s ? h(SlideView, {slide: s, look, charts: state.charts, scale, editable: canEdit, sel, hot: hotEl, editing,
+                empty ? emptyStage : s ? h(SlideView, {slide: s, look, charts: state.charts, scale, width: DW, editable: canEdit, sel, hot: hotEl, editing,
                   onDown, onEdit: (eid) => { setSel(eid); setEditing(eid); },
                   onText: (eid, html) => { setEditing(null); const x = elOf(eid); if (x && x.text !== html) setEl({...x, text: html}); else rerender(); },
                   onRows: (eid, rows) => { setEditing(null); const x = elOf(eid); if (x && JSON.stringify(x.rows) !== JSON.stringify(rows)) setEl({...x, rows}); else rerender(); },
@@ -5456,8 +5649,9 @@ window.__ModuleLoader__.load({
       const p = item.preview;
       if (!p?.theme) return h('div', {className: 'vxs-card', style: {background: '#fff'}});
       const pc = (v, of) => (v / of * 100) + '%';
-      return h('div', {className: 'vxs-card', style: {background: p.theme.bg, color: p.theme.fg, fontFamily: SFONTS[p.theme.font] || SFONTS.sans}},
-        (p.elements || []).map((e, i) => h('div', {key: i, style: {left: pc(e.x, 1600), top: pc(e.y, 900), width: pc(e.w, 1600), height: pc(e.h, 900), fontSize: ((e.size || 32) / 16) + 'cqw', fontWeight: e.bold ? 700 : 400, textAlign: e.align || 'left', color: e.color || undefined,
+      const W = p.size === '4:3' ? 1200 : 1600;
+      return h('div', {className: 'vxs-card', style: {background: p.theme.bg, color: p.theme.fg, fontFamily: SFONTS[p.theme.font] || SFONTS.sans, ...(W === 1200 ? {aspectRatio: '4/3', left: '22%', right: '22%'} : {})}},
+        (p.elements || []).map((e, i) => h('div', {key: i, style: {left: pc(e.x, W), top: pc(e.y, 900), width: pc(e.w, W), height: pc(e.h, 900), fontSize: ((e.size || 32) / (W / 100)) + 'cqw', fontWeight: e.bold ? 700 : 400, textAlign: e.align || 'left', color: e.color || undefined,
           background: e.k === 'shape' ? (e.shape === 'arrow' ? undefined : e.fill || p.theme.accent) : e.k === 'image' ? 'rgba(128,128,128,.25)' : e.k === 'video' ? '#111' : e.k === 'chart' || e.k === 'table' ? 'rgba(128,128,128,.12)' : (e.fill || undefined), borderRadius: e.shape === 'ellipse' ? '50%' : undefined, padding: e.k === 'text' ? '.3cqw .5cqw' : 0, boxSizing: 'border-box'}},
           e.k === 'chart' ? '\u2581\u2583\u2585\u2587' : e.k === 'shape' && e.shape === 'arrow' ? h('svg', {viewBox: '0 0 10 10', preserveAspectRatio: 'none', style: {width: '100%', height: '100%'}}, h('path', {d: 'M0 5H8M7 2L10 5L7 8', stroke: e.fill || p.theme.accent, fill: 'none'})) : e.list && e.t ? e.t.split('\n').map((l) => '\u2022 ' + l).join('\n') : e.t || '')),
         p.count > 1 ? h('div', {style: {right: '2%', bottom: '3%', fontSize: '3cqw', opacity: 0.5}}, p.count + ' slides') : null);
