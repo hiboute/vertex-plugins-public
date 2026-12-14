@@ -1,6 +1,6 @@
 ---
 name: artifact-slides
-description: How to design a Vertex Slides deck with the slides tool, from the story and the outline to layouts, type sizes, colour, contrast, the vertical space on a slide, charts, speaker notes, click steps and the checks, so a deck reads clearly on a projector and downloads cleanly as PowerPoint or PDF.
+description: How to design a Vertex Slides deck with the slides tool, in a theme or drawn by an uploaded design system (HTML slides with its classes, fonts, logo and backgrounds), from the story and the outline to layouts, type sizes, colour, contrast, the vertical space on a slide, charts, speaker notes, click steps and the checks, so a deck reads clearly on a projector and downloads cleanly as PowerPoint or PDF.
 ---
 # Designing a Vertex Slides deck
 
@@ -59,7 +59,7 @@ Text that does not fit is never fixed by making it smaller than 24; cut words or
 
 ## 5. Colour, backgrounds and contrast
 
-- Pick a theme that suits the subject: `paper` (warm paper, serif headings) for stories and reports, `slate` (cool grey, grotesk) for business and data, `midnight` (dark, amber accent) for talks in dark rooms, `studio` (rounded, violet) for product and design, `light` or `dark` when nothing else fits; `warm`, `ocean`, `forest`, `mono` exist too. A design system picked for the project overrides the theme's colours and fonts; then use its colours.
+- Pick a theme that suits the subject: `paper` (warm paper, serif headings) for stories and reports, `slate` (cool grey, grotesk) for business and data, `midnight` (dark, amber accent) for talks in dark rooms, `studio` (rounded, violet) for product and design, `light` or `dark` when nothing else fits; `warm`, `ocean`, `forest`, `mono` exist too. When the deck has a design system, the theme does not apply: write the slides in HTML (section 12).
 - One accent colour, used for one thing per slide: the key number, the series that matters, the bar that carries the point. Everything else stays in the text colour or muted.
 - Rhythm with backgrounds: `<!-- bg: invert -->` (dark on a light theme, light on a dark one) for the cover, section slides and the closing slide; `<!-- bg: accent -->` for at most one or two statement slides (a quote, a single big claim); `<!-- bg: muted -->` to set apart an appendix or a reference table. Most slides keep the theme background.
 - Contrast: body text needs 4.5:1 against its background, text of 44 and up 3:1. Slide backgrounds pick readable text colours for you; if you set colours by hand (style color or fill), the checks report weak contrast.
@@ -111,3 +111,18 @@ Text that does not fit is never fixed by making it smaller than 24; cut words or
 4. Is the accent used for one thing per slide, and do backgrounds follow a rhythm (cover and close inverted, at most one or two accent slides)?
 5. Are all numbers, names and quotes from the person or from verified sources?
 6. Do notes exist where the person will present?
+7. In a design system deck: is every slide drawn with the system's classes, the frame set once, and are the checks empty?
+
+## 12. Decks in a design system: HTML slides
+
+When the deck has a design system (`slides read` shows `designSystem`, or the person picked one), its slides are HTML drawn by the system itself, not Markdown: its CSS, fonts, logo, backgrounds and components then look exactly as the system designed them, on screen, when presenting and in the PowerPoint and PDF downloads.
+
+1. Read the system: `design_system read <id> README.md` (its rules, voice and slide order), then `slides read`: `designSystem.html` lists its canvas (the size of a slide in px), its components with their HTML examples, and its pictures (logo, backgrounds, imagery). Open a component's `README.md` or `components/bundle.css` when you need a class the examples do not show.
+2. Set the frame once with `set_frame {frame}`: the HTML every slide shares, such as the system's stage or ground and its footer with the logo. Put `{{slide}}` where each slide goes; `{{nn}}`, `{{n}}`, `{{count}}` and `{{title}}` are filled in (`{{nn}} / {{count}}` is a slide counter).
+3. Add the slides with `insert_slide {html}` (several `<section>`s at once is fine) or change one with `replace_slide {slide, html}`. Each slide is one `<section>` with the system's slide class; inside it, copy the system's markup (eyebrow, title, cards, panels, tables, closing slide) and replace only the words. The slide on show gets the classes `active current` for you.
+4. Name the system's files as `ds:<path>`, for example `<img src="ds:assets/Logos/logo.svg" alt="Logo">` or `style="background-image:url(ds:assets/Backgrounds/ground.png)"`; never invent a path that the file list does not have.
+5. Write CSS only for what the system lacks, once, with `set_css {css}`; never restyle what it already draws. No `<script>`: slides are static, and the system's JavaScript does not run.
+6. Speaker notes go in an `<aside>` as the last child of the `<section>`.
+7. Read the checks after each edit: a missing file, too many words, text that runs past the slide or is cut off in its box (measured in the editor). Fix them with `replace_slide`.
+
+Keep to the rest of this guide for the story, one idea a slide, titles that state a point and the notes; the system decides colours, type and spacing.

@@ -747,7 +747,8 @@ export function createDesignSystems({home = process.env.DSH_HOME ?? join(homedir
         'content-type': mime + (/^text\/|json|svg/.test(mime) ? '; charset=utf-8' : ''),
         'content-disposition': (url.searchParams.get('download') === '1' ? 'attachment' : 'inline') + '; filename="file"; filename*=UTF-8\'\'' + encodeURIComponent(name),
         'content-security-policy': active ? SANDBOX_CSP : "sandbox; default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; frame-ancestors 'self'",
-        'x-content-type-options': 'nosniff', 'cache-control': 'no-store', 'referrer-policy': 'no-referrer'}});
+        // A deck's slides name the file with the system's version (v): it can be kept until the system changes.
+        'x-content-type-options': 'nosniff', 'cache-control': url.searchParams.get('v') ? 'private, max-age=86400' : 'no-store', 'referrer-policy': 'no-referrer'}});
     });
     route('/api/artifacts/design-systems/export', ['GET'], async (_r, url) => {
       const out = await exportZip(url.searchParams.get('id') ?? '');
@@ -831,7 +832,8 @@ export function createDesignSystems({home = process.env.DSH_HOME ?? join(homedir
         if (args.action === 'create') return {system: await create({name: args.name, from: args.from ? String(args.from) : ''})};
         if (args.action === 'use') {
           if (!useFor) throw new Error('Not available here.');
-          return {meta: await useFor(String(args.artifact ?? ''), id)};
+          const {next, ...meta} = (await useFor(String(args.artifact ?? ''), id)) ?? {};
+          return next ? {meta, next} : {meta};
         }
         throw new Error('Use list, get, read, write, tokens, check, create or use.');
       },

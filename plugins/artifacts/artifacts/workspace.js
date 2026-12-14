@@ -13,7 +13,8 @@
  *
  * and the agent tool `design_system` (design-systems.js; its `use` action sets an artifact's system here).
  */
-import { createDesignSystems } from './design-systems.js';
+import { createDesignSystems, mimeOf } from './design-systems.js';
+import { canvasOf, htmlExamples, systemCssFile } from './kinds/slides-html.js';
 import { readXlsx, xmlText } from './xlsx.js';
 import { readZip } from './zip.js';
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
@@ -102,7 +103,40 @@ export function createWorkspace({service, optional, docs, home = process.env.DSH
     const read = async (path) => { try { return (await ds.readFile(m.designSystem, path)).toString('utf8'); } catch { return ''; } };
     return [await read('tokens.css'), await read('components/bundle.css')].filter(Boolean).join('\n');
   }
-  const systemLine = (sys) => sys ? ' Use its design system "' + sys.name + '" (design_system get ' + sys.id + ', and read its README.md and components): colours ' + Object.entries(sys.colors).map(([k, v]) => k + ' ' + v).join(', ') + '; fonts ' + sys.fonts.heading + ' / ' + sys.fonts.body + '; corner radius ' + sys.radius + '.' : '';
+  /**
+   * What a deck needs to draw HTML slides in an artifact's design system (slides-html.js), or null:
+   * {id, name, version, css (tokens.css then components/bundle.css, relative url()s as ds: paths),
+   * canvas {w, h}, files (every path), components [{name, summary, html: [examples]}], assets
+   * [{group, paths}]}. Cached by the system's update time.
+   */
+  async function designSystemKit(id, size) {
+    const m = await metaOf(id);
+    if (!m.designSystem) return null;
+    let it;
+    try { it = await ds.item(m.designSystem); } catch { return null; }
+    const key = m.designSystem + '|' + (it.system.updatedAt ?? 'builtin') + '|' + (size ?? '');
+    if (kitCache.has(key)) return kitCache.get(key);
+    const read = async (path) => { try { return (await ds.readFile(m.designSystem, path)).toString('utf8'); } catch { return ''; } };
+    const css = [systemCssFile(await read('tokens.css'), ''), systemCssFile(await read('components/bundle.css'), 'components/')].filter(Boolean).join('\n');
+    let tokens = {};
+    try { tokens = JSON.parse(await read('tokens.json') || '{}'); } catch { tokens = {}; }
+    const kit = {id: m.designSystem, name: it.system.name, version: it.system.updatedAt ?? 'builtin', css, canvas: canvasOf(tokens, size),
+      files: it.files.map((f) => f.path).filter((p) => p !== 'manifest.json'),
+      components: it.components.map((c) => ({name: c.name, summary: oneLine(c.summary, 200), html: htmlExamples(c.readme)})),
+      assets: it.assets.map((a) => ({group: a.group, paths: a.files.map((f) => f.path).filter((p) => /\.(png|jpe?g|gif|webp|svg)$/i.test(p))})).filter((a) => a.paths.length)};
+    if (kitCache.size > 20) kitCache.clear();
+    kitCache.set(key, kit);
+    return kit;
+  }
+  const kitCache = new Map();
+  /** A design system file's bytes and type (a deck's export and page inline them). */
+  async function designSystemFile(systemId, path) {
+    const bytes = await ds.readFile(systemId, path);
+    return {bytes, mime: mimeOf(path)};
+  }
+  const systemLine = (sys, type) => !sys ? ''
+    : type === 'slides' ? ' Use its design system "' + sys.name + '" (design_system ' + sys.id + '): read its README.md, then write the slides in HTML with its classes (slides read gives its canvas, components and pictures), not Markdown.'
+      : ' Use its design system "' + sys.name + '" (design_system get ' + sys.id + ', and read its README.md and components): colours ' + Object.entries(sys.colors).map(([k, v]) => k + ' ' + v).join(', ') + '; fonts ' + sys.fonts.heading + ' / ' + sys.fonts.body + '; corner radius ' + sys.radius + '.';
   const intro = (view) => 'the ' + KIND_NAMES[view.type] + ' "' + oneLine(view.title, 120) + '" (id ' + view.id + ', edit it with the ' + KIND_TOOLS[view.type] + ' tool)';
 
   async function runningOf(sessionId) {
@@ -147,7 +181,7 @@ export function createWorkspace({service, optional, docs, home = process.env.DSH
       const text = String(input.text ?? '').trim().slice(0, 8000);
       if (!text) throw bad('Write what to change.');
       const where = input.context ? ' The person is looking at: ' + oneLine(input.context, 600) + '.' : '';
-      const asked = await docs.ask(view, '[' + (KIND_NAMES[view.type] ?? 'artifact') + ' request] The person asks you to change ' + intro(view) + '.' + where + systemLine(await designSystemOf(view.id)) + ' Read it first, then make the change with its tool. Their words: ' + text);
+      const asked = await docs.ask(view, '[' + (KIND_NAMES[view.type] ?? 'artifact') + ' request] The person asks you to change ' + intro(view) + '.' + where + systemLine(await designSystemOf(view.id), view.type) + ' Read it first, then make the change with its tool. Their words: ' + text);
       return {asked: true, sessionId: asked.sessionId};
     });
     route('/api/artifacts/start', ['POST'], async (request) => {
@@ -164,7 +198,7 @@ export function createWorkspace({service, optional, docs, home = process.env.DSH
       const path = join(dir, name);
       await writeFile(path, bytes, {mode: 0o600});
       const extra = String(input.text ?? '').trim().slice(0, 4000);
-      const asked = await docs.ask(view, '[Start from a file] The person started ' + intro(view) + ' from the file "' + name + '". Build the ' + KIND_NAMES[view.type] + ' from its content, below.' + systemLine(await designSystemOf(view.id)) + (extra ? ' They add: ' + extra : '') + '\n\n--- ' + name + ' ---\n' + content + '\n--- end of ' + name + ' ---');
+      const asked = await docs.ask(view, '[Start from a file] The person started ' + intro(view) + ' from the file "' + name + '". Build the ' + KIND_NAMES[view.type] + ' from its content, below.' + systemLine(await designSystemOf(view.id), view.type) + (extra ? ' They add: ' + extra : '') + '\n\n--- ' + name + ' ---\n' + content + '\n--- end of ' + name + ' ---');
       return {asked: true, sessionId: asked.sessionId, path};
     });
     ds.routes(route, body);
@@ -183,8 +217,13 @@ export function createWorkspace({service, optional, docs, home = process.env.DSH
 
   /** The agent tool `design_system`; its `use` action sets an artifact's design system. */
   function tool() {
-    return ds.tool({useFor: async (artifact, id) => { const view = await editable(artifact); return setMeta(view.id, {designSystem: id}); }});
+    // A deck in a design system draws its slides in HTML with the system's classes (slides-html.js): the result says so.
+    return ds.tool({useFor: async (artifact, id) => {
+      const view = await editable(artifact);
+      const meta = await setMeta(view.id, {designSystem: id});
+      return view.type === 'slides' ? {...meta, next: 'Now write the slides in HTML drawn by this system: slides read ' + view.id + ' gives its canvas, components and pictures; set_frame once, then insert_slide or replace_slide with html.'} : meta;
+    }});
   }
 
-  return {routes, tool, designSystemOf, designSystemCss, designSystems: ds, ofSession};
+  return {routes, tool, designSystemOf, designSystemCss, designSystemKit, designSystemFile, designSystems: ds, ofSession};
 }

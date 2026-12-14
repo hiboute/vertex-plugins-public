@@ -222,11 +222,126 @@
     // the presenter view and the history preview draw this. width: 1600 (16:9) or 1200 (4:3). step:
     // presenting a slide built step by step, the click step shown (undefined shows everything).
     function SlideView({slide, look: deckLook, charts, scale, width = 1600, step, editable = false, live = false, sel = null, hot = null, editing = null, onDown, onEdit, onText, onRows, onBack}) {
+      if (slide.html) return h(HtmlSlide, {slide, ctx: deckLook.html, width: width * scale, height: 900 * scale, editable, editing: editing === slide.id, onEdit: () => onEdit?.(slide.id), onHtml: (html) => onText?.(slide.id, html)});
       const look = slideLookOf(deckLook, slide);
       const steps = step === undefined ? null : buildSteps(slide).map;
       return h('div', {className: 'vxs-frame', style: {width: width * scale, height: 900 * scale}},
         h('div', {className: 'vxs-slide' + (editable ? ' vxs-ed' : ''), style: {width, transform: 'scale(' + scale + ')', background: look.bg, color: look.fg, fontFamily: look.body, '--vxs-accent': look.accent}, onPointerDown: editable ? onBack : undefined},
           slide.elements.map((e) => h(SlideEl, {key: e.id, e, look, charts, editable, live, reveal: steps && steps[e.id] !== undefined ? {at: steps[e.id], step} : null, selected: sel === e.id, hot: hot === e.id, editing: editing === e.id, onDown, onEdit, onText: (html) => onText(e.id, html), onRows: (rows) => onRows?.(e.id, rows)}))));
+    }
+    // ------------------------------------------------ HTML slides (a deck drawn by its design system)
+    // A slide with `html` is one <section> drawn by the browser with the design system's CSS and fonts
+    // (kit.css), the deck's CSS and the frame around every slide (slides-html.js slideDocument, which
+    // this mirrors). It sits in a frame without scripts (sandbox), at the system's canvas size, scaled.
+    const HS_DS = /ds:([^\s'"()<>\\]+)/g;
+    const hsResolve = (text, to) => String(text ?? '').replace(HS_DS, (m, p) => to(p) ?? m);
+    const hsEsc = (v) => String(v).replace(/[&<>"]/g, (c) => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'})[c]);
+    const hsFramed = (frame, html, {n, count, title}) => (frame || '{{slide}}').replace(/\{\{nn\}\}/g, String(n).padStart(2, '0')).replace(/\{\{n\}\}/g, String(n)).replace(/\{\{count\}\}/g, String(count)).replace(/\{\{title\}\}/g, hsEsc(title || '')).replace('{{slide}}', () => html);
+    const hsShown = (html) => String(html ?? '').replace(/^<section\b([^>]*)>/i, (m, attrs) => (/\sclass\s*=\s*"/i.test(attrs)
+      ? '<section' + attrs.replace(/\sclass\s*=\s*"([^"]*)"/i, (_x, c) => ' class="' + [...new Set((c + ' active current').split(/\s+/).filter(Boolean))].join(' ') + '"') + '>'
+      : '<section class="active current"' + attrs + '>'));
+    const hsCanvas = (ctx) => ctx?.kit?.canvas || (ctx?.size === '4:3' ? {w: 1440, h: 1080} : {w: 1920, h: 1080});
+    function htmlSlideDoc(ctx, slide, to, extraHead = '') {
+      const {w, h: hh} = hsCanvas(ctx);
+      const n = (ctx?.index?.get(slide.id) ?? 0) + 1;
+      const body = hsFramed(ctx?.frame, hsShown(slide.html), {n, count: ctx?.count || 1, title: ctx?.title});
+      return '<!DOCTYPE html><html><head><meta charset="utf-8">'
+        + '<style>html,body{margin:0;padding:0;width:' + w + 'px;height:' + hh + 'px;overflow:hidden}body{position:relative;-webkit-font-smoothing:antialiased}[contenteditable]{outline:none}</style>'
+        + (ctx?.kit?.css ? '<style data-vx-system>' + hsResolve(ctx.kit.css, to) + '</style>' : '')
+        + (ctx?.css ? '<style data-vx-deck>' + hsResolve(ctx.css, to) + '</style>' : '')
+        + extraHead + '</head><body>' + hsResolve(body, to) + '</body></html>';
+    }
+    const hsUrl = (ctx) => (p) => (ctx?.kit?.base ? ctx.kit.base + encodeURIComponent(p) : null);
+    // What runs past the slide, or past the box that clips it: the agent's checks (POST /slides/measure).
+    function hsMeasure(doc, w, hh) {
+      const out = [];
+      const sec = doc.querySelector('section'); if (!sec) return out;
+      const text = (el) => (el.textContent || '').replace(/\s+/g, ' ').trim();
+      const win = doc.defaultView;
+      for (const el of [sec, ...sec.querySelectorAll('*')]) {
+        if (out.length >= 6) break;
+        const t = text(el); if (!t) continue;
+        const own = [...el.childNodes].some((c) => c.nodeType === 3 && c.textContent.trim());
+        const r = el.getBoundingClientRect();
+        if (own && r.width && (r.right > w + 2 || r.bottom > hh + 2)) { out.push('text runs past the slide: "' + t.slice(0, 60) + '"'); continue; }
+        const st = win.getComputedStyle(el);
+        if (/hidden|clip/.test(st.overflow + st.overflowY + st.overflowX) && (el.scrollHeight > el.clientHeight + 4 || el.scrollWidth > el.clientWidth + 4) && el !== sec) out.push('text is cut off in its box: "' + t.slice(0, 60) + '"');
+      }
+      return out;
+    }
+    function HtmlSlide({slide, ctx, width, height, editable = false, editing = false, onEdit, onHtml}) {
+      const canvas = hsCanvas(ctx);
+      const k = Math.min(width / canvas.w, height / canvas.h);
+      const ref = useRef(null);
+      const before = useRef(null);
+      const doc = useMemo(() => htmlSlideDoc(ctx, slide, hsUrl(ctx)), [slide.html, slide.id, ctx?.kit?.css, ctx?.kit?.base, ctx?.css, ctx?.frame, ctx?.count, ctx?.title, ctx?.index?.get(slide.id)]);
+      const measure = () => {
+        if (!ctx?.onMeasure) return;
+        const d = ref.current?.contentDocument; if (!d) return;
+        const run = () => { try { ctx.onMeasure(slide.id, hsMeasure(d, canvas.w, canvas.h)); } catch { /* the frame went away */ } };
+        if (d.fonts?.ready) d.fonts.ready.then(run, run); else run();
+      };
+      // Text edited in place: the section becomes editable; when editing ends, its markup is saved.
+      useEffect(() => {
+        const d = ref.current?.contentDocument; const sec = d?.querySelector('section');
+        if (!editing || !sec) return undefined;
+        before.current = {cls: sec.getAttribute('class')};
+        sec.setAttribute('contenteditable', 'true'); sec.focus();
+        return () => {
+          if (!sec.isConnected) return;
+          sec.removeAttribute('contenteditable');
+          const orig = String(slide.html).match(/^<section\b[^>]*\sclass\s*=\s*"([^"]*)"/i);
+          if (orig) sec.setAttribute('class', orig[1]); else sec.removeAttribute('class');
+          const html = sec.outerHTML;
+          sec.setAttribute('class', before.current?.cls || '');
+          onHtml?.(html);
+        };
+      }, [editing]);
+      return h('div', {className: 'vxs-frame', style: {width, height, background: '#000'}, 'data-testid': 'slides-html', 'data-slide-id': slide.id, onDoubleClick: editable && !editing ? (ev) => { ev.stopPropagation(); onEdit?.(); } : undefined, onPointerDown: editing ? (ev) => ev.stopPropagation() : undefined},
+        h('iframe', {ref, srcDoc: doc, sandbox: 'allow-same-origin', title: 'Slide ' + ((ctx?.index?.get(slide.id) ?? 0) + 1), tabIndex: -1, onLoad: measure,
+          style: {position: 'absolute', left: (width - canvas.w * k) / 2, top: (height - canvas.h * k) / 2, width: canvas.w, height: canvas.h, border: 0, transform: 'scale(' + k + ')', transformOrigin: '0 0', pointerEvents: editing ? 'auto' : 'none', background: '#fff'}}),
+        editable && !editing ? h('div', {style: {position: 'absolute', inset: 0}, title: 'Double click to edit the text'}) : null);
+    }
+    // The deck's look with what HTML slides need: the design system kit, the deck CSS and frame, numbering.
+    const withHtml = (look, d, kit, title, onMeasure) => (d?.slides?.some((x) => x.html)
+      ? {...look, html: {kit, css: d.css || '', frame: d.frame || '', size: d.size, count: d.slides.length, title, index: new Map(d.slides.map((x, i) => [x.id, i])), onMeasure}}
+      : look);
+    // Each HTML slide as a JPEG picture (the export): the document with its files inlined, drawn
+    // through an SVG foreignObject on a canvas. Null where the browser will not (Safari taints it).
+    const hsFiles = new Map();
+    async function hsDataUrl(url) {
+      if (!hsFiles.has(url)) hsFiles.set(url, (async () => {
+        const r = await fetch(url, {credentials: 'same-origin'}); if (!r.ok) return null;
+        const b = await r.blob();
+        return await new Promise((ok) => { const fr = new FileReader(); fr.onload = () => ok(String(fr.result)); fr.onerror = () => ok(null); fr.readAsDataURL(b); });
+      })().catch(() => null));
+      return hsFiles.get(url);
+    }
+    async function htmlSlidePictures(d, ctx, outW) {
+      const to = hsUrl(ctx);
+      const paths = new Set();
+      for (const t of [ctx?.kit?.css, d.css, d.frame, ...d.slides.map((x) => x.html)]) for (const m of String(t ?? '').matchAll(HS_DS)) paths.add(m[1]);
+      const data = {};
+      await Promise.all([...paths].map(async (p) => { const u = to(p); if (u) data[p] = await hsDataUrl(u); }));
+      const {w, h: hh} = hsCanvas(ctx);
+      const outH = Math.round(outW * hh / w);
+      const out = {};
+      for (const x of d.slides) {
+        if (!x.html) continue;
+        try {
+          const html = htmlSlideDoc(ctx, x, (p) => data[p] ?? null);
+          const dom = new DOMParser().parseFromString(html, 'text/html');
+          const xml = new XMLSerializer().serializeToString(dom.documentElement);
+          const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="' + w + '" height="' + hh + '"><foreignObject x="0" y="0" width="' + w + '" height="' + hh + '">' + xml + '</foreignObject></svg>';
+          const img = new Image();
+          await new Promise((ok, no) => { img.onload = ok; img.onerror = no; img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg); });
+          await new Promise((ok) => setTimeout(ok, 60));
+          const c = document.createElement('canvas'); c.width = outW; c.height = outH;
+          const g = c.getContext('2d'); g.fillStyle = '#ffffff'; g.fillRect(0, 0, outW, outH); g.drawImage(img, 0, 0, outW, outH);
+          out[x.id] = c.toDataURL('image/jpeg', 0.9);
+        } catch { return null; }
+      }
+      return out;
     }
     // The presenter view, in a window of its own: the time, the slide and step now, the next one, the notes.
     function PresenterConsole({win, deck, look, charts, at, started, onGo, onEnd}) {
@@ -354,14 +469,24 @@
         try {
           const d = await post('/slides/ops', {id, ops});
           stampRef.current = d.stamp;
-          if (!pending.current.size && !drag.current) { deckRef.current = structuredClone(d.deck); setState((s) => ({...s, artifact: d.artifact, deck: d.deck, charts: d.charts, stamp: d.stamp, designSystem: d.designSystem ?? null, templates: d.templates ?? s.templates})); setCur((c) => (d.deck.slides.some((x) => x.id === c) ? c : d.deck.slides[0]?.id ?? null)); }
-          else setState((s) => ({...s, artifact: d.artifact, charts: {...s.charts, ...d.charts}, stamp: d.stamp, designSystem: d.designSystem ?? null, templates: d.templates ?? s.templates}));
+          if (!pending.current.size && !drag.current) { deckRef.current = structuredClone(d.deck); setState((s) => ({...s, artifact: d.artifact, deck: d.deck, charts: d.charts, stamp: d.stamp, designSystem: d.designSystem ?? null, kit: d.kit ?? null, templates: d.templates ?? s.templates})); setCur((c) => (d.deck.slides.some((x) => x.id === c) ? c : d.deck.slides[0]?.id ?? null)); }
+          else setState((s) => ({...s, artifact: d.artifact, charts: {...s.charts, ...d.charts}, stamp: d.stamp, designSystem: d.designSystem ?? null, kit: d.kit ?? null, templates: d.templates ?? s.templates}));
           setSaving('Saved');
         } catch (e) { setSaving(''); setError(e.message); }
         inflight.current = false;
         if (pending.current.size) schedule();
       };
       const schedule = () => { clearTimeout(timer.current); timer.current = setTimeout(flush, 500); };
+      // What the HTML slides measured (text past the slide or its box), sent once per version for the agent's checks.
+      const measuredRef = useRef({revision: 0, slides: {}, timer: null});
+      const onMeasure = (slideId, issues) => {
+        const m = measuredRef.current; const rev = state?.artifact?.revision;
+        if (!rev || preview) return;
+        if (m.revision !== rev) { m.revision = rev; m.slides = {}; }
+        m.slides[slideId] = issues;
+        clearTimeout(m.timer);
+        m.timer = setTimeout(() => { post('/slides/measure', {id, revision: m.revision, slides: m.slides}).catch(() => {}); }, 1200);
+      };
       const queue = (op, key) => { pending.current.set(key || op.op + ':' + Math.random(), op); setSaving('Editing\u2026'); schedule(); rerender(); };
       useEffect(() => () => { if (pending.current.size) { const ops = [...pending.current.values()]; pending.current.clear(); post('/slides/ops', {id, ops}).catch(() => {}); } }, [id]);
       useEffect(() => {
@@ -417,6 +542,25 @@
       const download = async (format) => {
         setPop(null);
         await flush();
+        const d = preview ? preview.deck : deck();
+        if (d?.slides?.some((x) => x.html)) {
+          setSaving('Preparing the download\u2026');
+          try {
+            const ctx = withHtml({}, d, state.kit, state.artifact.title).html;
+            const pictures = await htmlSlidePictures(d, ctx, 1920);
+            if (pictures) {
+              const r = await fetch(API + '/slides/export', {method: 'POST', credentials: 'same-origin', headers: {'content-type': 'application/json', 'x-harness': '1'}, body: JSON.stringify({id, format, version: preview ? preview.number : undefined, pictures})});
+              if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || 'The download failed.');
+              const url = URL.createObjectURL(await r.blob());
+              const name = decodeURIComponent((r.headers.get('content-disposition') || '').match(/filename\*=UTF-8''([^;]+)/i)?.[1] || '') || (state.artifact.title || 'Deck') + '.' + format;
+              const a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+              setTimeout(() => URL.revokeObjectURL(url), 30_000);
+              setSaving('');
+              return;
+            }
+          } catch (e) { setSaving(''); setError(e.message); return; }
+          setSaving('');
+        }
         const a = document.createElement('a');
         a.href = API + '/slides/export?id=' + encodeURIComponent(id) + '&format=' + format + (preview ? '&version=' + preview.number : '');
         a.download = ''; document.body.appendChild(a); a.click(); a.remove();
@@ -606,7 +750,7 @@
       useEffect(() => {
         const p = presRef.current;
         if (!p || present === null || !deck()?.slides.length) return;
-        p.root.render(h(PresenterConsole, {win: p.win, deck: deck(), look: lookOf(deck().theme, state?.designSystem ?? deck().system), charts: state?.charts, at: present, started: p.started, onGo: go, onEnd: endShow}));
+        p.root.render(h(PresenterConsole, {win: p.win, deck: deck(), look: withHtml(lookOf(deck().theme, state?.designSystem ?? deck().system), deck(), state?.kit, state?.artifact?.title), charts: state?.charts, at: present, started: p.started, onGo: go, onEnd: endShow}));
       });
 
       if (error && !state) return h(ArtifactShell, {onClose, embedded, title: 'Slides', type: 'slides', label: 'Slides'}, h('div', {className: 'vxa-note', role: 'alert'}, error));
@@ -617,7 +761,7 @@
       const curIndex = Math.max(0, slides.findIndex((s) => s.id === cur));
       const s = slides[curIndex] || slides[0] || null;
       const theme = shown.theme;
-      const look = lookOf(theme, preview ? preview.deck.system : (state.designSystem ?? deck().system));
+      const look = withHtml(lookOf(theme, preview ? preview.deck.system : (state.designSystem ?? deck().system)), shown, state.kit, state.artifact.title, onMeasure);
       const sl = slideLookOf(look, s);
       const canEdit = !preview;
       const e = canEdit ? elOf(sel) : null;
@@ -667,7 +811,8 @@
           e.kind === 'text' ? h('button', {key: 'li', type: 'button', 'aria-pressed': Boolean(e.style.list), title: 'Bullets', onClick: () => styleSel({list: e.style.list === 'bullet' ? 'number' : e.style.list === 'number' ? undefined : 'bullet'})}, e.style.list === 'number' ? '1. List' : '\u2022 List') : null,
         ] : null,
         e && (e.kind === 'shape' || e.kind === 'text') ? h('input', {type: 'color', title: e.kind === 'shape' ? 'Colour' : 'Fill', value: hex6(fillOf(e.style.fill, sl) || (e.kind === 'shape' ? sl.accent : '#ffffff')), onChange: (ev) => styleSel({fill: ev.target.value})}) : null,
-        !e && s && canEdit ? [
+        !e && s?.html ? h('span', {className: 'vxs-sl', 'data-testid': 'slides-html-note'}, 'Drawn by the design system: double click to edit its text, or ask Vertex') : null,
+        !e && s && !s.html && canEdit ? [
           h('span', {key: 'sl', className: 'vxs-sl'}, 'Slide'),
           h('select', {key: 'bg', value: s.bg && !BG_NAMES.some(([v]) => v === s.bg) ? 'own' : s.bg || 'default', 'aria-label': 'Slide background', title: 'Slide background', 'data-testid': 'slides-bg', onChange: (ev) => setSlideProps({bg: ev.target.value})},
             BG_NAMES.map(([v, label]) => h('option', {key: v, value: v}, label)), s.bg && !BG_NAMES.some(([v]) => v === s.bg) ? h('option', {key: 'own', value: 'own', disabled: true}, 'Own colour') : null),
@@ -733,7 +878,7 @@
         comments.filter((c) => c.resolved).map(commentCard)) : null;
 
       // The floating bar at the bottom of the stage: inserts, comment, Ask.
-      const barBtn = (key, title, icon, onClick, extra = {}) => h('button', {key, type: 'button', title, 'aria-label': title, disabled: !canEdit || (!s && key !== 'comment'), onClick, 'data-testid': 'slides-bar-' + key, ...extra}, icon);
+      const barBtn = (key, title, icon, onClick, extra = {}) => h('button', {key, type: 'button', title, 'aria-label': title, disabled: !canEdit || ((!s || s.html) && key !== 'comment'), onClick, 'data-testid': 'slides-bar-' + key, ...extra}, icon);
       const bar = h('div', {className: 'vxs-bar', role: 'toolbar', 'aria-label': 'Insert', 'data-testid': 'slides-bar', onPointerDown: (ev) => ev.stopPropagation(), onClick: (ev) => ev.stopPropagation()},
         barBtn('text', 'Text box', ICON(SICONS.text), addText),
         barBtn('image', 'Image', ICON(SICONS.image), (ev) => popAt(ev, 'image', true), {'aria-expanded': pop?.kind === 'image', 'aria-haspopup': 'menu'}),
@@ -779,7 +924,7 @@
               h('div', {className: 'vxs-stage bar', ref: stageRef, 'data-testid': 'slides-stage', onPointerDown: () => { stopEdit(); setSel(null); }},
                 empty ? emptyStage : s ? h(SlideView, {slide: s, look, charts: state.charts, scale, width: DW, editable: canEdit, sel, hot: hotEl, editing,
                   onDown, onEdit: (eid) => { setSel(eid); setEditing(eid); },
-                  onText: (eid, html) => { setEditing(null); const x = elOf(eid); if (x && x.text !== html) setEl({...x, text: html}); else rerender(); },
+                  onText: (eid, html) => { setEditing(null); const hx = slideOf(eid); if (hx?.html) { if (hx.html !== html) { hx.html = html; queue({op: 'set_html', slide: hx.id, html}, 'h:' + hx.id); } else rerender(); return; } const x = elOf(eid); if (x && x.text !== html) setEl({...x, text: html}); else rerender(); },
                   onRows: (eid, rows) => { setEditing(null); const x = elOf(eid); if (x && JSON.stringify(x.rows) !== JSON.stringify(rows)) setEl({...x, rows}); else rerender(); },
                   onBack: (ev) => { ev.stopPropagation(); stopEdit(); setSel(null); }}) : null,
                 !askOpen && canEdit ? h('div', {className: 'vxs-pill'}, h(WorkingPill, {id})) : null,
