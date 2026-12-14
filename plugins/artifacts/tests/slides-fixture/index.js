@@ -2,7 +2,9 @@
  * Test-only probes for tests/slides-runtime.test.mjs: a scripted "Deckhand" that makes real decks
  * with the slides tool. DECK pitch makes a 16:9 deck (cover, cards, big numbers, a chart, a quote,
  * a closing slide), DECK lecture a 4:3 deck built step by step with transitions, RESTYLE edits the
- * pitch; it answers after each tool result. Never include this bundle in a production profile. No
+ * pitch; it answers after each tool result. For tests/slides-ds-runtime.test.mjs: DSDECK makes a
+ * Markdown deck, DSUSE puts it in a design system (design_system use), DSREAD reads it, DSBUILD
+ * sends the edits the test planned (ds.plan): HTML slides drawn by the design system. Never include this bundle in a production profile. No
  * external model request is made.
  */
 import { createRequire } from 'node:module';
@@ -32,6 +34,13 @@ export const LECTURE = [
   '<!-- bg: muted -->\n# Key terms\n| Term | Meaning |\n|---|---|\n| Spring tide | Large range, Sun and Moon aligned |\n| Neap tide | Small range, at right angles |\n| Tidal range | High water minus low water |',
 ].join('\n\n---\n\n');
 
+/** The Markdown deck a design system deck starts from (what the person had before HTML slides). */
+export const DS_BEFORE = [
+  '<!-- bg: invert -->\n# Harbour quarterly review\n## Three moves for the next quarter',
+  '# Arrivals grew faster than berths\n### Volume\nShips up a fifth on last year\n### Berths\nTwo new berths, one delayed\n### Waiting\nAverage wait now nine hours',
+  '<!-- bg: invert -->\n# Decide, then build\n## Questions: ops@example.org',
+].join('\n\n---\n\n');
+
 export async function apply(ctx) {
   if (process.env.VERTEX_RUNTIME_TEST !== '1' || !process.env.VERTEX_TEST_MODULES) {
     throw new Error('The slides fixture is only available in the isolated integration test.');
@@ -41,7 +50,8 @@ export async function apply(ctx) {
   const calls = [];
   const made = {};
   const text = (m) => (Array.isArray(m?.content) ? m.content : []).filter((p) => p?.type === 'text').map((p) => p.text).join('\n');
-  const call = (id, args) => [{ type: 'tool-call-delta', index: 0, id, name: 'slides', argumentsDelta: JSON.stringify(args) }, { type: 'finish', reason: { kind: 'tool-calls' } }];
+  let planned = [];
+  const call = (id, args, name = 'slides') => [{ type: 'tool-call-delta', index: 0, id, name, argumentsDelta: JSON.stringify(args) }, { type: 'finish', reason: { kind: 'tool-calls' } }];
   const adapter = new class extends LlmAdapter {
     async listModels(provider) { return [{ id: 'deckhand', name: 'Deckhand', provider }]; }
     async resolveModel(provider, model) { return { provider, id: model, name: 'Deckhand', context: { contextWindow: 200_000 } }; }
@@ -52,7 +62,7 @@ export async function apply(ctx) {
       const last = messages.at(-1);
       const asked = text(messages.findLast((m) => m.role === 'user' && ['user', undefined].includes(m.source?.kind)));
       const slidesTool = tools.find((t) => t.name === 'slides');
-      calls.push({ tools: tools.map((t) => t.name), last: last?.role, lastText: text(last).slice(0, 6000), slidesDescription: slidesTool?.description ?? null });
+      calls.push({ tools: tools.map((t) => t.name), last: last?.role, lastText: text(last).slice(0, 60_000), slidesDescription: slidesTool?.description ?? null });
       if (last?.role === 'tool') {
         try { const r = JSON.parse(text(last)); if (r.artifact?.id && r.artifact?.title) made[r.artifact.title] = r.artifact.id; } catch { /* not JSON */ }
         yield { type: 'text-delta', index: 0, text: 'Done.' };
@@ -61,6 +71,11 @@ export async function apply(ctx) {
       }
       if (slidesTool && /DECK pitch/.test(asked)) { yield* call('call-pitch', { action: 'create', title: 'Solar co-op: year one', theme: 'paper', markdown: PITCH, label: 'First draft' }); return; }
       if (slidesTool && /DECK lecture/.test(asked)) { yield* call('call-lecture', { action: 'create', title: 'How tides work', theme: 'midnight', size: '4:3', markdown: LECTURE, label: 'Week 6' }); return; }
+      if (slidesTool && /DSDECK/.test(asked)) { yield* call('call-ds-deck', { action: 'create', title: 'Harbour quarterly review', theme: 'midnight', markdown: DS_BEFORE, label: 'Markdown draft' }); return; }
+      const ds = /DS(USE|READ|BUILD) (\S+)(?: (\S+))?/.exec(asked);
+      if (ds?.[1] === 'USE') { yield* call('call-ds-use', { action: 'use', artifact: ds[2], id: ds[3] }, 'design_system'); return; }
+      if (ds?.[1] === 'READ') { yield* call('call-ds-read-' + calls.length, { action: 'read', id: ds[2] }); return; }
+      if (ds?.[1] === 'BUILD') { yield* call('call-ds-build-' + calls.length, { action: 'edit', id: ds[2], label: 'In the design system', ops: planned }); return; }
       const pitch = made['Solar co-op: year one'];
       if (slidesTool && /RESTYLE/.test(asked) && pitch) {
         // RESTYLE <slide id>: that slide is built step by step and pushed in.
@@ -85,6 +100,7 @@ export async function apply(ctx) {
       return { ok: true };
     },
     async calls() { return { calls, made }; },
+    async 'ds.plan'(body) { planned = Array.isArray(body.ops) ? body.ops : []; return { ok: true }; },
   };
   ctx.connection.fetch.register({ path: '/api/slides-test/act', methods: ['POST'], requestBody: 'buffered', fetch: async (request) => {
     try {

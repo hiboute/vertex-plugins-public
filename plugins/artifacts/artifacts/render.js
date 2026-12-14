@@ -225,13 +225,13 @@ export function languageOfVersion({mime, filename}) {
  * The HTML document of a version, and how to show it: `html` (put in a sandboxed frame),
  * `image` / `pdf` (show the raw bytes), or `binary` (nothing to show: download it).
  */
-export function renderArtifact({bytes, mime, filename, title, date}) {
+export function renderArtifact({bytes, mime, filename, title, date, extra = {}}) {
   const text = () => new TextDecoder('utf-8', {fatal: false}).decode(bytes);
   // A doc (docs.js): its blocks as a page, with the title and the date.
   if (mime === 'application/json' && /\.doc\.json$/i.test(filename ?? '')) return {kind: 'html', html: docPage(parseDoc(text()), {title, date})};
   // The other kinds (kinds/): a page of their own once the kind is made.
   const kind = mime === 'application/json' ? /\.(\w+)\.json$/i.exec(filename ?? '')?.[1] : null;
-  const kindPage = kind ? KIND_PAGES.get(kind.toLowerCase())?.(text(), {title, date}) : null;
+  const kindPage = kind ? KIND_PAGES.get(kind.toLowerCase())?.(text(), {title, date, ...extra}) : null;
   if (kindPage) return {kind: 'html', html: kindPage};
   // A page gets window.claude.use('mcp'): the person's connectors, through the viewer (connectors.js).
   if (mime === 'text/html') return {kind: 'html', html: withRuntime(withPageRuntime(text()))};

@@ -31,6 +31,7 @@ import { randomBytes } from 'node:crypto';
 import { cleanChart, cleanInline, inlineMd, MENTION, mdInline, safeHref, textOf } from '../docs.js';
 import { chartSvg as slideChartSvg } from './slides-chart.js';
 import { deckPdf, deckPptx, fetchImage } from './slides-export.js';
+import { CANVAS, cleanCss, cleanFrame, cleanSlideHtml, dsPaths, framed, htmlChecks, htmlText, resolveDs, shown, splitSections } from './slides-html.js';
 
 export const TYPE = 'slides';
 export const TOOL = 'slides';
@@ -239,7 +240,9 @@ export function cleanSlide(input, keepId) {
   const elements = (Array.isArray(s.elements) ? s.elements : []).slice(0, MAX_ELEMENTS).map((e) => cleanElement(e));
   const seen = new Set();
   for (const e of elements) { if (seen.has(e.id)) e.id = newId('e'); seen.add(e.id); }
-  const out = {id: okId(keepId) ? keepId : okId(s.id) ? s.id : newId('s'), layout: LAYOUTS.includes(s.layout) ? s.layout : 'blank', elements, notes: String(s.notes ?? '').slice(0, 20_000)};
+  const html = cleanSlideHtml(s.html);
+  const out = {id: okId(keepId) ? keepId : okId(s.id) ? s.id : newId('s'), layout: html ? 'html' : LAYOUTS.includes(s.layout) ? s.layout : 'blank', elements: html ? [] : elements, notes: String(s.notes ?? '').slice(0, 20_000)};
+  if (html) out.html = html;
   return Object.assign(out, slideProps(s));
 }
 /** A slide's background, transition and build, cleaned (defaults are left out). */
@@ -262,9 +265,20 @@ export function parseDeck(text) {
   const deck = {format: FORMAT, v: 1, ...(value?.size === '4:3' ? {size: '4:3'} : {}), theme: cleanTheme(value?.theme ?? 'light'), slides};
   const system = cleanSystem(value?.system);
   if (system) deck.system = system;
+  try { const css = cleanCss(value?.css); if (css) deck.css = css; } catch { /* an oversized stored CSS is dropped */ }
+  try { const frame = cleanFrame(value?.frame); if (frame) deck.frame = frame; } catch { /* an oversized stored frame is dropped */ }
   return deck;
 }
-export const deckText = (deck) => JSON.stringify({format: FORMAT, v: 1, ...(deck.size === '4:3' ? {size: '4:3'} : {}), theme: deck.theme, ...(deck.system ? {system: deck.system} : {}), slides: deck.slides});
+export const deckText = (deck) => JSON.stringify({format: FORMAT, v: 1, ...(deck.size === '4:3' ? {size: '4:3'} : {}), theme: deck.theme, ...(deck.system ? {system: deck.system} : {}),
+  ...(deck.css ? {css: deck.css} : {}), ...(deck.frame ? {frame: deck.frame} : {}), slides: deck.slides});
+/** Whether a deck has a slide written in HTML (slides-html.js). */
+export const hasHtml = (deck) => deck.slides.some((s) => s.html);
+/** Slides from HTML (one per <section>; an <aside> is the notes), cleaned, for the agent's ops. */
+export function htmlSlides(html, {keepId, props} = {}) {
+  const parts = splitSections(html);
+  if (!parts.length) throw bad('html is empty: give one <section>...</section> per slide.');
+  return parts.map((p, i) => cleanSlide({id: i === 0 ? keepId : undefined, html: p.html, notes: p.notes, ...(i === 0 && props ? slideProps(props) : {})}, i === 0 ? keepId : undefined));
+}
 /** The deck's copy of its design system, set (or removed) from the live one. */
 export function withSystem(deck, system) {
   const s = cleanSystem(system);
@@ -533,6 +547,7 @@ const plainMd = (e) => inlineMd(e?.text ?? '').split('\n').filter((l) => l.trim(
 
 /** One slide as Markdown: directives, the title first, the texts, a `||` between two columns, media, `Notes:`. */
 export function slideMd(s) {
+  if (s.html) return [htmlText(s.html), s.notes ? 'Notes: ' + s.notes : null].filter(Boolean).join('\n\n');
   const order = (e) => (e.role === 'title' ? 0 : e.role === 'subtitle' ? 1 : e.role === 'body' ? 2 : e.role === 'body2' ? 3 : 4);
   const byX = (a, b) => a.x - b.x || a.y - b.y;
   const parts = [];
@@ -635,6 +650,9 @@ export function applyEditorOps(deck, ops) {
       const to = op.after ? slideAt(deck, op.after) : -1;
       deck.slides.splice(op.after ? (to < 0 ? deck.slides.length : to + 1) : 0, 0, slide);
     } else if (op.op === 'set_notes') { if (s) s.notes = String(op.notes ?? '').slice(0, 20_000); }
+    else if (op.op === 'set_html') { if (s?.html) { const html = cleanSlideHtml(op.html); if (html) s.html = html; } }
+    else if (op.op === 'set_css') { const css = cleanCss(op.css ?? ''); if (css) deck.css = css; else delete deck.css; }
+    else if (op.op === 'set_frame') { const frame = cleanFrame(op.frame ?? ''); if (frame) deck.frame = frame; else delete deck.frame; }
     else if (op.op === 'set_layout') { if (s && LAYOUTS.includes(op.layout)) s.layout = op.layout; }
     else if (op.op === 'set_slide_props') { if (s) setProps(s, op); }
     else if (op.op === 'set_size') resize(deck, op.size);
@@ -671,7 +689,22 @@ export function applyAgentOps(deck, ops) {
     try {
       const kind = op?.op;
       if (kind === 'add_element' && op.kind === 'table' && op.table === undefined && op.text !== undefined) op = {...op, table: op.text, text: undefined};
-      if (kind === 'replace_slide') {
+      if ((kind === 'replace_slide' || kind === 'insert_slide') && typeof op.html === 'string' && op.html.trim()) {
+        const replacing = kind === 'replace_slide';
+        const at = replacing ? needSlide(deck, op.slide) : (op.after ?? 'end') === 'start' ? -1 : (op.after ?? 'end') === 'end' ? deck.slides.length - 1 : needSlide(deck, op.after);
+        const old = replacing ? deck.slides[at] : null;
+        const slides = htmlSlides(op.html, {keepId: old?.id, props: old ?? undefined});
+        if (old && !slides[0].notes) slides[0].notes = old.notes;
+        fresh({slides: deck.slides.filter((s) => s.id !== old?.id)}, slides);
+        deck.slides.splice(replacing ? at : at + 1, replacing ? 1 : 0, ...slides);
+        touched.push(...slides.map((s) => s.id));
+      } else if (kind === 'set_css') {
+        const css = cleanCss(op.css ?? '');
+        if (css) deck.css = css; else delete deck.css;
+      } else if (kind === 'set_frame') {
+        const frame = cleanFrame(op.frame ?? '');
+        if (frame) deck.frame = frame; else delete deck.frame;
+      } else if (kind === 'replace_slide') {
         const at = needSlide(deck, op.slide);
         const old = deck.slides[at];
         const parts = splitSlides(op.markdown ?? '');
@@ -682,7 +715,7 @@ export function applyAgentOps(deck, ops) {
       } else if (kind === 'insert_slide') {
         const after = op.after ?? 'end';
         const at = after === 'start' ? -1 : after === 'end' ? deck.slides.length - 1 : needSlide(deck, after);
-        if (!String(op.markdown ?? '').trim()) throw bad('markdown is empty.');
+        if (!String(op.markdown ?? '').trim()) throw bad('markdown (or html) is empty.');
         const slides = fresh(deck, splitSlides(op.markdown).map((md, i) => mdSlide(md, {first: at < 0 && i === 0, width: deckW(deck)})));
         deck.slides.splice(at + 1, 0, ...slides);
         touched.push(...slides.map((s) => s.id));
@@ -711,6 +744,7 @@ export function applyAgentOps(deck, ops) {
         touched.push(s.id);
       } else if (kind === 'set_element' || kind === 'add_element') {
         const s = deck.slides[needSlide(deck, op.slide)];
+        if (s.html) throw bad('Slide ' + s.id + ' is written in HTML: change it with replace_slide {slide, html}.');
         const before = kind === 'set_element' ? needElement(s, op.element) : {kind: KINDS.includes(op.kind) ? op.kind : 'text', x: 200, y: 200, w: 800, h: 200, style: {size: 32}};
         const next = {...before, style: {...before.style}};
         if (op.text !== undefined) next.text = textMd(op.text);
@@ -727,7 +761,7 @@ export function applyAgentOps(deck, ops) {
         const s = deck.slides[needSlide(deck, op.slide)];
         s.elements = s.elements.filter((e) => e !== needElement(s, op.element));
         touched.push(s.id);
-      } else throw bad('op must be replace_slide, insert_slide, delete_slide, move_slide, set_theme, style_slide, set_size, set_element, add_element, delete_element or set_notes.');
+      } else throw bad('op must be replace_slide, insert_slide, delete_slide, move_slide, set_theme, style_slide, set_size, set_element, add_element, delete_element, set_notes, set_css or set_frame.');
     } catch (error) {
       throw bad('Edit ' + (k + 1) + ': ' + error.message);
     }
@@ -812,8 +846,48 @@ const PAGE_CSS = ':root{color-scheme:light dark}body{margin:0;padding:32px clamp
   + '.notes{margin:8px 4px 0;font-size:13px;color:#555;white-space:pre-wrap}.num{font-size:12px;color:#8a8f98;margin:0 4px 6px}.empty{max-width:1100px;margin:0 auto;color:#6b6b6b}'
   + '@media (prefers-color-scheme:dark){body{background:#151515;color:#e6e6e6}.notes{color:#aaa}}@media print{body{background:#fff;padding:0}.wrap{break-after:page;margin:0}.slide{box-shadow:none;border-radius:0}header,.num{display:none}}';
 
+/**
+ * A deck with HTML slides as a page of its own (the shared link, Open in a new tab): every slide on
+ * its canvas, scaled to the page, its notes under it. `kit` is the design system's (slides-html.js)
+ * and `assets` its files the deck names, as data: URLs by path: the page is sandboxed and reaches
+ * nothing else. A file named in CSS is set once, as a custom property.
+ */
+export function htmlDeckPage(deck, {title = 'Untitled deck', date = '', kit = null, assets = {}} = {}) {
+  const when = date ? new Date(date).toLocaleDateString('en-GB', {day: 'numeric', month: 'short', year: 'numeric'}) : '';
+  const canvas = kit?.canvas ?? (deck.size === '4:3' ? {w: 1440, h: 1080} : CANVAS);
+  const vars = [];
+  const varOf = (path) => { let i = vars.findIndex((v) => v.path === path); if (i < 0) { vars.push({path}); i = vars.length - 1; } return 'var(--vx-ds-' + i + ')'; };
+  // In url(): a custom property (set once); in an attribute: the data: URL itself; @font-face src cannot take var(), so fonts stay literal.
+  const inCss = (css) => String(css ?? '').replace(/@font-face\s*\{[^}]*\}/gi, (m) => resolveDs(m, (p) => assets[p] ?? null)).replace(/url\(\s*(['"]?)ds:([^'")]+)\1\s*\)/gi, (m, q, p) => (assets[p] ? varOf(p) : 'none'));
+  const inHtml = (html) => String(html ?? '').replace(/style="([^"]*)"/gi, (m, st) => 'style="' + inCss(st).replace(/"/g, "'") + '"').replace(/ds:([^\s'"()<>\\]+)/g, (m, p) => assets[p] ?? '');
+  const systemCss = inCss(kit?.css ?? ''), deckCss = inCss(deck.css ?? '');
+  const look = deckLook(deck.theme, deck.system);
+  const width = deckW(deck);
+  const count = deck.slides.length;
+  const slides = deck.slides.map((s, i) => {
+    const inner = s.html ? '<div class="vx-canvas" style="width:' + canvas.w + 'px;height:' + canvas.h + 'px">' + inHtml(framed(deck.frame, shown(s.html), {n: i + 1, count, title})) + '</div>'
+      : slideHtml(s, look, width).replace('<section class="slide"', '<section class="vx-eslide"');
+    return '<div class="vx-wrap" id="slide-' + (i + 1) + '"><div class="vx-num">' + (i + 1) + '</div><div class="vx-frame" style="aspect-ratio:' + canvas.w + '/' + canvas.h + '">' + inner + '</div>'
+      + (s.notes ? '<p class="vx-notes">' + esc(s.notes) + '</p>' : '') + '</div>';
+  }).join('');
+  const css = ':root{' + vars.map((v, i) => '--vx-ds-' + i + ':url("' + assets[v.path] + '")').join(';') + '}\n' + systemCss + '\n' + deckCss;
+  const pageCss = 'html,body{margin:0;padding:0}body{background:#e9e8e4;overflow:auto!important}.vx-page{padding:32px clamp(12px,4vw,48px) 64px;font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#1f1f1f}'
+    + '.vx-head{max-width:1100px;margin:0 auto 20px}.vx-title{font:500 28px/1.2 ui-serif,Georgia,serif;margin:0 0 4px;letter-spacing:0;text-transform:none}.vx-head span{color:#6b6b6b;font-size:12.5px}'
+    + '.vx-wrap{max-width:1100px;margin:0 auto 28px}.vx-frame{position:relative;overflow:hidden;border-radius:8px;box-shadow:0 2px 14px rgba(0,0,0,.14);container-type:inline-size}'
+    + '.vx-canvas{position:absolute;left:0;top:0;transform-origin:0 0;transform:scale(var(--vx-k,0.5));overflow:hidden}.vx-eslide{position:absolute;inset:0;overflow:hidden;container-type:inline-size}'
+    + '.vx-eslide .el{position:absolute;box-sizing:border-box;margin:0;display:flex;flex-direction:column;line-height:1.25;overflow:hidden}'
+    + '.vx-notes{margin:8px 4px 0;font-size:13px;color:#555;white-space:pre-wrap}.vx-num{font-size:12px;color:#8a8f98;margin:0 4px 6px}'
+    + '@media (prefers-color-scheme:dark){body{background:#151515}.vx-page{color:#e6e6e6}.vx-notes{color:#aaa}}@media print{body{background:#fff}.vx-page{padding:0}.vx-wrap{break-after:page;margin:0}.vx-frame{box-shadow:none;border-radius:0}.vx-head,.vx-num{display:none}}';
+  const fit = '<script>(function(){function fit(){document.querySelectorAll(".vx-frame").forEach(function(f){var c=f.querySelector(".vx-canvas");if(c)c.style.setProperty("--vx-k",String(f.clientWidth/' + canvas.w + '))})}'
+    + 'addEventListener("resize",fit);addEventListener("beforeprint",fit);if(window.ResizeObserver)new ResizeObserver(fit).observe(document.documentElement);fit()})();</script>';
+  return '<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' + esc(title) + '</title><style>' + css + '</style><style>' + pageCss + '</style></head><body><div class="vx-page">'
+    + '<div class="vx-head"><div class="vx-title">' + esc(title) + '</div><span>' + count + ' slide' + (count === 1 ? '' : 's') + (when ? ' \u00b7 ' + esc(when) : '') + (kit ? ' \u00b7 ' + esc(kit.name) : '') + '</span></div>'
+    + slides + '</div>' + fit + '</body></html>';
+}
+
 /** A deck as a page of its own: every slide as a 16:9 (or 4:3) section (in its design system when it has one), its notes under it. */
-export function deckPage(deck, {title = 'Untitled deck', date = '', designSystem} = {}) {
+export function deckPage(deck, {title = 'Untitled deck', date = '', designSystem, kit, assets} = {}) {
+  if (hasHtml(deck)) return htmlDeckPage(deck, {title, date, kit, assets});
   const when = date ? new Date(date).toLocaleDateString('en-GB', {day: 'numeric', month: 'short', year: 'numeric'}) : '';
   const look = deckLook(deck.theme, designSystem === undefined ? deck.system : designSystem);
   const width = deckW(deck);
@@ -823,6 +897,12 @@ export function deckPage(deck, {title = 'Untitled deck', date = '', designSystem
     + deck.slides.map((s, i) => '<div class="wrap" id="slide-' + (i + 1) + '"><div class="num">' + (i + 1) + '</div>' + slideHtml(s, look, width) + (s.notes ? '<p class="notes">' + esc(s.notes) + '</p>' : '') + '</div>').join('') + '</body></html>';
 }
 
+const htmlPreview = (html, width, look) => {
+  const head = html.match(/<h[1-3]\b[^>]*>([\s\S]*?)<\/h[1-3]>/i)?.[1];
+  const lines = htmlText(head ?? html).split('\n');
+  const t = lines.join(' ').slice(0, 140);
+  return t ? [{k: 'text', x: Math.round(width * 0.07), y: 330, w: Math.round(width * 0.8), h: 240, t, size: 72, color: look.fg}] : [];
+};
 /** The first slide as the Artifacts page's card draws it: the look and a few boxes. */
 export function deckPreview(deck) {
   const s = deck.slides[0];
@@ -831,7 +911,9 @@ export function deckPreview(deck) {
     count: deck.slides.length,
     ...(deck.size === '4:3' ? {size: '4:3'} : {}),
     theme: {bg: look.bg, fg: look.fg, accent: look.accent, font: deck.system ? 'sans' : deck.theme.font},
-    elements: (s?.elements ?? []).slice(0, 12).map((e) => {
+    ...(s?.html ? {html: true} : {}),
+    // An HTML slide (slides-html.js) shows its first heading on the system's ground.
+    elements: s?.html ? htmlPreview(s.html, deckW(deck), look) : (s?.elements ?? []).slice(0, 12).map((e) => {
       const st = e.style ?? {};
       const ink = textColor(e, look);
       return {k: e.kind, x: e.x, y: e.y, w: e.w, h: e.h, ...(e.kind === 'text' || e.kind === 'shape' ? {t: textOf(e.text).slice(0, 140)} : {}), ...(e.kind === 'chart' ? {t: e.chart.title, chart: e.chart.kind} : {}),
@@ -873,7 +955,7 @@ export function textHeight(e) {
  * on a 1920 slide), more than 7 lines in a list, a table taller than its box, an element off the
  * slide, text with too little contrast on its background. Short sentences, at most 30.
  */
-export function deckChecks(deck, system) {
+export function deckChecks(deck, system, files = null, measured = {}) {
   const look0 = deckLook(deck.theme, system === undefined ? deck.system : system);
   const width = deckW(deck);
   const out = [];
@@ -903,7 +985,7 @@ export function deckChecks(deck, system) {
       }
     }
   });
-  return out.slice(0, 30);
+  return [...out, ...htmlChecks(deck, files, measured)].slice(0, 30);
 }
 
 // --------------------------------------------------------------------- the kind
@@ -919,7 +1001,12 @@ export const SLIDES_DESCRIPTION = 'Slides: a 16:9 (or 4:3) deck the person edits
   + 'read {id} gives each slide (id, layout, Markdown, elements with x, y, w, h in a 1600x900 space, 1200x900 for 4:3), the open comment threads, and checks (text that overflows its box, small text, low contrast): fix every check. Read before you edit: the person may have changed it. '
   + 'edit {id, ops, label}: replace_slide {slide, markdown}, insert_slide {after: a slide id, start or end; markdown}, delete_slide {slide}, move_slide {slide, to: position}, style_slide {slide, bg, transition, build}, set_theme {theme}, set_size {size}, '
   + 'set_element {slide, element, text (Markdown) | table | chart | src | x | y | w | h | style}, add_element {slide, kind, ...}, delete_element {slide, element}, set_notes {slide, notes}. The result has checks too. '
-  + 'reply {id, comment, text, resolve} answers a comment thread (the person @mentions you on a slide); resolve true when done. Every edit is a version the person can go back to.';
+  + 'reply {id, comment, text, resolve} answers a comment thread (the person @mentions you on a slide); resolve true when done. Every edit is a version the person can go back to. '
+  + 'DESIGN SYSTEM DECKS: when read gives designSystem.html, the system ships its own stylesheet, fonts, logo and pictures, and Markdown slides cannot show them: write every slide in HTML instead. '
+  + 'Read the system first (design_system read README.md). Then one edit: set_frame {frame} once (what every slide shares: the ground, the footer with the logo; {{slide}} is where each slide goes, {{nn}} and {{count}} the slide number), '
+  + 'then insert_slide {after, html} (or replace_slide {slide, html}) with one <section class="...">...</section> per slide, built from the system\'s classes and the component examples in designSystem.html.components, '
+  + 'on the canvas designSystem.html.canvas (px). A system file is ds:<path>: <img src="ds:assets/Logos/x.svg" alt="...">, style="--deck-bg:url(\'ds:assets/Backgrounds/y.png\')". '
+  + 'The system CSS is loaded for you; rules of your own go in set_css {css}. Speaker notes: an <aside> as the last child of the section. No <script>. Fix every check after each edit.';
 
 function slidesResult(view, extra = {}) {
   return {artifact: {id: view.id, title: view.title, type: TYPE, version: view.version, versions: view.versions.length, projectName: view.projectName || null, label: view.versions.at(-1)?.label || ''},
@@ -928,7 +1015,25 @@ function slidesResult(view, extra = {}) {
 const anchorOf = (slide, element) => (okId(slide) ? slide + (okId(element) ? '/' + element : '') : '');
 const anchorParts = (blockId) => { const [slide = '', element = ''] = String(blockId ?? '').split('/'); return {slide, element}; };
 
-export function createKind({service, where, ask, comments, designSystemOf = async () => null}) {
+/** The address of a design system's files for a deck in the app: append the encoded path (cacheable: the version changes when the system does). */
+export const fileBase = (kit) => '/api/artifacts/design-systems/file?id=' + encodeURIComponent(kit.id) + '&v=' + encodeURIComponent(kit.version) + '&path=';
+/** What the agent gets of a design system's HTML kit (read): its canvas, its components' markup and its pictures, about 14 KB at most. */
+export function kitForAgent(kit) {
+  if (!kit) return null;
+  let budget = 14_000;
+  const components = [];
+  for (const c of [...kit.components].sort((a, b) => (b.html.length ? 1 : 0) - (a.html.length ? 1 : 0))) {
+    const entry = {name: c.name, summary: c.summary, ...(c.html.length ? {html: c.html} : {})};
+    const size = JSON.stringify(entry).length;
+    if (size > budget) { if (budget > 300) components.push({name: c.name, summary: c.summary}); budget -= 200; continue; }
+    budget -= size;
+    components.push(entry);
+  }
+  return {canvas: kit.canvas, components, pictures: kit.assets.map((a) => ({group: a.group, files: a.paths.slice(0, 12).map((p) => 'ds:' + p)})),
+    howTo: 'Write each slide as one <section> in HTML with these classes (the system CSS and fonts are loaded for you), set the frame once (set_frame) with the footer and logo, and use ds:<path> for its files. Read README.md for its rules first (design_system read).'};
+}
+
+export function createKind({service, where, ask, comments, designSystemOf = async () => null, designSystemKit = async () => null, designSystemFile = null}) {
   const store = () => {
     const s = service();
     if (!s?.artifacts) throw bad('Artifacts are not available on this server.', 503);
@@ -940,6 +1045,12 @@ export function createKind({service, where, ask, comments, designSystemOf = asyn
     return {view: out.artifact, deck: parseDeck(out.bytes.toString('utf8'))};
   }
   const systemOf = async (id) => { try { return cleanSystem(await designSystemOf(id)); } catch { return null; } };
+  const kitOf = async (id, deck) => { try { return await designSystemKit(id, deck?.size); } catch { return null; } };
+  // What the editor measured on HTML slides (text past the slide or its box), by deck: {revision, slides: {id: [what]}}.
+  const measured = new Map();
+  const measuredOf = (view) => { const m = measured.get(view.id); return m && m.revision === view.revision ? m.slides : {}; };
+  const checksOf = (view, deck, system, kit) => deckChecks(deck, system, kit?.files ?? null, measuredOf(view));
+  const kitForPage = (kit) => (kit ? {id: kit.id, name: kit.name, css: kit.css, canvas: kit.canvas, base: fileBase(kit)} : null);
   const stampOf = async (view, system) => view.revision + '.' + await comments.stamp(view.id) + '.' + ((system === undefined ? await systemOf(view.id) : system)?.id ?? '');
   // The charts drawn at slide scale in each slide's look, by element id (the editor shows them as they are).
   const charts = (deck, system) => {
@@ -970,11 +1081,14 @@ export function createKind({service, where, ask, comments, designSystemOf = asyn
         size: {type: 'string', enum: ['16:9', '4:3'], description: 'create: the slide shape (default 16:9; 4:3 only when asked).'},
         markdown: {type: 'string', description: 'create: the whole deck in Markdown, slides separated by --- lines.'},
         ops: {type: 'array', description: 'edit: the changes, in order.', items: {type: 'object', additionalProperties: false, properties: {
-          op: {type: 'string', required: true, enum: ['replace_slide', 'insert_slide', 'delete_slide', 'move_slide', 'set_theme', 'style_slide', 'set_size', 'set_element', 'add_element', 'delete_element', 'set_notes']},
+          op: {type: 'string', required: true, enum: ['replace_slide', 'insert_slide', 'delete_slide', 'move_slide', 'set_theme', 'style_slide', 'set_size', 'set_element', 'add_element', 'delete_element', 'set_notes', 'set_frame', 'set_css']},
           slide: {type: 'string', description: 'A slide id.'},
           after: {type: 'string', description: 'insert_slide: a slide id, or start or end.'},
           to: {type: 'number', description: 'move_slide: the new position, 1 is first.'},
           markdown: {type: 'string', description: 'replace_slide, insert_slide: slides in Markdown.'},
+          html: {type: 'string', description: 'replace_slide, insert_slide, in a deck with a design system: slides in HTML, one <section>...</section> each (an <aside> inside is the notes).'},
+          frame: {type: 'string', description: 'set_frame: HTML around every slide (ground, footer, logo), with {{slide}} where the slide goes; {{n}}, {{nn}}, {{count}}, {{title}} are filled in.'},
+          css: {type: 'string', description: 'set_css: the deck\'s own CSS rules, shared by its HTML slides (the design system CSS is already loaded).'},
           theme: {type: 'string', enum: Object.keys(THEMES)},
           size: {type: 'string', enum: ['16:9', '4:3'], description: 'set_size: the slide shape; elements keep their places in proportion.'},
           bg: {type: 'string', description: 'style_slide: the slide background, default, invert, accent, muted or #rrggbb.'},
@@ -1012,16 +1126,21 @@ export function createKind({service, where, ask, comments, designSystemOf = asyn
           if (!args.title) throw new Error('A title is required.');
           const view = await create({title: args.title, markdown: args.markdown ?? '', theme: args.theme, size: args.size, projectId: projectId ?? '', sessionId, author: 'agent', label: args.label});
           const {deck} = await load(view.id);
-          return slidesResult(view, {slides: deck.slides.map((x, i) => ({id: x.id, n: i + 1, layout: x.layout})), checks: deckChecks(deck, await systemOf(view.id))});
+          return slidesResult(view, {slides: deck.slides.map((x, i) => ({id: x.id, n: i + 1, layout: x.layout})), checks: checksOf(view, deck, await systemOf(view.id), await kitOf(view.id, deck))});
         }
         const id = String(args.id ?? '');
         if (args.action === 'read') {
           const {view, deck} = await load(id);
           const system = await systemOf(id);
           const open = (await withComments(id)).filter((c) => !c.resolved).map((c) => ({id: c.id, slide: c.slide, element: c.element || undefined, quote: c.quote || undefined, messages: c.messages.map((m) => ({from: m.author === 'agent' ? 'you' : m.name || 'the person', text: m.text}))}));
-          return {id, title: view.title, version: view.version, theme: deck.theme.name, size: deck.size ?? '16:9', ...(system ? {designSystem: system} : {}), slides: deck.slides.map((s, i) => ({id: s.id, n: i + 1, layout: s.layout, markdown: slideMd(s),
-            elements: s.elements.map((e) => ({id: e.id, kind: e.kind, ...(e.role ? {role: e.role} : {}), x: e.x, y: e.y, w: e.w, h: e.h, ...(e.kind === 'text' || e.kind === 'shape' ? {text: inlineMd(e.text).slice(0, 200)} : {})}))})), openComments: open,
-            checks: deckChecks(deck, system)};
+          const kit = await kitOf(id, deck);
+          const html = kitForAgent(kit);
+          return {id, title: view.title, version: view.version, theme: deck.theme.name, size: deck.size ?? '16:9', ...(system ? {designSystem: {...system, ...(html ? {html} : {})}} : {}),
+            ...(kit || hasHtml(deck) ? {canvas: kit?.canvas ?? null, frame: deck.frame ?? '', css: deck.css ?? ''} : {}),
+            ...(html && !hasHtml(deck) ? {next: 'This deck uses the design system "' + kit.name + '": write its slides in HTML (set_frame, then insert_slide with html), not Markdown. Read its README.md first (design_system read).'} : {}),
+            slides: deck.slides.map((s, i) => (s.html ? {id: s.id, n: i + 1, layout: 'html', html: s.html, ...(s.notes ? {notes: s.notes} : {})} : {id: s.id, n: i + 1, layout: s.layout, markdown: slideMd(s),
+              elements: s.elements.map((e) => ({id: e.id, kind: e.kind, ...(e.role ? {role: e.role} : {}), x: e.x, y: e.y, w: e.w, h: e.h, ...(e.kind === 'text' || e.kind === 'shape' ? {text: inlineMd(e.text).slice(0, 200)} : {})}))})), openComments: open,
+            checks: checksOf(view, deck, system, kit)};
         }
         if (args.action === 'edit') {
           let touched = [];
@@ -1038,7 +1157,7 @@ export function createKind({service, where, ask, comments, designSystemOf = asyn
           }, {sessionId, author: 'agent', label: args.label || 'Edited by ' + AGENT_NAME});
           let view = out.view;
           if (args.title) view = await store().rename(id, args.title);
-          return slidesResult(view, {changedSlides: touched, checks: after ? deckChecks(after, system) : []});
+          return slidesResult(view, {changedSlides: touched, checks: after ? checksOf(view, after, system, await kitOf(id, after)) : []});
         }
         if (args.action === 'reply') {
           const {view} = await load(id);
@@ -1052,7 +1171,7 @@ export function createKind({service, where, ask, comments, designSystemOf = asyn
 
   function routes(route, body) {
     const base = '/api/artifacts/' + TYPE;
-    const full = async (view, deck) => { const system = await systemOf(view.id); return {stamp: await stampOf(view, system), artifact: view, deck, designSystem: system, comments: await withComments(view.id), charts: charts(deck, system), templates: templates(deck)}; };
+    const full = async (view, deck) => { const system = await systemOf(view.id); return {stamp: await stampOf(view, system), artifact: view, deck, designSystem: system, kit: kitForPage(await kitOf(view.id, deck)), comments: await withComments(view.id), charts: charts(deck, system), templates: templates(deck)}; };
     route(base, ['GET'], async (_r, url) => {
       const id = url.searchParams.get('id') ?? '';
       const {view, deck} = await load(id);
@@ -1084,25 +1203,71 @@ export function createKind({service, where, ask, comments, designSystemOf = asyn
       if (typeof input.title === 'string' && input.title.trim()) view = await store().rename(id, input.title);
       if (!view || !deck) { const got = await load(id); view ??= got.view; deck ??= got.deck; }
       const system = await systemOf(id);
-      return {stamp: await stampOf(view, system), artifact: view, deck, designSystem: system, charts: charts(deck, system), templates: templates(deck)};
+      return {stamp: await stampOf(view, system), artifact: view, deck, designSystem: system, kit: kitForPage(await kitOf(id, deck)), charts: charts(deck, system), templates: templates(deck)};
+    });
+    // What the editor measured on the HTML slides of a version: text that runs past the slide or its box (the agent's checks).
+    route(base + '/measure', ['POST'], async (request) => {
+      const input = await body(request);
+      const {view} = await load(String(input.id ?? ''));
+      if (Number(input.revision) !== view.revision) return {kept: false};
+      const slides = {};
+      for (const [k, v] of Object.entries(input.slides && typeof input.slides === 'object' ? input.slides : {}).slice(0, MAX_SLIDES)) {
+        if (okId(k) && Array.isArray(v)) slides[k] = v.slice(0, 6).map((x) => oneLine(x, 160)).filter(Boolean);
+      }
+      measured.set(view.id, {revision: view.revision, slides});
+      if (measured.size > 200) measured.delete(measured.keys().next().value);
+      return {kept: true};
     });
     // The deck (or one of its versions) as a PowerPoint or PDF file, in its design system when it has one.
-    route(base + '/export', ['GET'], async (_r, url) => {
-      const id = url.searchParams.get('id') ?? '';
-      const format = url.searchParams.get('format');
+    // HTML slides (slides-html.js) are drawn by the browser: the editor sends each one as a picture
+    // (POST), kept for the version so the apps' downloads (GET) show the same; without one, a slide
+    // is its text in the deck's colours.
+    const pictures = new Map();
+    const exportOf = async ({id, format, version, sent}) => {
       if (format !== 'pptx' && format !== 'pdf') throw bad('format is pptx or pdf.');
-      const version = Number(url.searchParams.get('version')) || undefined;
       const out = await store().bytes(id, version);
       if (out.artifact.type !== TYPE) throw bad('This artifact is not a deck.', 409);
       const deck = parseDeck(out.bytes.toString('utf8'));
       const system = version ? deck.system ?? null : await systemOf(id);
       const title = out.artifact.title || 'Untitled deck';
+      if (hasHtml(deck)) {
+        const key = id + '@' + out.number;
+        if (sent) { pictures.set(key, sent); if (pictures.size > 30) pictures.delete(pictures.keys().next().value); }
+        const pics = sent ?? pictures.get(key) ?? {};
+        const width = deckW(deck);
+        deck.slides = deck.slides.map((s) => {
+          if (!s.html) return s;
+          const src = pics[s.id];
+          if (src) return {...s, html: undefined, layout: 'blank', elements: [cleanElement({kind: 'image', x: 0, y: 0, w: width, h: H, src, alt: htmlText(s.html).split('\n')[0] ?? ''})]};
+          const lines = htmlText(s.html).split('\n');
+          return {...mdSlide('# ' + (lines[0] ?? '') + '\n' + lines.slice(1, 9).map((l) => '- ' + l).join('\n'), {width, keepId: s.id}), notes: s.notes};
+        });
+      }
       const bytes = format === 'pptx' ? await deckPptx(deck, {title, system, fetchImage}) : await deckPdf(deck, {title, system, fetchImage});
+      return {bytes, title};
+    };
+    // GET (the apps) uses the pictures the editor last sent for that version; POST {id, format, version, pictures} sends them.
+    route(base + '/export', ['GET', 'POST'], async (request, url) => {
+      if (request.method === 'GET') {
+        const format = url.searchParams.get('format');
+        const {bytes, title} = await exportOf({id: url.searchParams.get('id') ?? '', format, version: Number(url.searchParams.get('version')) || undefined});
+        return fileResponse(bytes, title, format);
+      }
+      const input = await body(request);
+      const sent = {};
+      for (const [k, v] of Object.entries(input.pictures && typeof input.pictures === 'object' ? input.pictures : {}).slice(0, MAX_SLIDES)) {
+        if (okId(k) && typeof v === 'string' && /^data:image\/(?:jpeg|png);base64,[A-Za-z0-9+/=]+$/.test(v) && v.length <= 3_000_000) sent[k] = v;
+      }
+      const format = input.format;
+      const {bytes, title} = await exportOf({id: String(input.id ?? ''), format, version: Number(input.version) || undefined, sent});
+      return fileResponse(bytes, title, format);
+    });
+    function fileResponse(bytes, title, format) {
       const name = (title.replace(/[\\/:*?"<>|\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120) || 'Deck') + '.' + format;
       return new Response(bytes, {headers: {'content-type': format === 'pptx' ? 'application/vnd.openxmlformats-officedocument.presentationml.presentation' : 'application/pdf',
         'content-disposition': 'attachment; filename="' + name.replace(/[^\x20-\x7e]/g, '_').replace(/"/g, '') + '"; filename*=UTF-8\'\'' + encodeURIComponent(name),
         'x-content-type-options': 'nosniff', 'cache-control': 'no-store'}});
-    });
+    }
     route(base + '/restore', ['POST'], async (request) => {
       const input = await body(request);
       const id = String(input.id ?? '');
@@ -1150,5 +1315,23 @@ export function createKind({service, where, ask, comments, designSystemOf = asyn
   }
   // The page: in the design system given by the caller when there is one, else the deck's own copy of it.
   const page = (text, meta) => deckPage(parseDeck(text), meta);
-  return {type: TYPE, toolName: TOOL, tool, routes, preview, page};
+  /**
+   * What the page of a deck with HTML slides needs beyond its JSON: the design system's kit and the
+   * files it names as data: URLs (render.js passes them to page). {} for other decks.
+   */
+  async function pageExtra(id, text) {
+    const deck = parseDeck(text);
+    if (!hasHtml(deck)) return {};
+    const kit = await kitOf(id, deck);
+    if (!kit || !designSystemFile) return {kit};
+    const assets = {};
+    let total = 0;
+    const known = new Set(kit.files);
+    for (const p of dsPaths([kit.css, deck.css ?? '', deck.frame ?? '', ...deck.slides.map((s) => s.html ?? '')].join('\n'))) {
+      if (!known.has(p) || total > 40_000_000) continue;
+      try { const f = await designSystemFile(kit.id, p); total += f.bytes.length; assets[p] = 'data:' + f.mime + ';base64,' + f.bytes.toString('base64'); } catch { /* a missing file is left out; the checks name it */ }
+    }
+    return {kit, assets};
+  }
+  return {type: TYPE, toolName: TOOL, tool, routes, preview, page, pageExtra};
 }

@@ -273,8 +273,14 @@ export function apply(ctx) {
   // The other editable kinds (kinds/): Slides, Sheets, Design, Data, Whiteboard.
   const workspace = createWorkspace({service, optional, docs});
   workspace.routes(route, body);
-  const kinds = KIND_MODULES.map((m) => m.createKind({service, where, optional, ask: docs.ask, comments: docs.comments, designSystemOf: workspace.designSystemOf, designSystemCss: workspace.designSystemCss, connectors}));
+  const kinds = KIND_MODULES.map((m) => m.createKind({service, where, optional, ask: docs.ask, comments: docs.comments, designSystemOf: workspace.designSystemOf, designSystemCss: workspace.designSystemCss, designSystemKit: workspace.designSystemKit, designSystemFile: workspace.designSystemFile, connectors}));
   for (const k of kinds) { k.routes(route, body); KIND_PAGES.set(k.type, k.page); }
+  // Some kinds' pages need more than the version's JSON (a deck's design system files): read first.
+  const pageExtra = async (out) => {
+    const k = kinds.find((x) => x.type === out.artifact?.type);
+    if (!k?.pageExtra) return {};
+    try { return await k.pageExtra(out.artifact.id, out.bytes.toString('utf8')); } catch { return {}; }
+  };
   const pins = createPins({item: async (id) => {
     const store = service();
     if (!store?.artifacts) throw Object.assign(new Error('Artifacts are not available on this server.'), {status: 503});
@@ -296,7 +302,7 @@ export function apply(ctx) {
     const a = await pins.byToken(url.searchParams.get('token') ?? '');
     if (!a) return new Response('Not found\n', {status: 404, headers: {'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store'}});
     const out = await store.artifacts.bytes(a.id);
-    const shown = renderArtifact({bytes: out.bytes, mime: out.mime, filename: out.filename, title: out.artifact.title, date: out.artifact.createdAt});
+    const shown = renderArtifact({bytes: out.bytes, mime: out.mime, filename: out.filename, title: out.artifact.title, date: out.artifact.createdAt, extra: await pageExtra(out)});
     if (!shown.html) return raw(out, false);
     return new Response(shown.html, {headers: {'content-type': 'text/html; charset=utf-8', 'content-security-policy': SHARED_CSP, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'x-robots-tag': 'noindex, nofollow'}});
   });
@@ -317,12 +323,12 @@ export function apply(ctx) {
   const versionOf = (url) => Number(url.searchParams.get('version')) || undefined;
   route('/api/artifacts/render', ['GET'], async (_r, url, store) => {
     const out = await store.artifacts.bytes(url.searchParams.get('id') ?? '', versionOf(url));
-    const shown = renderArtifact({bytes: out.bytes, mime: out.mime, filename: out.filename, title: out.artifact.title, date: out.artifact.createdAt});
+    const shown = renderArtifact({bytes: out.bytes, mime: out.mime, filename: out.filename, title: out.artifact.title, date: out.artifact.createdAt, extra: await pageExtra(out)});
     return {...shown, version: out.number, mime: out.mime, filename: out.filename, artifact: out.artifact};
   });
   route('/api/artifacts/view', ['GET'], async (_r, url, store) => {
     const out = await store.artifacts.bytes(url.searchParams.get('id') ?? '', versionOf(url));
-    const shown = renderArtifact({bytes: out.bytes, mime: out.mime, filename: out.filename, title: out.artifact.title, date: out.artifact.createdAt});
+    const shown = renderArtifact({bytes: out.bytes, mime: out.mime, filename: out.filename, title: out.artifact.title, date: out.artifact.createdAt, extra: await pageExtra(out)});
     if (!shown.html) return raw(out, false);
     return new Response(shown.html, {headers: {'content-type': 'text/html; charset=utf-8', 'content-security-policy': VIEW_CSP, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer'}});
   });

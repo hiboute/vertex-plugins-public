@@ -125,6 +125,19 @@ tells the model how to make each type look finished and work offline where it ca
 - Tests: `kinds/slides.test.mjs`, `kinds/slides-export.test.mjs` (python-pptx and
   pdftotext checks when installed) and `tests/slides-runtime.test.mjs` (a scripted model
   makes two decks; editor, downloads and presenting in Chromium, light and dark).
+- Design system decks (kinds/slides-html.js): when the deck has a design system, its slides
+  are HTML, one `<section>` each, drawn with the system's own CSS (tokens.css then
+  components/bundle.css), fonts, logo and pictures (`ds:<path>`), on the system's canvas
+  (its `stage-width`/`stage-height` tokens, else 1920 x 1080). The deck keeps `css` and a
+  `frame` around every slide (`{{slide}}`, `{{n}}`, `{{nn}}`, `{{count}}`, `{{title}}`).
+  The tool's `read` gives the kit (canvas, components with their HTML examples, pictures);
+  ops `set_frame`, `set_css`, and `insert_slide`/`replace_slide` with `html`. Markup is
+  cleaned (no scripts, handlers, forms or outside URLs). The editor draws each slide in a
+  frame without scripts, edits its text in place (`set_html`) and posts what overflows to
+  `POST /slides/measure` (the agent's checks). Download draws each slide as a picture in
+  the browser and sends it (`POST /slides/export`); the apps' GET reuses the last pictures
+  of that version, else a text version. The shared page inlines the system's files.
+  Test: `tests/slides-ds-runtime.test.mjs` (SLIDES_DS_ZIP, SLIDES_DS_DECK for another system).
 
 ## Connectors in a page (connectors.js)
 
