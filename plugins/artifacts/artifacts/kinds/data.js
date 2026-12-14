@@ -1831,9 +1831,96 @@ export function checkData(data, results = computeAll(data), {now = Date.now()} =
   return {passed: !problems.some((p) => p.level !== 'note'), problems};
 }
 
+// ---------------------------------------------------------------- connectors, exports
+
+const ROW_KEYS = ['rows', 'data', 'results', 'items', 'nodes', 'records', 'values', 'entries', 'list', 'issues', 'pulls', 'events', 'messages', 'files', 'tasks'];
+const getPath = (o, path) => path.split('.').reduce((v, k) => (v === null || v === undefined ? undefined : v[k]), o);
+
+/**
+ * The rows of a connector's answer, as objects: the list at path (dot separated), or the list
+ * under rows, data, results, items... or the first list of objects in it. fields picks and names
+ * the columns: ["number", "title", "user.login as author"]; without it, nested objects give
+ * dotted columns one level down (user.login). Throws when there is no list.
+ */
+export function rowsFromAnswer(answer, {path = '', fields = []} = {}) {
+  let v = answer;
+  if (typeof v === 'string') { try { v = JSON.parse(v); } catch { throw bad('The connector answered with text, not rows.'); } }
+  if (path) v = getPath(v, path);
+  else if (v && typeof v === 'object' && !Array.isArray(v)) {
+    const key = ROW_KEYS.find((k) => Array.isArray(v[k])) ?? Object.keys(v).find((k) => Array.isArray(v[k]) && v[k].some((x) => x && typeof x === 'object'));
+    v = key ? v[key] : [v];
+  }
+  if (!Array.isArray(v)) throw bad('No list of rows in the answer' + (path ? ' at "' + path + '"' : '') + '.');
+  const objects = v.slice(0, MAX_ROWS).map((x) => x && typeof x === 'object' && !Array.isArray(x) ? x : {value: x});
+  if (fields.length) {
+    const picks = fields.map((f) => { const m = /^(.+?)\s+as\s+(.+)$/i.exec(f); return m ? {path: m[1].trim(), name: m[2].trim()} : {path: f.trim(), name: f.trim()}; });
+    return objects.map((o) => Object.fromEntries(picks.map((p) => [p.name, getPath(o, p.path) ?? null])));
+  }
+  return objects.map((o) => {
+    const out = {};
+    for (const [k, val] of Object.entries(o)) {
+      if (val && typeof val === 'object' && !Array.isArray(val)) {
+        for (const [k2, v2] of Object.entries(val)) if (v2 === null || typeof v2 !== 'object') out[k + '.' + k2] = v2;
+      } else out[k] = Array.isArray(val) ? val.map((x) => x && typeof x === 'object' ? (x.name ?? x.login ?? x.title ?? x.id ?? JSON.stringify(x)) : x).join(', ') : val;
+    }
+    return out;
+  });
+}
+
+/** New rows for a dataset (from a refresh): columns keep their types where the names match. */
+export function refill(ds, objects) {
+  const t = objects.length ? tableFrom({rows: objects}) : {columns: ds.columns, rows: []};
+  for (const [i, c] of t.columns.entries()) {
+    const old = ds.columns.find((x) => x.name === c.name);
+    if (old && old.type !== c.type) { c.type = old.type; for (const r of t.rows) r[i] = coerce(r[i], old.type); }
+  }
+  ds.columns = t.columns; ds.rows = t.rows;
+  if (ds.calcs) { ds.calcs = cleanCalcs(ds.calcs, ds.columns); if (!ds.calcs.length) delete ds.calcs; }
+}
+
+const csvCell = (v) => { const s = v === null || v === undefined ? '' : String(v); return /[",\n\r]/.test(s) || /^[=+\-@]/.test(s) ? '"' + s.replace(/"/g, '""').replace(/^([=+\-@])/, "'$1") + '"' : s; };
+/** A dataset as CSV (its calculated columns too), with a header row. */
+export function datasetCsv(ds) {
+  const v = viewOf(ds);
+  return [v.columns.map((c) => csvCell(c.name)).join(','), ...v.rows.map((r) => r.map((x) => typeof x === 'number' ? String(x) : csvCell(x)).join(','))].join('\r\n') + '\r\n';
+}
+
+const xmlEsc = (s) => String(s).replace(/[<>&"]/g, (c) => ({'<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;'})[c]).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '');
+const colLetter = (i) => { let s = ''; for (let n = i + 1; n > 0; n = Math.floor((n - 1) / 26)) s = String.fromCharCode(65 + ((n - 1) % 26)) + s; return s; };
+function sheetXml(rows) {
+  const body = rows.map((r, y) => '<row r="' + (y + 1) + '">' + r.map((v, x) => {
+    const ref = colLetter(x) + (y + 1);
+    if (v === null || v === undefined || v === '') return '';
+    if (typeof v === 'number' && Number.isFinite(v)) return '<c r="' + ref + '"><v>' + v + '</v></c>';
+    return '<c r="' + ref + '" t="inlineStr"' + (y === 0 ? ' s="1"' : '') + '><is><t xml:space="preserve">' + xmlEsc(v) + '</t></is></c>';
+  }).join('') + '</row>').join('');
+  return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><sheetData>' + body + '</sheetData></worksheet>';
+}
+
+/** Every dataset as a sheet of an Excel workbook, then a Sources sheet (where each comes from). */
+export async function dataXlsx(data) {
+  const {writeZip} = await import('../zip.js');
+  const used = new Set();
+  const nameOf = (n) => { let base = String(n).replace(/[[\]:*?/\\]/g, ' ').trim().slice(0, 28) || 'Data', name = base, k = 2; while (used.has(name.toLowerCase())) name = base.slice(0, 26) + ' ' + k++; used.add(name.toLowerCase()); return name; };
+  const sheets = data.datasets.map((ds) => { const v = viewOf(ds); return {name: nameOf(ds.name), rows: [v.columns.map((c) => c.name), ...v.rows]}; });
+  sheets.push({name: nameOf('Sources'), rows: [['Dataset', 'Source', 'Rows', 'Updated', 'Description', 'Link', 'Calculated'], ...data.datasets.map((ds) => [ds.name, sourceWords(ds), ds.rows.length, ds.updated?.at ?? '', ds.description ?? '', ds.link ?? '', (ds.calcs ?? []).map((c) => c.name + ' = ' + c.expr).join('; ')])]});
+  const files = [
+    {name: '[Content_Types].xml', data: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>'
+      + sheets.map((_s, i) => '<Override PartName="/xl/worksheets/sheet' + (i + 1) + '.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>').join('') + '</Types>'},
+    {name: '_rels/.rels', data: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>'},
+    {name: 'xl/workbook.xml', data: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>' + sheets.map((s, i) => '<sheet name="' + xmlEsc(s.name) + '" sheetId="' + (i + 1) + '" r:id="rId' + (i + 1) + '"/>').join('') + '</sheets></workbook>'},
+    {name: 'xl/_rels/workbook.xml.rels', data: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' + sheets.map((_s, i) => '<Relationship Id="rId' + (i + 1) + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet' + (i + 1) + '.xml"/>').join('') + '<Relationship Id="rId' + (sheets.length + 1) + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>'},
+    {name: 'xl/styles.xml', data: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="2"><xf fontId="0"/><xf fontId="1" applyFont="1"/></cellXfs></styleSheet>'},
+    ...sheets.map((s, i) => ({name: 'xl/worksheets/sheet' + (i + 1) + '.xml', data: sheetXml(s.rows)})),
+  ];
+  return writeZip(files);
+}
+
 // ---------------------------------------------------------------- files
 
 const MAX_SOURCE = 12_000_000;
+// As render.js VIEW_CSP (not imported: render.js loads the kinds).
+const PART_CSP = "sandbox allow-scripts allow-popups allow-popups-to-escape-sandbox allow-forms allow-modals allow-downloads; frame-ancestors 'self'; base-uri 'none'";
 
 /** The tables of a file the person imports: [{name, rows}] (rows: arrays, the header first). */
 export async function tablesOfFile(filename, bytes) {
@@ -1867,22 +1954,16 @@ export async function tablesOfFile(filename, bytes) {
 
 const json = (data) => data;
 
-export const DESCRIPTION = 'Data, as Claude\'s Data: a live dashboard built from datasets, which the person edits with you. Use it when the person wants to explore or present data: KPIs, charts, tables. '
-  + 'create {title, datasets: [{name, csv} or {name, rows}], widgets} makes one; the person sees it as a card, opens it beside the chat and changes widgets, filters and data. '
-  + 'A dataset: csv text with a header row, or rows (a list of objects, or of arrays with the header first); columns are typed number, text or date (YYYY-MM-DD), at most ' + MAX_ROWS + ' rows. '
-  + 'A widget: {kind: kpi|bar|line|area|pie|scatter|table|text, title, dataset (id or name), x (the category or date column), y (value columns), agg: sum|avg|count|min|max|none, groupBy (splits into series), filter: [{column, op: eq|ne|gt|gte|lt|lte|contains|in, value}], sort (x, -x, y, -y, or a column name with - for descending), limit, format: auto|integer|decimal|compact|percent (a ratio)|currency or currency:EUR, w (width, 1 to 4 of the 4 grid columns), h (height, 1 to 4), text (Markdown, for text widgets)}. '
-  + 'A kpi shows one number (agg over y; count without y; with a date x it gets a trend). A table without agg lists rows (y: the columns to show); with x and agg it groups. '
-  + 'read {id} gives the datasets (columns, row counts, first rows), the widgets with their ids, settings and computed results, the global filters and the open comments. Read before you edit: the person may have changed it. '
-  + 'edit {id, ops, label}: ops in order: {op: add_dataset, name, csv|rows}, {op: replace_rows|append_rows, dataset, csv|rows}, {op: add_widget, ...widget fields, after?}, {op: update_widget, widget (id), ...fields to change}, {op: delete_widget, widget}, {op: move_widget, widget, to (index from 0)}, {op: set_filters, filters: [{dataset, column, values}]} (filter chips for the whole dashboard; values empty: all). '
-  + 'query {id, dataset, groupBy, agg, y, filter, sort, limit} computes numbers (grouped, or count/sum/avg/min/max per column) so you can describe insights accurately: never guess numbers from the first rows. '
-  + 'reply {id, comment, text, resolve} answers a comment thread on a widget (the person @mentions you there). Every edit is a version the person can go back to. '
-  + 'Data from the person\'s connectors or anything you read elsewhere: put the rows you read in a dataset with {op: add_dataset, name, rows} (or append_rows / replace_rows to refresh one); never invent numbers. '
-  + 'Formats (the layout): dashboard (KPIs and charts on the 4-column grid), analysis (a visual analysis: a long-form report read top to bottom, sections of Markdown text with charts in between), '
-  + 'scrolly (a scrollyteller: a story told in steps, text on the left and a sticky chart on the right that changes per step), short (a visual short: one striking chart with a headline and a one-line takeaway, 1080x1350 for sharing). '
-  + 'Widgets are the pool of charts for every format. Ops for the formats: {op: set_format, layout}, {op: set_intro, text}, {op: add_section, section (an id you choose, optional), heading, text, widgets: [widget ids], after?}, {op: update_section, section, heading?, text?, widgets?}, '
-  + '{op: delete_section|move_section, section, to?}, {op: add_step, step (optional id), heading, text, widget (one widget id), after?}, {op: update_step, step, heading?, text?, widget?}, {op: delete_step|move_step, step, to?}, {op: set_short, headline, takeaway, widget, source}. '
-  + 'add_widget takes widget (an id you choose, so later ops in the same edit can refer to it) and section or step to place it there. create also takes layout and ops (applied after the widgets). '
-  + 'Write short, plain sentences in sections and steps; each step makes one point its chart shows. When the artifact has a design system, charts already use its colours.';
+export const DESCRIPTION = 'Data, as Claude\'s Data: a live dashboard (or a visual analysis, a scrollyteller, a visual short) built from datasets, which the person edits with you; every number shows where it came from. '
+  + 'Before you make or substantially change one, load the skill artifact-dashboard: it says how to find the data, record its source, choose charts and write the hand-over. '
+  + 'create {title, datasets, widgets, layout?, ops?} makes one; read {id} gives datasets (source, freshness, columns, first rows), widgets with ids and computed results, filters, comments, the last refresh of each live source, and check; '
+  + 'edit {id, ops, label} changes it (every edit is a version); query {id, dataset, groupBy, agg, y, measures, grain, filter, sort, limit} computes numbers without changing anything: never guess numbers from the first rows; '
+  + 'reply {id, comment, text, resolve} answers a comment thread. '
+  + 'A dataset: {name, csv | rows, source, description?, link?, staleAfterHours?}. source says where the rows come from: {kind: connector, connector, tool, args, path?, fields?} for rows you read with a read tool (get_, list_, search_, *_read) of a connector (the person can Refresh it), {kind: file, file}, {kind: paste}, {kind: agent, note} for rows you gathered elsewhere, {kind: sample, note} for made-up rows. Never invent numbers without kind sample. '
+  + 'A widget: {kind: kpi|bar|line|area|pie|scatter|table|text, title, dataset, x, y, agg: sum|avg|count|min|max|none, measures: [{name, expr}] (formulas over the group: sum(won) / count()), groupBy, grain: day|week|month|quarter|year (for a date x), filter: [{column, op, value}], sort, limit, format: auto|integer|decimal|compact|percent|currency[:EUR], w 1-4, h 1-4, text (Markdown), note, horizontal, stacked, and for a kpi: target, good: up|down, latest, compare: none}. '
+  + 'Ops: add_dataset, replace_rows, append_rows (each may set source), set_source, rename_dataset, delete_dataset, set_column_type, add_calc {dataset, name, expr} (a calculated column: revenue - cost, monthof(day)), update_calc, delete_calc, add_widget (widget: an id you choose; section or step to place it), update_widget, delete_widget, move_widget, set_filters, set_summary {text}, set_format, set_intro, add_section, update_section, delete_section, move_section, add_step, update_step, delete_step, move_step, set_short. '
+  + 'In text (summary, intro, sections, steps, text widgets) write numbers from the data as live tokens: {{widgetId}}, {{widgetId.change}}, {{widgetId.top}}, so they stay true. '
+  + 'Each result carries check: fix its errors and warnings before you hand over.';
 
 /** The layout blocks, as the agent reads them. */
 const layoutOf = (data) => ({layout: data.layout || '', intro: data.intro || '', sections: data.sections, steps: data.steps, short: data.short});
@@ -1897,7 +1978,7 @@ export function buildPrompt(layout) {
 
 function resultOf(view, extra = {}) {
   return {artifact: {id: view.id, title: view.title, type: TYPE, version: view.version, versions: view.versions.length, projectName: view.projectName || null, label: view.versions.at(-1)?.label || ''},
-    note: 'The person sees this dashboard as a card in the chat and can open it beside the chat. Do not paste its content into your reply; say in a sentence what you made or changed, and the insights worth knowing.', ...extra};
+    note: 'The person sees this dashboard as a card in the chat and can open it beside the chat. Do not paste its content into your reply. Hand over in a few plain sentences: what it shows and the insight worth knowing, which numbers are sample or assumed, and where the data comes from (a live connector source refreshes with the person\'s own access when they press Refresh or open it).', ...extra};
 }
 
 /** The agent's view of a widget's result, kept short. */
@@ -1905,13 +1986,39 @@ function briefResult(r) {
   if (!r) return null;
   if (r.error) return {error: r.error};
   if (r.kind === 'text') return null;
-  if (r.kind === 'kpi') return {value: r.value, display: r.display, rows: r.rows, ...(r.change !== undefined ? {change: r.change} : {})};
+  if (r.kind === 'kpi') return {value: r.value, display: r.display, rows: r.rows, ...(r.change !== undefined ? {change: r.change, period: r.period, vs: r.vs} : {}), ...(r.target !== undefined ? {target: r.target, progress: r.progress} : {})};
   if (r.kind === 'table') return {columns: r.columns.map((c) => c.name), total: r.total, first: r.rows.slice(0, 5)};
   if (r.kind === 'scatter') return {points: r.total, series: r.series.map((s) => s.name)};
   return {labels: r.labels.slice(0, 20), series: r.series.map((s) => ({name: s.name, values: s.values.slice(0, 20)})), ...(r.labels.length > 20 ? {more: r.labels.length - 20} : {})};
 }
 
-export function createKind({service, where, ask, comments, designSystemOf} = {}) {
+/** The headline number of each KPI: {widgetId: {title, value}} (the display text). */
+function headlines(data, results = computeAll(data)) {
+  return Object.fromEntries(data.widgets.filter((w) => w.kind === 'kpi' && results[w.id] && !results[w.id].error).map((w) => [w.id, {title: results[w.id].title, value: results[w.id].display}]));
+}
+
+/** The calculated columns' cells of each dataset that has some, for the editor's Data tab. */
+export function calcCells(data) {
+  const out = {};
+  for (const ds of data.datasets) {
+    if (!ds.calcs?.length) continue;
+    const v = viewOf(ds), n = ds.columns.length;
+    out[ds.id] = {columns: v.columns.slice(n), rows: v.rows.map((r) => r.slice(n)), errors: v.calcErrors ?? {}};
+  }
+  return out;
+}
+
+/** The agent's view of a dataset: where it comes from, how fresh, its columns and calculations. */
+function briefDataset(ds, now = Date.now()) {
+  const v = viewOf(ds);
+  return {id: ds.id, name: ds.name, rows: ds.rows.length, columns: v.columns.map((c) => c.calc ? {name: c.name, type: c.type, calc: c.calc} : c),
+    source: ds.source ?? null, ...(ds.description ? {description: ds.description} : {}), ...(ds.link ? {link: ds.link} : {}),
+    ...(ds.updated ? {updated: ds.updated, ageHours: Math.round(ageHours(ds, now) * 10) / 10} : {}), ...(ds.staleAfterHours ? {staleAfterHours: ds.staleAfterHours, stale: isStale(ds, now)} : {})};
+}
+
+export function createKind({service, where, ask, comments, designSystemOf, connectors} = {}) {
+  // The last refresh of each live source, by dashboard then dataset: what the agent reads as runs.
+  const refreshes = new Map();
   // The artifact's design system as the data's theme (null when none or when it cannot be read).
   const themeFor = async (id) => { try { return cleanTheme(designSystemOf ? await designSystemOf(id) : null); } catch { return null; } };
   const store = () => {
@@ -1928,7 +2035,8 @@ export function createKind({service, where, ask, comments, designSystemOf} = {})
   const full = async (view, data) => {
     const results = computeAll(data);
     const theme = designSystemOf ? await themeFor(view.id) : data.theme;
-    return {stamp: await stampOf(view), artifact: view, data, results, svgs: svgsOf(data, results, paletteOf(theme)), palette: paletteOf(theme), theme};
+    return {stamp: await stampOf(view), artifact: view, data, results, svgs: svgsOf(data, results, paletteOf(theme)), palette: paletteOf(theme), theme,
+      calcs: calcCells(data), check: checkData(data, results), refreshes: Object.fromEntries(refreshes.get(view.id) ?? [])};
   };
   /** A change by the person (author person, coalesced): fn(data) edits the parsed data. */
   const personEdit = async (id, fn, label = 'Edited by you') => {
@@ -1949,7 +2057,14 @@ export function createKind({service, where, ask, comments, designSystemOf} = {})
     if (layout) applyOps(data, [{op: 'set_format', layout}]);
     if (!Array.isArray(datasets)) throw bad('datasets is a list of {name, csv} or {name, rows}.');
     if (datasets.length > MAX_DATASETS) throw bad('At most ' + MAX_DATASETS + ' datasets.');
-    datasets.forEach((d, i) => { try { data.datasets.push(datasetFrom(d)); } catch (e) { throw bad('Dataset ' + (i + 1) + ': ' + e.message); } });
+    datasets.forEach((d, i) => {
+      try {
+        if (d?.source !== undefined && d?.source !== null && !cleanSource(d.source)) throw bad('source must be {kind: connector, connector, tool, args}, {kind: file, file}, {kind: paste}, {kind: agent, note} or {kind: sample, note}.');
+        const ds = datasetFrom(d);
+        stamp(ds, author === 'agent' ? 'agent' : 'person');
+        data.datasets.push(ds);
+      } catch (e) { throw bad('Dataset ' + (i + 1) + ': ' + e.message); }
+    });
     if (Array.isArray(widgets) && widgets.length) applyOps(data, widgets.map((w) => ({...w, op: 'add_widget'})));
     if (Array.isArray(filters) && filters.length) applyOps(data, [{op: 'set_filters', filters}]);
     if (Array.isArray(ops) && ops.length) applyOps(data, ops);
@@ -1969,7 +2084,17 @@ export function createKind({service, where, ask, comments, designSystemOf} = {})
     agg: {type: 'string', enum: AGGS}, groupBy: {type: 'string'}, filter: filterItem, sort: {type: 'string'}, limit: {type: 'number'},
     format: {type: 'string', description: 'auto, integer, decimal, compact, percent, currency or currency:EUR.'}, w: {type: 'number', description: '1 to 4 grid columns.'}, h: {type: 'number', description: '1 to 4.'},
     text: {type: 'string', description: 'Markdown, for a text widget.'},
+    measures: {type: 'array', description: 'Formulas over each group, in place of y and agg: [{name, expr}], expr like sum(won) / count() or avg([Deal size]).', items: {type: 'object', additionalProperties: false, properties: {name: {type: 'string'}, expr: {type: 'string', required: true}}}},
+    grain: {type: 'string', enum: GRAINS, description: 'For a date x: group by day, week, month, quarter or year.'},
+    note: {type: 'string', description: 'A short caveat shown under the widget.'},
+    horizontal: {type: 'boolean', description: 'bar: horizontal bars (long category names, rankings).'},
+    stacked: {type: 'boolean', description: 'bar, area with groupBy: stack the series.'},
+    target: {type: 'number', description: 'kpi: the goal it is measured against.'},
+    good: {type: 'string', enum: ['up', 'down'], description: 'kpi: whether a rise is good (up, default) or bad (down: costs, churn).'},
+    latest: {type: 'boolean', description: 'kpi with a date x: show the latest period, not the total.'},
+    compare: {type: 'string', enum: ['previous', 'none'], description: 'kpi with a date x: compare with the previous period (default) or not.'},
   };
+  const sourceProp = {type: 'json', description: 'Where the rows come from: {kind: connector, connector, tool, args, path?, fields?} | {kind: file, file} | {kind: paste} | {kind: agent, note} | {kind: sample, note}.'};
   const rowsProp = {type: 'array', items: {type: 'json'}, description: 'Rows: objects keyed by column, or arrays with the header row first.'};
   const globalFilters = {type: 'array', description: 'set_filters: the filter chips.', items: {type: 'object', additionalProperties: false, properties: {
     dataset: {type: 'string', required: true}, column: {type: 'string', required: true}, values: {type: 'array', items: {type: 'string'}, description: 'Chosen values; empty: all.'},
@@ -1986,11 +2111,13 @@ export function createKind({service, where, ask, comments, designSystemOf} = {})
         layout: {type: 'string', enum: LAYOUTS, description: 'create: the format (default dashboard).'},
         datasets: {type: 'array', description: 'create: the datasets.', items: {type: 'object', additionalProperties: false, properties: {
           name: {type: 'string', required: true}, csv: {type: 'string', description: 'CSV text with a header row.'}, rows: rowsProp,
+          source: sourceProp, description: {type: 'string', description: 'One sentence: what the rows are.'}, link: {type: 'string', description: 'The https address of the source (a sheet, a report), if known.'},
+          staleAfterHours: {type: 'number', description: 'Hours after which the rows count as stale.'}, columns: {type: 'json', description: 'Optional: column names, or [{name, type: number|text|date}].'},
         }}},
         widgets: {type: 'array', description: 'create: the widgets, in order.', items: {type: 'object', additionalProperties: false, properties: widgetProps}},
         filters: globalFilters,
         ops: {type: 'array', description: 'edit: the changes, in order.', items: {type: 'object', additionalProperties: false, properties: {
-          op: {type: 'string', required: true, enum: ['add_dataset', 'replace_rows', 'append_rows', 'rename_dataset', 'add_widget', 'update_widget', 'delete_widget', 'move_widget', 'set_filters',
+          op: {type: 'string', required: true, enum: ['add_dataset', 'replace_rows', 'append_rows', 'rename_dataset', 'delete_dataset', 'set_column_type', 'set_source', 'add_calc', 'update_calc', 'delete_calc', 'set_summary', 'add_widget', 'update_widget', 'delete_widget', 'move_widget', 'set_filters',
             'set_format', 'set_intro', 'add_section', 'update_section', 'delete_section', 'move_section', 'add_step', 'update_step', 'delete_step', 'move_step', 'set_short']},
           widget: {type: 'string', description: 'update_widget, delete_widget, move_widget: the widget id; add_widget: an id you choose (optional); add_step, update_step, set_short: the chart.'},
           layout: {type: 'string', enum: LAYOUTS, description: 'set_format: dashboard, analysis, scrolly or short.'},
@@ -2001,11 +2128,16 @@ export function createKind({service, where, ask, comments, designSystemOf} = {})
           headline: {type: 'string', description: 'set_short: the headline (the finding).'},
           takeaway: {type: 'string', description: 'set_short: the one-line takeaway.'},
           source: {type: 'string', description: 'set_short: where the data comes from.'},
-          name: {type: 'string', description: 'add_dataset, rename_dataset: its name.'}, csv: {type: 'string'}, rows: rowsProp,
+          name: {type: 'string', description: 'add_dataset, rename_dataset: its name; add_calc, update_calc, delete_calc: the calculated column.'}, csv: {type: 'string'}, rows: rowsProp,
+          expr: {type: 'string', description: 'add_calc, update_calc: the formula, row by row (revenue - cost, if(units > 10, "bulk", "single"), monthof(day)).'},
+          rename: {type: 'string', description: 'update_calc: a new name.'},
+          source: sourceProp, description: {type: 'string', description: 'add_dataset, set_source: one sentence on what the rows are.'}, link: {type: 'string', description: 'add_dataset, set_source: the https address of the source.'},
+          staleAfterHours: {type: 'number', description: 'add_dataset, set_source: hours after which the rows count as stale.'},
+          column: {type: 'string', description: 'set_column_type: the column.'}, type: {type: 'string', enum: COLUMN_TYPES, description: 'set_column_type: number, text or date.'},
           to: {type: 'number', description: 'move_widget: the new position, from 0.'}, after: {type: 'string', description: 'add_widget: the widget id to place it after.'},
           filters: globalFilters,
           ...widgetProps,
-          text: {type: 'string', description: 'add_widget (a text widget), set_intro, add_section, update_section, add_step, update_step: Markdown.'},
+          text: {type: 'string', description: 'add_widget (a text widget), set_summary (one sentence under the title), set_intro, add_section, update_section, add_step, update_step: Markdown with live tokens such as {{widgetId}}.'},
           dataset: {type: 'string', description: 'A dataset id or name.'},
         }}},
         dataset: {type: 'string', description: 'query: the dataset id or name.'},
@@ -2015,6 +2147,8 @@ export function createKind({service, where, ask, comments, designSystemOf} = {})
         filter: filterItem,
         sort: {type: 'string', description: 'query: a result column, - for descending.'},
         limit: {type: 'number', description: 'query: at most this many groups.'},
+        measures: {type: 'array', items: {type: 'json'}, description: 'query: formulas over each group or all rows: ["sum(won) / count()"] or [{name, expr}].'},
+        grain: {type: 'string', enum: GRAINS, description: 'query: with a date groupBy, the period (month...).'},
         label: {type: 'string', description: 'create, edit: what this version is or changed, a few words.'},
         comment: {type: 'string', description: 'reply: the comment thread id.'},
         text: {type: 'string', description: 'reply: your answer in the thread, short.'},
@@ -2036,7 +2170,7 @@ export function createKind({service, where, ask, comments, designSystemOf} = {})
       if (!args.title) throw new Error('A title is required.');
       const {view, data} = await create({title: args.title, datasets: args.datasets ?? [], widgets: args.widgets ?? [], filters: args.filters ?? [], layout: args.layout ?? '', ops: args.ops ?? [], projectId: projectId ?? '', sessionId, author: 'agent', label: args.label});
       const results = computeAll(data);
-      return resultOf(view, {...layoutOf(data), datasets: data.datasets.map((d) => ({id: d.id, name: d.name, rows: d.rows.length, columns: d.columns})), widgets: data.widgets.map((w) => ({id: w.id, kind: w.kind, title: w.title, result: briefResult(results[w.id])}))});
+      return resultOf(view, {...layoutOf(data), datasets: data.datasets.map((d) => briefDataset(d)), widgets: data.widgets.map((w) => ({id: w.id, kind: w.kind, title: w.title, result: briefResult(results[w.id])})), check: checkData(data, results)});
     }
     const id = String(args.id ?? '');
     if (args.action === 'read') {
@@ -2044,17 +2178,20 @@ export function createKind({service, where, ask, comments, designSystemOf} = {})
       const results = computeAll(data);
       const open = comments ? (await comments.list(id)).filter((c) => !c.resolved).map((c) => ({id: c.id, widget: c.blockId, messages: c.messages.map((m) => ({from: m.author === 'agent' ? 'you' : m.name || 'the person', text: m.text}))})) : [];
       return {id, title: view.title, version: view.version,
-        datasets: data.datasets.map((d) => ({id: d.id, name: d.name, rows: d.rows.length, columns: d.columns, first: d.rows.slice(0, 5)})),
+        datasets: data.datasets.map((d) => ({...briefDataset(d), first: viewOf(d).rows.slice(0, 5)})),
         widgets: data.widgets.map((w) => ({...w, result: briefResult(results[w.id])})),
-        filters: data.filters, ...layoutOf(data), openComments: open};
+        filters: data.filters, summary: data.summary, ...layoutOf(data), openComments: open,
+        refreshes: Object.fromEntries(refreshes.get(id) ?? []), check: checkData(data, results)};
     }
     if (args.action === 'edit') {
       let touched = [];
       let data = null;
+      let headline = {};
       const theme = await themeFor(id);
       const out = await store().transform(id, (before, v) => {
         if (v.type !== TYPE || !isDataText(before)) throw bad('This artifact is not a dashboard.');
         data = parseData(before);
+        headline = headlines(data);
         touched = applyOps(data, args.ops);
         if (designSystemOf) data.theme = theme;
         return dataText(data);
@@ -2063,7 +2200,10 @@ export function createKind({service, where, ask, comments, designSystemOf} = {})
       if (args.title) view = await store().rename(id, args.title);
       const results = computeAll(data);
       const errors = data.widgets.filter((w) => results[w.id]?.error).map((w) => ({widget: w.id, error: results[w.id].error}));
-      return resultOf(view, {changed: touched, layout: data.layout || 'dashboard', widgets: data.widgets.filter((w) => touched.includes(w.id)).map((w) => ({id: w.id, kind: w.kind, title: w.title, result: briefResult(results[w.id])})), ...(errors.length ? {widgetErrors: errors} : {})});
+      // Headline numbers that moved (old and new), so the agent can tell the person.
+      const after = headlines(data, results);
+      const moved = Object.entries(headline).filter(([k, x]) => after[k] && after[k].value !== x.value).map(([k, x]) => ({widget: k, title: after[k].title, before: x.value, after: after[k].value}));
+      return resultOf(view, {changed: touched, layout: data.layout || 'dashboard', widgets: data.widgets.filter((w) => touched.includes(w.id)).map((w) => ({id: w.id, kind: w.kind, title: w.title, result: briefResult(results[w.id])})), ...(errors.length ? {widgetErrors: errors} : {}), ...(moved.length ? {moved} : {}), check: checkData(data, results)});
     }
     if (args.action === 'query') {
       const {view, data} = await load(id);
@@ -2090,7 +2230,7 @@ export function createKind({service, where, ask, comments, designSystemOf} = {})
     route('/api/artifacts/data/version', ['GET'], async (_r, url) => {
       const {view, data, number} = await load(url.searchParams.get('id') ?? '', Number(url.searchParams.get('version')) || undefined);
       const results = computeAll(data);
-      return {artifact: view, number, data, results, svgs: svgsOf(data, results)};
+      return {artifact: view, number, data, results, svgs: svgsOf(data, results), calcs: calcCells(data)};
     });
     route('/api/artifacts/data/create', ['POST'], async (request) => {
       const input = await body(request);
@@ -2178,6 +2318,83 @@ export function createKind({service, where, ask, comments, designSystemOf} = {})
       const asked = await ask(view, '[Dashboard request] About the dashboard "' + view.title + '" (dashboard id ' + id + ')' + (w ? ', widget ' + w.id + ' ("' + oneLine(w.title || w.kind, 120) + '")' : '') + ':\n\n' + text
         + '\n\nRead the dashboard (dashboard tool, action read; action query for numbers) and make the change with action edit. When the request is about data from the person\'s connectors, read it with your connector tools and add what you read with op add_dataset (name, rows), then build what fits the format (' + (LAYOUT_NAMES[data.layout] || 'Dashboard') + '). In the chat, say in one or two lines what you changed or found.');
       return {asked: true, sessionId: asked.sessionId};
+    });
+    // Refresh: run each live source's stored read call again through the person's connector
+    // (connectors.js: read tools only, and only once they allowed that connector for this
+    // dashboard). New rows make a version; the same rows only record when they were checked.
+    route('/api/artifacts/data/refresh', ['POST'], async (request) => {
+      const input = await body(request);
+      const id = String(input.id ?? '');
+      const {view, data} = await load(id);
+      const live = (d) => d.source?.kind === 'connector';
+      const targets = input.dataset ? [datasetOf(data, input.dataset)] : data.datasets.filter((d) => live(d) && (input.auto !== true || d.source.refresh !== 'manual'));
+      if (!targets.length) throw bad('This dashboard has no live source to refresh.');
+      if (!connectors) throw bad('Connectors are not available on this server.', 503);
+      const outcome = {};
+      const fresh = new Map();
+      for (const ds of targets) {
+        const at = new Date().toISOString();
+        if (!live(ds)) { outcome[ds.id] = {ok: false, at, code: 'not_live', message: '"' + ds.name + '" is not a live source: ' + sourceWords(ds) + '.'}; continue; }
+        const answer = await connectors.handle({id, op: 'callTool', data: {server: ds.source.connector, tool: ds.source.tool, args: ds.source.args ?? {}}});
+        if (answer.error) { outcome[ds.id] = {ok: false, at, connector: ds.source.connector, code: answer.error.code, message: answer.error.message}; continue; }
+        try {
+          const objects = rowsFromAnswer(answer.result?.payload, ds.source);
+          const next = {...ds, columns: ds.columns.map((c) => ({...c})), rows: []};
+          refill(next, objects);
+          const same = JSON.stringify([next.columns, next.rows]) === JSON.stringify([ds.columns, ds.rows]);
+          outcome[ds.id] = {ok: true, at, rows: next.rows.length, changed: !same};
+          if (!same) fresh.set(ds.id, objects);
+        } catch (e) { outcome[ds.id] = {ok: false, at, connector: ds.source.connector, code: 'unreadable', message: e.message}; }
+      }
+      const log = refreshes.get(id) ?? new Map();
+      for (const [k, v] of Object.entries(outcome)) log.set(k, v);
+      refreshes.set(id, log);
+      let shown = {view, data};
+      if (fresh.size) {
+        const names = data.datasets.filter((d) => fresh.has(d.id)).map((d) => d.name).join(', ');
+        shown = await personEdit(id, (d) => { for (const ds of d.datasets) if (fresh.has(ds.id)) { refill(ds, fresh.get(ds.id)); stamp(ds, 'refresh'); } }, 'Refreshed ' + names);
+      }
+      return {...await full(shown.view, shown.data), refreshed: outcome};
+    });
+    // The charts again at the sizes the editor draws them (text stays legible at any width).
+    route('/api/artifacts/data/svgs', ['POST'], async (request) => {
+      const input = await body(request);
+      const id = String(input.id ?? '');
+      const {view, data} = await load(id, Number(input.version) || undefined);
+      const sizes = input.sizes && typeof input.sizes === 'object' ? Object.fromEntries(Object.entries(input.sizes).slice(0, MAX_WIDGETS)) : {};
+      const theme = designSystemOf ? await themeFor(view.id) : data.theme;
+      const results = computeAll(data);
+      const all = svgsOf({...data, widgets: data.widgets.filter((w) => sizes[w.id])}, results, paletteOf(theme), sizes);
+      return {svgs: all};
+    });
+    // Downloads: a dataset as CSV, every dataset as an Excel workbook (with a Sources sheet), the
+    // dashboard's JSON, or the page as one HTML file.
+    route('/api/artifacts/data/export', ['GET'], async (_r, url) => {
+      const id = url.searchParams.get('id') ?? '';
+      const {view, data} = await load(id, Number(url.searchParams.get('version')) || undefined);
+      const format = url.searchParams.get('format') ?? 'csv';
+      const slug = String(view.title || 'dashboard').normalize('NFKD').replace(/[^\w\s-]/g, '').trim().replace(/\s+/g, '-').toLowerCase().slice(0, 60) || 'dashboard';
+      const send = (bytes, type, name) => new Response(bytes, {headers: {'content-type': type, 'content-disposition': 'attachment; filename="' + name + '"', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff'}});
+      if (format === 'csv') {
+        const ds = datasetOf(data, url.searchParams.get('dataset') ?? '');
+        const name = String(ds.name).normalize('NFKD').replace(/[^\w\s-]/g, '').trim().replace(/\s+/g, '-').toLowerCase().slice(0, 60) || 'data';
+        return send('\ufeff' + datasetCsv(ds), 'text/csv; charset=utf-8', name + '.csv');
+      }
+      if (format === 'xlsx') return send(await dataXlsx(data), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', slug + '.xlsx');
+      if (format === 'json') return send(dataText(data), 'application/json; charset=utf-8', slug + '.json');
+      if (format === 'html') {
+        const theme = designSystemOf ? await themeFor(view.id) : data.theme;
+        return send(dataPage({...data, theme}, {title: view.title, date: view.versions?.at(-1)?.createdAt ?? ''}), 'text/html; charset=utf-8', slug + '.html');
+      }
+      throw bad('format must be csv, xlsx, json or html.');
+    });
+    // One widget on a page of its own (Copy link to a chart; an embed of one part).
+    route('/api/artifacts/data/part', ['GET'], async (_r, url) => {
+      const {view, data} = await load(url.searchParams.get('id') ?? '');
+      const theme = designSystemOf ? await themeFor(view.id) : data.theme;
+      const html = dataPage({...data, theme}, {title: view.title, part: url.searchParams.get('widget') ?? ''});
+      if (!html) throw bad('No such widget on this dashboard.', 404);
+      return new Response(html, {headers: {'content-type': 'text/html; charset=utf-8', 'content-security-policy': PART_CSP, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer'}});
     });
   }
 
