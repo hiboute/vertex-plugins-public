@@ -2783,7 +2783,7 @@ export function importIntoSheet(sheet, tabs, mode = 'new-tab') {
 
 // ------------------------------------------------------------------ the kind
 
-export const SHEET_DESCRIPTION = 'Sheets: a live spreadsheet the person edits with you (tabs, formulas computed by Vertex, formats, conditional formats, charts, comments; it downloads as .xlsx). Use it for tables of numbers, budgets, trackers, models and lists people keep updating. Before you make or substantially change one, load the skill artifact-sheet. '
+export const SHEET_DESCRIPTION = 'Sheets: a live spreadsheet the person edits with you (tabs, formulas computed by Vertex, formats, conditional formats, charts, comments; it downloads as .xlsx). Use it for tables of numbers, budgets, trackers, models and lists people keep updating. Before you make or substantially change one, read its guide artifact-sheet (the skill tool, or the artifact tool with action guide). '
   + 'create {title, tabs: [{name, rows}]}: rows of raw inputs (text, numbers, or formulas starting with =) from A1. '
   + 'read {id} gives each tab as lines of cells (address, raw input, => what a formula comes to, {format}), its frozen panes, charts and rules with their ids, and the open comment threads. Read before you edit: the person may have changed it. '
   + 'edit {id, ops, label}, ops in order, tab by name: set_cells {cells: {"B9": "=SUM(B2:B8)"}}, set_range {start, rows}, clear {range}, copy {from: "D2", to: "D3:D40"} (fills formulas down, references follow), sort {range, by: [{column, desc}], header}, '

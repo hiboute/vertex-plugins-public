@@ -38,7 +38,8 @@ export async function apply(ctx) {
       const messages = options.messages ?? [];
       const last = [...messages].reverse().find((m) => m.role === 'tool' || (m.role === 'user' && ['user', undefined].includes(m.source?.kind)));
       const runtime = messages.filter((m) => m.role === 'user' && m.source?.kind && m.source.kind !== 'user').map(text).join('\n');
-      calls.push({ tools, last: last?.role, lastText: text(last).slice(0, 4000), openHere: /This chat is open beside the [^\n]*\(id [^)]+\)/.exec(runtime)?.[0] ?? null });
+      const prompt = [typeof options.system === 'string' ? options.system : JSON.stringify(options.system ?? ''), ...messages.map(text)].join('\n');
+      calls.push({ tools, skillsListed: [...new Set(prompt.match(/artifact-(?:page|doc|slides|sheet|design-system|design|dashboard|whiteboard)\b/g) ?? [])], last: last?.role, lastText: text(last).slice(0, 4000), openHere: /This chat is open beside the [^\n]*\(id [^)]+\)/.exec(runtime)?.[0] ?? null });
       if (tools.includes('artifact') && last?.role === 'user' && text(last).includes('MAKE')) {
         yield { type: 'tool-call-delta', index: 0, id: 'call-make-1', name: 'artifact', argumentsDelta: JSON.stringify({ action: 'publish', title: 'Kerala trip', type: 'markdown', content: PAGE, description: 'Two days in Kerala' }) };
         yield { type: 'finish', reason: { kind: 'tool-calls' } };

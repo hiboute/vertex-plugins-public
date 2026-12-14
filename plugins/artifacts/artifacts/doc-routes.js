@@ -30,7 +30,7 @@ export const DOC_TOOL = 'doc';
 export const AGENT_NAME = 'Vertex';
 
 export const DOC_DESCRIPTION = 'Docs, as Claude Docs: a living document the person edits with you (tabs, prose, tables, checklists, charts, diagrams, comments). Use a doc (not an artifact) for writing people keep editing: a plan, spec, report, memo, notes, a review. '
-  + 'Before you make or substantially change one, load the skill artifact-doc. '
+  + 'Before you make or substantially change one, read its guide artifact-doc (the skill tool, or the artifact tool with action guide). '
   + 'create {title, markdown, tabs?: [{name, markdown}]} writes a new doc. read {id} gives its tabs, the blocks of each with an id and its Markdown, and the open comment threads; read before you edit, the person may have changed it. '
   + 'edit {id, ops, label} changes it; ops in order: {op: replace, block, markdown}, {op: insert_after|insert_before, block (an id, or start/end with tab), markdown}, {op: append, markdown, tab?}, {op: delete, block}, {op: find_replace, old, new, tab?} (old found exactly once), {op: check, block, checked}, {op: align, block, align}, {op: wide, wide}, {op: add_tab, name, markdown, after?}, {op: rename_tab, tab, name}, {op: delete_tab, tab}. '
   + 'Markdown: headings, lists, - [ ] checklists, > quotes, ``` code, --- divider, | tables |, images, **bold**, *italic*, links; % Title, <small>, <details> toggles, [TOC], [date: 2026-12-07], [pending: what comes here] (a placeholder you replace), ```chart JSON {"kind":"bar|line|area|pie","title","labels","series":[{"name","values"}]}, ```mermaid flowchart (a diagram). '

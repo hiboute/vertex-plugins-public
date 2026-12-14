@@ -792,7 +792,7 @@ window.__ModuleLoader__.load({
       const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
       return {data: c.toDataURL('image/png'), width: Math.round(w), height: Math.round(hgt)};
     }
-    function saveBlob(blob, name) {
+    function saveDocBlob(blob, name) {
       const url = URL.createObjectURL(blob); const a = document.createElement('a');
       a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 4000);
@@ -1089,7 +1089,7 @@ window.__ModuleLoader__.load({
             res = await fetch(API + '/doc/export', {method: 'POST', credentials: 'same-origin', headers: {'content-type': 'application/json', 'x-harness': '1'}, body: JSON.stringify({id, format, pictures})});
           } else res = await fetch(API + '/doc/export?id=' + encodeURIComponent(id) + '&format=' + format, {credentials: 'same-origin', cache: 'no-store'});
           if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || 'The download failed.');
-          saveBlob(await res.blob(), downloadName(res, 'Document.' + format));
+          saveDocBlob(await res.blob(), downloadName(res, 'Document.' + format));
         } catch (e) { setError(e.message); }
       };
       React.useLayoutEffect(() => {

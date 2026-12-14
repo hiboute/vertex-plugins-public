@@ -908,8 +908,8 @@ export function deckChecks(deck, system) {
 
 // --------------------------------------------------------------------- the kind
 
-export const SLIDES_DESCRIPTION = 'Slides, as Claude\'s Slides: a 16:9 (or 4:3) deck the person edits with you, presents with speaker notes, and downloads as PowerPoint or PDF (a talk, a pitch, a lesson, a review). '
-  + 'Before you make or substantially change a deck, load the skill artifact-slides: it holds the deck design rules (story, one idea per slide, type, colour, layouts, charts, notes). '
+export const SLIDES_DESCRIPTION = 'Slides: a 16:9 (or 4:3) deck the person edits with you, presents with speaker notes, and downloads as PowerPoint or PDF (a talk, a pitch, a lesson, a review). '
+  + 'Before you make or substantially change a deck, read its guide artifact-slides (the skill tool, or the artifact tool with action guide): it holds the deck design rules (story, one idea per slide, type, colour, layouts, charts, notes). '
   + 'create {title, markdown, theme, size} makes a deck; slides are separated by lines of ---. In a slide: # Title, ## subtitle, - bullets (1. numbered), plain lines, ### headings (2 to 4 make a row of cards), '
   + 'lines "- **41%** caption" (2 to 4 make big numbers), > a quote (then -- who said it), ![alt](https://...) an image (an .mp4, .webm, YouTube or Vimeo link plays as a video), | a | table |, '
   + 'a ```chart block of JSON {"kind":"bar|line|area|pie","title":"...","labels":[...],"series":[{"name":"...","values":[...]}],"unit":"%"}, a line || between two columns, '

@@ -890,8 +890,8 @@ export function designPreview(design, budget = 8000) {
 
 // ----------------------------------------------------------------------- the kind
 
-export const DESCRIPTION = 'Design, as Claude\'s Design: a canvas of pages of artboards (frames) for web pages, app screens, prototypes, posters, social posts and slides, that the person edits with you live. '
-  + 'Before you make or substantially change one, load the skill artifact-design (craft, layout, type, colour, accessibility, live artboards, design systems). '
+export const DESCRIPTION = 'Design: a canvas of pages of artboards (frames) for web pages, app screens, prototypes, posters, social posts and slides, that the person edits with you live. '
+  + 'Before you make or substantially change one, read its guide artifact-design (the skill tool, or the artifact tool with action guide) (craft, layout, type, colour, accessibility, live artboards, design systems). '
   + 'Two kinds of artboard. A live artboard {name, w, h, html, responsive, props} is real HTML and CSS in a sandboxed frame: use it for web pages, app screens, dashboards and prototypes with working controls; responsive true makes it a page that lays out at any width (w is its width on the canvas, h its height there). '
   + 'In its HTML: a href="#artboard-<name or id>" links to another artboard in Play; data-picture-slot="name" marks a box the person fills with a picture; props are tweaks [{key, label, type: color|number|text|boolean|select, value, options, min, max, step, unit}] the person changes in the inspector: color and number become var(--key), boolean and select an attribute data-key on <html>, text the content of [data-prop=key]. '
   + 'The design system, when there is one, is in every live artboard: var(--ds-background|text|primary|secondary|accent|muted|radius|font-heading|font-body) and its own tokens.css and component classes. '

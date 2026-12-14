@@ -33,7 +33,7 @@ import { createDocs } from './doc-routes.js';
 import { KIND_MODULES, KIND_PAGES, KIND_TYPES } from './kinds/index.js';
 import { createPages } from './pages.js';
 import { createPins } from './pins.js';
-import { registerSkills } from './skills.js';
+import { loadSkills, registerSkills } from './skills.js';
 import { createWorkspace } from './workspace.js';
 import { renderArtifact, SHARED_CSP, VIEW_CSP } from './render.js';
 
@@ -49,7 +49,7 @@ export function toolResult(view, extra = {}) {
     note: 'The person sees this artifact as a card in the chat and can open it. Do not paste its content into your reply; say in a sentence what it is or what changed.', ...extra};
 }
 
-export const DESCRIPTION = 'Publish work the person will keep, read or share as an artifact, and change it. Before you make a new one or substantially change one, load the skill artifact-page: it says how to make each type look and work well. '
+export const DESCRIPTION = 'Publish work the person will keep, read or share as an artifact, and change it. Before you make a new one or substantially change one, read its guide artifact-page (the skill tool, or the artifact tool with action guide): it says how to make each type look and work well. '
   + 'Types: html (a complete self-contained page with inline CSS and JS), react (a JSX or TSX component as the default export; React, Tailwind classes, @/components/ui/* and npm packages work), markdown (a document), mermaid (a diagram in Mermaid syntax), svg (a drawing), code (with language), text. A file you made (an image, a PDF) is published with path. '
   + 'Use it for substantial, self-contained work (more than about 20 lines, or anything meant to be kept); answer short things in the chat. For writing the person will keep editing with you (a plan, spec, report, notes), use the doc tool instead. '
   + 'update with id: edits ({old, new}, each old found exactly once in the newest version) for small changes, content for a rewrite; every update is a new version the person can go back to and restore. read returns the text (and the newest version number); list the artifacts of this chat or project. '
@@ -91,7 +91,8 @@ export function artifactTool(service, where, docs = null) {
     name: TOOL,
     description: DESCRIPTION,
     parameters: {
-      action: {type: 'string', enum: ['publish', 'update', 'read', 'list'], required: true},
+      action: {type: 'string', enum: ['publish', 'update', 'read', 'list', 'guide'], required: true},
+      skill: {type: 'string', enum: ['artifact-page', 'artifact-doc', 'artifact-slides', 'artifact-sheet', 'artifact-design', 'artifact-design-system', 'artifact-dashboard', 'artifact-whiteboard'], description: 'guide: which guide to read (one per kind of artifact; the same text as that skill).'},
       id: {type: 'string', description: 'update, read: the artifact id.'},
       title: {type: 'string', description: 'publish: a short title (update: a new title, optional).'},
       type: {type: 'string', enum: ['html', 'react', 'markdown', 'mermaid', 'svg', 'code', 'text'], description: 'publish: what content is. Default markdown.'},
@@ -111,6 +112,13 @@ export function artifactTool(service, where, docs = null) {
       const store = service();
       if (!store?.artifacts) throw new Error('Artifacts are not available on this server.');
       const {sessionId, cwd, projectId} = await where(session);
+      if (args.action === 'guide') {
+        // The kinds' guides, for chats whose preset offers no skill tool (a project chat, for one).
+        const all = await loadSkills();
+        const g = all.find((x) => x.name === args.skill);
+        if (!g) throw new Error('Name one guide: ' + all.map((x) => x.name).join(', ') + '.');
+        return {guide: g.name, content: g.content};
+      }
       if (args.action === 'list') {
         const items = await store.artifacts.list(projectId ? {projectId} : {sessionId});
         // The artifact this chat was opened beside (its editor's chat) comes first, even when the

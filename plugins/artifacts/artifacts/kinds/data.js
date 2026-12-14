@@ -1956,8 +1956,8 @@ export async function tablesOfFile(filename, bytes) {
 
 const json = (data) => data;
 
-export const DESCRIPTION = 'Data, as Claude\'s Data: a live dashboard (or a visual analysis, a scrollyteller, a visual short) built from datasets, which the person edits with you; every number shows where it came from. '
-  + 'Before you make or substantially change one, load the skill artifact-dashboard: it says how to find the data, record its source, choose charts and write the hand-over. '
+export const DESCRIPTION = 'Data: a live dashboard (or a visual analysis, a scrollyteller, a visual short) built from datasets, which the person edits with you; every number shows where it came from. '
+  + 'Before you make or substantially change one, read its guide artifact-dashboard (the skill tool, or the artifact tool with action guide): it says how to find the data, record its source, choose charts and write the hand-over. '
   + 'create {title, datasets, widgets, layout?, ops?} makes one; read {id} gives datasets (source, freshness, columns, first rows), widgets with ids and computed results, filters, comments, the last refresh of each live source, and check; '
   + 'edit {id, ops, label} changes it (every edit is a version); query {id, dataset, groupBy, agg, y, measures, grain, filter, sort, limit} computes numbers without changing anything: never guess numbers from the first rows; '
   + 'reply {id, comment, text, resolve} answers a comment thread. '

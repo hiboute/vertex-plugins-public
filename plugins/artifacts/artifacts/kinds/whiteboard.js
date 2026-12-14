@@ -1136,8 +1136,8 @@ export function boardPreview(board) {
 
 // ----------------------------------------------------------------------- the kind
 
-export const DESCRIPTION = 'Whiteboards, as Claude\'s Whiteboard: an infinite canvas the person draws on with you, for brainstorms, flows, maps, plans, timelines, retros. '
-  + 'Before you make or substantially change one, load the skill artifact-whiteboard: it has the layout arithmetic, colours, arrows and drawing guidance. '
+export const DESCRIPTION = 'Whiteboards: an infinite canvas the person draws on with you, for brainstorms, flows, maps, plans, timelines, retros. '
+  + 'Before you make or substantially change one, read its guide artifact-whiteboard (the skill tool, or the artifact tool with action guide): it has the layout arithmetic, colours, arrows and drawing guidance. '
   + 'create {title, items} makes a board (a card in the chat; the person opens and edits it live). '
   + 'An item is {kind, text, color, x, y, w, h, id?, in?, page?}: kind sticky | rect | rounded | pill | hexagon | parallelogram | triangle | cylinder | document | cloud | ellipse | diamond | text | frame (a titled section) | table {rows, cols} | image {svg (your drawing) or src (https)} | embed {html, state} | line. '
   + 'Without x and y items are placed in rows below the page; in (a frame id) puts one inside that frame. Give your own short ids to connect items in the same call. Colours: ' + COLOR_NAMES.join(', ') + ' or #rrggbb. '

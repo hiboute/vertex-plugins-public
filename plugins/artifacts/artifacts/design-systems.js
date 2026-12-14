@@ -760,7 +760,7 @@ export function createDesignSystems({home = process.env.DSH_HOME ?? join(homedir
 
   const DESCRIPTION = 'Design systems: a folder of guidelines (README.md, the brand book), tokens (tokens.json: colours per theme, type, spacing, radius, size, border, shadow, each with a usage note), '
     + 'components (components/<Name>/README.md and components/<Name>/preview.html; components/Cover/preview.html is the cover) and assets (assets/<Group>/: logos, pictures, fonts) that Slides, Design, Data and Docs follow. '
-    + 'Before you make or substantially change one, load the skill artifact-design-system (what goes in the README, tokens, components, cover; building one from code or brand material). '
+    + 'Before you make or substantially change one, read its guide artifact-design-system (the skill tool, or the artifact tool with action guide) (what goes in the README, tokens, components, cover; building one from code or brand material). '
     + 'list gives them all (built-in ones, ids builtin-*, are read-only: create {name, from: <builtin id>} makes an editable copy). get {id} gives the summary, a README excerpt, token names and values and the components. '
     + 'read {id, path} reads a file. write {id, path, content} writes a text file; write {id, path, base64} a binary one (a logo, a font file copied from the source, never redrawn). '
     + 'tokens {id, tokens} replaces tokens.json: tokens is a JSON string {name, version, color: {themes: [{id, name}], tokens: [{name, value: {<themeId>: "#hex or rgba()"}, usage}]}, '

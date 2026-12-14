@@ -488,6 +488,6 @@ test('the browser editor carries the same artboard runtime; the tool points to t
   const client = await readFile(new URL('./design.client.js', import.meta.url), 'utf8');
   for (const v of [ARTBOARD_RUNTIME, ARTBOARD_BASE, ARTBOARD_EDIT]) assert.ok(client.includes(JSON.stringify(v)), 'design.client.js has a stale copy of the artboard runtime: copy it from design.js');
   assert.match(client, /const LIVE_SANDBOX = 'allow-scripts allow-forms allow-popups';/);
-  assert.match(DESCRIPTION, /load the skill artifact-design\b/);
+  assert.match(DESCRIPTION, /read its guide artifact-design\b/);
   assert.ok(!DESCRIPTION.includes('—'));
 });

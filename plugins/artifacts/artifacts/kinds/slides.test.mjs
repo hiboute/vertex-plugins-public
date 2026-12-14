@@ -476,7 +476,7 @@ test('the slides tool reports checks after create, read and edit', async (t) => 
   const {createComments} = await import('../docs.js');
   const kind = createKind({service: () => w.services.get('projectKnowledge'), where: async () => ({sessionId: null, projectId: ''}), ask: async () => ({sessionId: 'x'}), comments: createComments({home: process.env.DSH_HOME})});
   const tool = kind.tool();
-  assert.match(tool.description, /load the skill artifact-slides/);
+  assert.match(tool.description, /read its guide artifact-slides/);
   const exec = {agent: {session: {header: {id: 's1'}}}};
   const made = await tool.execute({action: 'create', title: 'Deck', size: '4:3', markdown: RICH}, exec);
   assert.deepEqual(made.checks, []);

@@ -199,7 +199,7 @@ test('the workspace: meta, designSystemOf, the tool, and the old JSON store migr
   const tool = ws.tool();
   assert.equal(tool.name, 'design_system');
   assert.deepEqual(tool.parameters.action.enum, ['list', 'get', 'read', 'write', 'tokens', 'check', 'create', 'use']);
-  assert.match(tool.description, /load the skill artifact-design-system\b/);
+  assert.match(tool.description, /read its guide artifact-design-system\b/);
   const listed = await tool.execute({action: 'list'});
   assert.equal(listed.systems.length, 6);
   const got = await tool.execute({action: 'get', id: 'builtin-editorial'});

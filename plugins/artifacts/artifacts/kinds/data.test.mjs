@@ -383,7 +383,7 @@ test('the tool lets the agent set the format, add sections and steps, and add da
   for (const op of ['set_format', 'add_section', 'add_step', 'set_short', 'add_dataset']) assert.ok(ops.op.enum.includes(op), op);
   for (const field of ['layout', 'section', 'step', 'heading', 'widgets', 'headline', 'takeaway', 'source']) assert.ok(ops[field], field);
   assert.match(tool.description, /kind: connector/);
-  assert.match(tool.description, /load the skill artifact-dashboard/);
+  assert.match(tool.description, /read its guide artifact-dashboard/);
   assert.match(tool.description, /scrollyteller/);
   const made = await kind.run({action: 'create', title: 'Story', layout: 'scrolly', datasets: [{name: 'Read from a connector', rows: [{region: 'North', revenue: 3}, {region: 'South', revenue: 5}]}],
     ops: [{op: 'add_widget', widget: 'w1', kind: 'bar', x: 'region', y: ['revenue']}, {op: 'add_step', heading: 'South wins', text: 'By two.', widget: 'w1'}]});

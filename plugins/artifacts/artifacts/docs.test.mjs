@@ -209,7 +209,7 @@ test('the doc tool offers the new blocks and the wide op', () => {
   assert.ok(tool.parameters.ops.items.properties.op.enum.includes('wide'));
   assert.equal(tool.parameters.ops.items.properties.wide.type, 'boolean');
   assert.equal(tool.parameters.ops.items.additionalProperties, false);
-  for (const word of ['<details>', '[TOC]', '[date: ', '% Title', '<small>', '{op: wide', '[pending: ', '```mermaid', 'add_tab', 'load the skill artifact-doc']) assert.ok(tool.description.includes(word), word);
+  for (const word of ['<details>', '[TOC]', '[date: ', '% Title', '<small>', '{op: wide', '[pending: ', '```mermaid', 'add_tab', 'read its guide artifact-doc']) assert.ok(tool.description.includes(word), word);
   assert.doesNotMatch(tool.description, /\u2014/);
 });
 

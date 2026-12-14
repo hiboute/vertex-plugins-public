@@ -86,7 +86,7 @@ Writing the person will keep editing with you (a plan, a spec, notes, a report) 
 
 ## Connectors in a page
 
-A page can read the person's connectors live, as in Claude:
+A page can read the person's connectors live, as in the Claude app:
 
 ```js
 const mcp = await window.claude.use('mcp');
