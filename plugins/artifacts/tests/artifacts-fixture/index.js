@@ -54,6 +54,20 @@ export async function apply(ctx) {
         yield { type: 'finish', reason: { kind: 'tool-calls' } };
         return;
       }
+      // PAGECALL <json>: publish or update with exactly these arguments (tests/pages-runtime.test.mjs).
+      const pageCall = last?.role === 'user' ? /PAGECALL (\{[\s\S]*\})\s*$/.exec(text(last)) : null;
+      if (tools.includes('artifact') && pageCall) {
+        yield { type: 'tool-call-delta', index: 0, id: 'call-page-' + calls.length, name: 'artifact', argumentsDelta: pageCall[1] };
+        yield { type: 'finish', reason: { kind: 'tool-calls' } };
+        return;
+      }
+      // Try fixing (pages.js /fix): the error arrives in the artifact's chat; the fix takes the failing call out.
+      const broken = last?.role === 'user' ? /\[Artifact error\][\s\S]*?artifact id ([0-9a-f-]{36})/.exec(text(last)) : null;
+      if (tools.includes('artifact') && broken) {
+        yield { type: 'tool-call-delta', index: 0, id: 'call-fix-' + calls.length, name: 'artifact', argumentsDelta: JSON.stringify({ action: 'update', id: broken[1], edits: [{ old: 'window.boom();', new: 'document.body.dataset.fixed = "yes";' }], label: 'Fixed the error' }) };
+        yield { type: 'finish', reason: { kind: 'tool-calls' } };
+        return;
+      }
       // FILL <tool>: as a model that missed the open artifact, make a new one; after the refusal,
       // write into the one the refusal names (a doc gets a real edit).
       const fill = /FILL (\w+)/.exec(text(messages.findLast((m) => m.role === 'user' && ['user', undefined].includes(m.source?.kind))) ?? '');

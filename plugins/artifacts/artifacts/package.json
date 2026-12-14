@@ -29,6 +29,10 @@
   "files": [
     "index.js",
     "render.js",
+    "highlight.js",
+    "react-page.js",
+    "pages.js",
+    "vendor/*.js",
     "docs.js",
     "doc-routes.js",
     "kinds/*.js",

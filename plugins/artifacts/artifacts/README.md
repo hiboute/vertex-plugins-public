@@ -23,8 +23,8 @@ at the same time uses one chat for that artifact.
 ## In Vertex
 
 - Tool `artifact` (index.js, a global tool, also kept in chat mode):
-  `publish` (title, type html | markdown | svg | code | text, content, or a `path`
-  of a file of the chat's folder), `update` (id, `edits` [{old, new}] or new
+  `publish` (title, type html | react | markdown | mermaid | svg | code | text,
+  content, or a `path` of a file of the chat's folder), `update` (id, `edits` [{old, new}] or new
   content; a `label` says what changed), `read` (text of a version), `list`.
   An artifact belongs to the project of the chat, or to "No project".
 - Storage: project-memory's store (`store.js` `artifacts`), so artifacts sit with
@@ -33,7 +33,7 @@ at the same time uses one chat for that artifact.
 - Routes: `GET /api/artifacts/list?projectId=&sessionId=` (`projectId=none`: no
   project), `/item?id=`, `/render?id=&version=` (the document the viewer shows),
   `/view?id=&version=` (that document on its own tab, CSP sandbox), `/raw?id=&version=&download=1`,
-  `POST /act {action: rename | remove}`. `GET /api/project-memory/files` entries
+  `POST /act {action: rename | remove}`, and pages.js's routes (below). `GET /api/project-memory/files` entries
   carry `sessionId`, `versionCount`, `label` and `viewUrl` too.
 - Web (client.js): the card under the answer (`conversation.chat.turnTail`), the
   tool row in the work (`tool.call.toolview`), the viewer, the Artifacts page
@@ -43,9 +43,10 @@ at the same time uses one chat for that artifact.
 - iPhone, iPad and Mac: `ArtifactViewer` (ios/Harness/UI/ArtifactViewer.swift)
   over the same routes, opened from the project's Artifacts row and tab, the
   Artifacts tab or page, and the thread chips.
-- Rendering (render.js): HTML as it is, Markdown rendered (headings, lists, tasks,
-  tables, code, quotes), SVG drawn as an image (its scripts do not run), code with
-  line numbers, images and PDF shown as they are. The viewer puts the document in
+- Rendering (render.js): HTML as it is, a React component and a Mermaid diagram as
+  pages (below), Markdown rendered (headings, lists, tasks, tables, highlighted code,
+  quotes, ```mermaid fences drawn), SVG drawn as an image (its scripts do not run),
+  code highlighted (highlight.js) with line numbers, images and PDF shown as they are. The viewer puts the document in
   an iframe `srcdoc` sandboxed without `allow-same-origin` (iOS: a WKWebView with
   no base URL). The gate does not add its account bar to `/api/artifacts/` pages.
   A Markdown or text page takes its colours and fonts from `--vx-*` properties;
@@ -59,6 +60,42 @@ at the same time uses one chat for that artifact.
   agent passes `new: true` only when the person asked for a separate new one.
   In the chat, a tool call is a line ("Made", "Updated", "Writing into the open
   doc"); the card is under the answer.
+
+## Pages, components and diagrams (pages.js, react-page.js, highlight.js)
+
+As Claude's plain artifacts. The skill `artifact-page` (skills/artifact-page/SKILL.md)
+tells the model how to make each type look finished and work offline where it can.
+
+- **React** (`type: react`, `text/jsx`, `.jsx`): the default export of a JSX or TSX
+  module. The Host compiles it with esbuild (from this package or beside dsh's
+  dsh-hmr); without esbuild, or with `VERTEX_ARTIFACTS_JSX=browser`, the page compiles
+  it with Babel from jsDelivr. React 19 (vendor/react-runtime.js, built by
+  `scripts/build-page-runtime.mjs`; `--check` says whether it is current) and a shadcn/ui-like kit
+  (vendor/ui-kit.js: `@/components/ui/*`, `@/lib/utils`) are inlined, so a component
+  of only those runs offline. Other packages load from esm.sh, pinned (`PINS`) for
+  the common ones; Tailwind's browser build loads from jsDelivr when the component
+  uses `className`. A compile error is a panel with the line; render and load
+  errors are caught by an error boundary.
+- **Mermaid** (`type: mermaid`, `text/vnd.mermaid`, `.mmd`): drawn by Mermaid 11
+  from jsDelivr in the page's light or dark theme; the source shows when it cannot.
+- **Errors and Try fixing.** Every page gets a small runtime first (`PAGE_RUNTIME`):
+  it posts `{vxPage: 1, type: 'error', message, where, kind}` to the viewer (web:
+  the parent frame; iPhone, iPad, Mac: the `vxPage` script handler), prints on
+  `{op: 'print'}` and answers `{op: 'svg'}` with the drawing. The viewer shows an
+  error bar with Try fixing: `POST /api/artifacts/fix {id, version, message, where}`
+  queues an `[Artifact error]` message in the chat that made the artifact, and the
+  viewer follows the new version when it lands.
+- **Viewer** (client.js): Preview | Code | Changes (Code is highlighted with line
+  numbers; Changes compares with any earlier version), previous and next version
+  around the version menu, Restore this version on an older one, Copy, a Download
+  menu (the source; a web page for Markdown, components and diagrams; SVG for a
+  diagram; Print to PDF for a page), and More: Open in a new tab, Full screen,
+  Print or save as PDF, Pin to project.
+- Routes: `GET /api/artifacts/source?id=&version=` (`{language, lines}`: highlighted
+  tokens), `GET /diff?id=&from=&to=` (`{added, removed, hunks}`, Myers),
+  `POST /restore {id, version}` (a new version "Restored version N"),
+  `POST /fix`, `GET /export?id=&version=&format=html` (an attachment). Restore and fix
+  answer 400 for the editable kinds, which keep their own versions.
 
 ## Connectors in a page (connectors.js)
 
@@ -85,8 +122,10 @@ as the Issue status page on the `github` connector, works here unchanged.
 - No token ever reaches a page: the connector runs on the Host with the person's
   sign-in (mcp-connectors).
 
-Tests: `connectors.test.mjs`, `test.mjs` (store, tool, routes, renderer), `plugins/artifacts/tests/artifacts-runtime.test.mjs`
-(pinned dsh with a scripted model and Chromium; `ARTIFACTS_SHOTS=<dir>` saves screenshots).
+Tests: `connectors.test.mjs`, `test.mjs` (store, tool, routes, renderer), `pages.test.mjs`,
+`react-page.test.mjs`, `highlight.test.mjs`, `plugins/artifacts/tests/artifacts-runtime.test.mjs`
+and `pages-runtime.test.mjs` (pinned dsh with a scripted model and Chromium, a local stand-in
+for the CDNs; `ARTIFACTS_SHOTS=<dir>` saves screenshots).
 
 ## Pins and share links (pins.js)
 

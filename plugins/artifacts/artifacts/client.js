@@ -14,7 +14,7 @@ window.__ModuleLoader__.load({
     let createRoot = null;
     try { createRoot = require('react-dom/client').createRoot; } catch { /* the Artifacts page still works */ }
     const API = '/api/artifacts';
-    const TYPES = {html: 'Page', markdown: 'Document', svg: 'Image', code: 'Code', text: 'Text', file: 'File', doc: 'Docs', slides: 'Slides', sheet: 'Sheets', design: 'Design', data: 'Data', whiteboard: 'Whiteboard'};
+    const TYPES = {html: 'Page', react: 'Component', markdown: 'Document', mermaid: 'Diagram', svg: 'Image', code: 'Code', text: 'Text', file: 'File', doc: 'Docs', slides: 'Slides', sheet: 'Sheets', design: 'Design', data: 'Data', whiteboard: 'Whiteboard'};
 
     const CSS = '.vxa-veil{position:fixed;inset:0;z-index:900;background:rgba(0,0,0,.18)}'
       + '.vxa-panel{position:fixed;top:0;right:0;bottom:0;z-index:901;width:min(860px,58vw);display:flex;flex-direction:column;background:var(--dsw-alias-bg-base,#fff);color:var(--dsw-alias-label-primary,#1f1f1f);border-left:1px solid var(--dsw-alias-border-l2,rgba(128,128,128,.25));box-shadow:-12px 0 40px rgba(0,0,0,.16);font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}'
@@ -37,6 +37,23 @@ window.__ModuleLoader__.load({
       + '.vxa-share h3{margin:0 0 10px;font-size:15px;font-weight:600}.vxa-opt{display:flex;gap:10px;align-items:flex-start;width:100%;padding:9px 10px;margin:0 0 6px;border:1px solid var(--dsw-alias-border-l2,rgba(128,128,128,.3));border-radius:10px;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}.vxa-opt[aria-checked="true"]{border-color:var(--dsw-alias-label-primary,#1f1f1f)}.vxa-opt b{display:block;font-weight:600;font-size:13.5px}.vxa-opt span{display:block;font-size:12px;color:var(--dsw-alias-label-tertiary,#8a8f98)}.vxa-opt i{flex:none;width:14px;height:14px;margin-top:2px;border-radius:50%;border:1.5px solid var(--dsw-alias-label-tertiary,#8a8f98)}.vxa-opt[aria-checked="true"] i{border:4px solid var(--dsw-alias-label-primary,#1f1f1f)}'
       + '.vxa-link{display:flex;gap:6px;margin-top:8px}.vxa-link input{flex:1;min-width:0;height:32px;border:1px solid var(--dsw-alias-border-l2,rgba(128,128,128,.3));border-radius:8px;background:var(--dsw-alias-interactive-bg-hover,rgba(128,128,128,.08));color:inherit;font:inherit;font-size:12px;padding:0 8px}.vxa-share p{margin:8px 0 0;font-size:12px;color:var(--dsw-alias-label-tertiary,#8a8f98)}.vxa-share .vxa-stop{margin-top:10px;width:100%}'
       + '.vxa-note{padding:40px 24px;text-align:center;color:var(--dsw-alias-label-secondary,#6b7280)}'
+      // Versions (previous, the list, next), the bar's menus, an older version's strip, a page's error.
+      + '.vxa-sub{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:6px 12px;border-bottom:1px solid var(--dsw-alias-border-l3,rgba(128,128,128,.2))}.vxa-sub .vxa-seg{margin-left:auto}.vxa-embed .vxa-sub{padding:4px 10px}'
+      + '.vxa-vers{display:inline-flex;align-items:center;gap:2px}.vxa-vers .vxa-btn.icon{width:28px;min-width:28px}.vxa-btn:disabled{opacity:.4;cursor:default}.vxa-btn:disabled:hover{background:transparent}'
+      + '.vxa-menuwrap{position:relative;display:inline-flex}.vxa-menu{position:absolute;right:0;top:38px;z-index:6;min-width:230px;padding:6px;border-radius:12px;border:1px solid var(--dsw-alias-border-l2,rgba(128,128,128,.3));background:var(--dsw-alias-bg-base,#fff);color:var(--dsw-alias-label-primary,#1f1f1f);box-shadow:0 12px 36px rgba(0,0,0,.18);display:flex;flex-direction:column}'
+      + '.vxa-menu button{display:flex;flex-direction:column;align-items:flex-start;gap:1px;border:0;background:none;color:inherit;font:inherit;font-size:13.5px;text-align:left;padding:7px 10px;border-radius:8px;cursor:pointer}.vxa-menu button:hover,.vxa-menu button:focus-visible{background:var(--dsw-alias-interactive-bg-hover,rgba(128,128,128,.12));outline:none}.vxa-menu i{font-style:normal;font-size:11.5px;color:var(--dsw-alias-label-tertiary,#8a8f98)}'
+      + '.vxa-older{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:6px 12px;font-size:12.5px;background:var(--dsw-alias-interactive-bg-hover,rgba(128,128,128,.08));border-bottom:1px solid var(--dsw-alias-border-l3,rgba(128,128,128,.2))}.vxa-older span{flex:1;min-width:160px;color:var(--dsw-alias-label-secondary,#6b7280)}.vxa-older .vxa-btn{height:28px;font-size:12.5px}.vxa-older.ok{background:rgba(45,164,78,.12)}'
+      + '.vxa-errbar{position:absolute;left:12px;right:12px;bottom:12px;z-index:3;display:flex;align-items:center;gap:10px;padding:10px 10px 10px 14px;border-radius:12px;border:1px solid rgba(229,72,77,.4);background:var(--dsw-alias-bg-base,#fff);color:var(--dsw-alias-label-primary,#1f1f1f);box-shadow:0 8px 28px rgba(0,0,0,.16)}.vxa-errbar>svg{flex:none;color:#d93036}.vxa-errbar.load{border-color:rgba(183,121,31,.45)}.vxa-errbar.load>svg{color:#b7791f}.vxa-errbar.info{border-color:var(--dsw-alias-border-l2,rgba(128,128,128,.3))}'
+      + '.vxa-errbar p{flex:1;min-width:0;margin:0;font-size:13px}.vxa-errbar p b{display:block;font-weight:600}.vxa-errbar p span{display:block;color:var(--dsw-alias-label-secondary,#6b7280);overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;word-break:break-word}.vxa-body:fullscreen{background:#fff}'
+      // The Code view and the Changes view: numbered lines, highlighted, light or dark with the app.
+      + '.vxa-code.vxa-ln-host,.vxa-code{counter-reset:ln}.vxa-code{background:#fbfbfa;color:#1f2328;padding:14px 0}.vxa-code.vxa-dark{background:#1b1b1d;color:#e4e4e7}.vxa-ln{padding-right:18px;min-height:1.6em}.vxa-ln:before{counter-increment:ln;content:counter(ln);display:inline-block;width:3.2em;margin-right:16px;text-align:right;color:#8c959f;user-select:none}'
+      + '.hl-k{color:#cf222e}.hl-s{color:#0a3069}.hl-c{color:#6e7781;font-style:italic}.hl-n{color:#0550ae}.hl-f{color:#8250df}.hl-t{color:#953800}.hl-a{color:#0550ae}.hl-g{color:#116329}'
+      + '.vxa-dark .hl-k{color:#ff7b72}.vxa-dark .hl-s{color:#a5d6ff}.vxa-dark .hl-c{color:#8b949e}.vxa-dark .hl-n{color:#79c0ff}.vxa-dark .hl-f{color:#d2a8ff}.vxa-dark .hl-t{color:#ffa657}.vxa-dark .hl-a{color:#79c0ff}.vxa-dark .hl-g{color:#7ee787}'
+      + '.vxa-diff{height:100%;overflow:auto;box-sizing:border-box;padding:12px 0 24px;background:#fbfbfa;color:#1f2328;font:12.5px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace}.vxa-diff.vxa-dark{background:#1b1b1d;color:#e4e4e7}'
+      + '.vxa-diffhead{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:0 14px 10px;font:13px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}.vxa-diffhead label{display:flex;align-items:center;gap:8px}.vxa-diffsum b{font-weight:600}.vxa-diffsum .add{color:#1a7f37}.vxa-diffsum .del{color:#cf222e}.vxa-dark .vxa-diffsum .add{color:#3fb950}.vxa-dark .vxa-diffsum .del{color:#f85149}'
+      + '.vxa-hunk{margin:0 12px 12px;border:1px solid rgba(128,128,128,.25);border-radius:8px;overflow:hidden}.vxa-hunkhead{padding:3px 10px;font-size:11.5px;color:#8c959f;background:rgba(128,128,128,.08)}'
+      + '.vxa-dl{display:flex}.vxa-dl.add{background:rgba(46,160,67,.16)}.vxa-dl.del{background:rgba(248,81,73,.16)}.vxa-dn{flex:none;width:3em;padding-right:6px;text-align:right;color:#8c959f;user-select:none}.vxa-dm{flex:none;width:1.6em;text-align:center;user-select:none}.vxa-dt{flex:1;min-width:0;white-space:pre-wrap;word-break:break-word;padding-right:12px}'
+      + '@media (max-width:700px){.vxa-vers{flex:1}.vxa-vers .vxa-select{flex:1;max-width:none}}'
       + '.vxa-bar{display:flex;gap:6px;align-items:center;flex-wrap:wrap}@media (max-width:700px){.vxa-wide{display:none}.vxa-head{flex-wrap:wrap}.vxa-title{flex:1 1 calc(100% - 90px)}.vxa-close{order:2}.vxa-bar{order:3;width:100%}.vxa-bar .vxa-select{flex:1;max-width:none}}'
       // The card in the chat, as Claude's: an icon tile, the title, the type and version.
       + '.vxa-card{display:flex;align-items:center;gap:12px;width:min(440px,100%);margin:6px 0;padding:10px 12px;border:1px solid var(--dsw-alias-border-l2,rgba(128,128,128,.3));border-radius:14px;background:var(--dsw-alias-bg-base,transparent);color:inherit;font:inherit;text-align:left;cursor:pointer;box-sizing:border-box}'
@@ -116,6 +133,8 @@ window.__ModuleLoader__.load({
     function Icon({type, size = 20}) {
       const p = {width: size, height: size, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 1.7, strokeLinecap: 'round', strokeLinejoin: 'round'};
       if (type === 'code') return h('svg', p, h('path', {d: 'M8 8l-4 4 4 4M16 8l4 4-4 4M13.5 5l-3 14'}));
+      if (type === 'react') return h('svg', p, h('circle', {cx: 12, cy: 12, r: 1.6}), h('ellipse', {cx: 12, cy: 12, rx: 9.5, ry: 3.8}), h('ellipse', {cx: 12, cy: 12, rx: 9.5, ry: 3.8, transform: 'rotate(60 12 12)'}), h('ellipse', {cx: 12, cy: 12, rx: 9.5, ry: 3.8, transform: 'rotate(120 12 12)'}));
+      if (type === 'mermaid') return h('svg', p, h('rect', {x: 3, y: 3.5, width: 7, height: 5, rx: 1.2}), h('rect', {x: 14, y: 15.5, width: 7, height: 5, rx: 1.2}), h('rect', {x: 14, y: 3.5, width: 7, height: 5, rx: 1.2}), h('path', {d: 'M10 6h4M6.5 8.5V18h7.5'}));
       if (type === 'html') return h('svg', p, h('rect', {x: 3, y: 4, width: 18, height: 16, rx: 2}), h('path', {d: 'M3 8h18'}));
       if (type === 'doc') return h('svg', p, h('path', {d: 'M7 3h7l5 5v13H7z'}), h('path', {d: 'M14 3v5h5'}));
       if (type === 'svg' || type === 'image') return h('svg', p, h('rect', {x: 3, y: 4, width: 18, height: 16, rx: 2}), h('circle', {cx: 9, cy: 10, r: 1.6}), h('path', {d: 'M21 16l-5-5-9 9'}));
@@ -160,14 +179,108 @@ window.__ModuleLoader__.load({
         error ? h('p', {role: 'alert'}, error) : null);
     }
 
+    // Whether the app shows a dark theme: the luminance of its background token.
+    function appIsDark() {
+      try {
+        const bg = getComputedStyle(document.body || document.documentElement).getPropertyValue('--dsw-alias-bg-base').trim();
+        const probe = document.createElement('i'); probe.style.color = bg || getComputedStyle(document.body).backgroundColor; document.body.appendChild(probe);
+        const rgb = (getComputedStyle(probe).color.match(/[\d.]+/g) ?? []).map(Number); probe.remove();
+        if (rgb.length >= 3 && !(rgb.length > 3 && rgb[3] === 0)) return (0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2]) < 128;
+      } catch { /* below */ }
+      return Boolean(window.matchMedia?.('(prefers-color-scheme: dark)').matches);
+    }
+    // A version's source, highlighted (/api/artifacts/source): line numbers come from CSS, so a
+    // selection or Copy takes the text only. Every token is text, never markup.
+    function CodeView({data}) {
+      const dark = useMemo(appIsDark, []);
+      if (!data) return h('pre', {className: 'vxa-code' + (dark ? ' vxa-dark' : ''), 'data-testid': 'artifact-source'}, 'Loading\u2026');
+      return h('pre', {className: 'vxa-code' + (dark ? ' vxa-dark' : ''), 'data-testid': 'artifact-source', 'data-language': data.language || ''},
+        data.lines.map((line, k) => h('div', {key: k, className: 'vxa-ln'}, line.length ? line.map(([c, t], j) => c ? h('span', {key: j, className: 'hl-' + c}, t) : t) : '\n')));
+    }
+    // What changed between two versions (/api/artifacts/diff), as Claude shows a diff: removed lines,
+    // added lines and a few kept lines around each change, numbered as in each version.
+    function ChangesView({item, number, against, setAgainst}) {
+      const [diff, setDiff] = useState(null);
+      const [error, setError] = useState('');
+      const dark = useMemo(appIsDark, []);
+      const from = against && against < number ? against : number - 1;
+      useEffect(() => {
+        let live = true;
+        setDiff(null); setError('');
+        get('/diff?id=' + encodeURIComponent(item.id) + '&from=' + from + '&to=' + number).then((d) => { if (live) setDiff(d); }, (e) => { if (live) setError(e.message); });
+        return () => { live = false; };
+      }, [item.id, from, number]);
+      const older = item.versions.filter((v) => v.number < number).reverse();
+      const head = h('div', {className: 'vxa-diffhead'},
+        h('label', null, 'Compared with ', h('select', {className: 'vxa-select', 'aria-label': 'Compare with', value: from, onChange: (e) => setAgainst(Number(e.target.value))},
+          older.map((v) => h('option', {key: v.id, value: v.number}, 'Version ' + v.number + (v.label ? ' \u00b7 ' + v.label : ''))))),
+        diff && !diff.binary ? h('span', {className: 'vxa-diffsum', 'data-testid': 'artifact-diff-summary'}, h('b', {className: 'add'}, '+' + diff.added), ' ', h('b', {className: 'del'}, '\u2212' + diff.removed)) : null);
+      let content;
+      if (error) content = h('div', {className: 'vxa-note', role: 'alert'}, error);
+      else if (!diff) content = h('div', {className: 'vxa-note'}, 'Loading\u2026');
+      else if (diff.binary) content = h('div', {className: 'vxa-note'}, 'These versions are not text: open each one to compare them.');
+      else if (!diff.hunks.length) content = h('div', {className: 'vxa-note'}, 'No change in the content between these versions.');
+      else content = diff.hunks.map((hunk, i) => {
+        let a = hunk.oldStart, b = hunk.newStart;
+        return h('div', {key: i, className: 'vxa-hunk'},
+          h('div', {className: 'vxa-hunkhead'}, 'Line ' + hunk.newStart),
+          hunk.lines.map(([op, text], k) => {
+            const left = op === '+' ? '' : a++;
+            const right = op === '-' ? '' : b++;
+            return h('div', {key: k, className: 'vxa-dl ' + (op === '+' ? 'add' : op === '-' ? 'del' : 'same')},
+              h('span', {className: 'vxa-dn', 'aria-hidden': 'true'}, left), h('span', {className: 'vxa-dn', 'aria-hidden': 'true'}, right),
+              h('span', {className: 'vxa-dm', 'aria-label': op === '+' ? 'Added' : op === '-' ? 'Removed' : undefined}, op === '=' ? ' ' : op === '+' ? '+' : '\u2212'), h('span', {className: 'vxa-dt'}, text || ' '));
+          }));
+      });
+      return h('div', {className: 'vxa-diff' + (dark ? ' vxa-dark' : ''), 'data-testid': 'artifact-diff'}, head, content);
+    }
+    // A small menu under a bar button: items are [label, onClick, testid] or null.
+    function BarMenu({label, items, testid, icon = null, wide = false}) {
+      const [open, setOpen] = useState(false);
+      const ref = useRef(null);
+      useEffect(() => {
+        if (!open) return undefined;
+        const away = (e) => { if (ref.current && !ref.current.contains(e.target)) setOpen(false); };
+        const key = (e) => { if (e.key === 'Escape') { e.stopPropagation(); setOpen(false); } };
+        document.addEventListener('mousedown', away);
+        window.addEventListener('keydown', key, true);
+        return () => { document.removeEventListener('mousedown', away); window.removeEventListener('keydown', key, true); };
+      }, [open]);
+      const shown = items.filter(Boolean);
+      if (!shown.length) return null;
+      return h('span', {ref, className: 'vxa-menuwrap' + (wide ? ' vxa-wide' : '')},
+        h('button', {type: 'button', className: 'vxa-btn' + (icon ? ' icon' : ''), 'aria-haspopup': 'menu', 'aria-expanded': open, 'aria-label': icon ? label : undefined, title: icon ? label : undefined, 'data-testid': testid, onClick: () => setOpen((v) => !v)},
+          icon || label, icon ? null : h('svg', {width: 10, height: 10, viewBox: '0 0 10 10', 'aria-hidden': 'true'}, h('path', {d: 'M2 3.5l3 3 3-3', fill: 'none', stroke: 'currentColor', strokeWidth: 1.4}))),
+        open ? h('div', {className: 'vxa-menu', role: 'menu'}, shown.map(([text, run, id, hint]) => h('button', {key: text, type: 'button', role: 'menuitem', 'data-testid': id, onClick: () => { setOpen(false); run(); }},
+          h('span', null, text), hint ? h('i', null, hint) : null))) : null);
+    }
+    const MoreIcon = () => h('svg', {width: 18, height: 18, viewBox: '0 0 24 24', fill: 'currentColor', 'aria-hidden': 'true'}, h('circle', {cx: 5, cy: 12, r: 1.7}), h('circle', {cx: 12, cy: 12, r: 1.7}), h('circle', {cx: 19, cy: 12, r: 1.7}));
+    const Chevron = ({left}) => h('svg', {width: 16, height: 16, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 2, strokeLinecap: 'round', 'aria-hidden': 'true'}, h('path', {d: left ? 'M15 6l-6 6 6 6' : 'M9 6l6 6-6 6'}));
+    // What a version downloads as: its source file, and the other formats its type has.
+    const SOURCE_LABEL = {html: 'HTML file', react: 'Component source', markdown: 'Markdown file', mermaid: 'Mermaid source', svg: 'SVG image', code: 'Source file', text: 'Text file'};
+    function saveBlob(text, filename, type) {
+      const url = URL.createObjectURL(new Blob([text], {type}));
+      const a = document.createElement('a'); a.href = url; a.download = filename; document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 2000);
+    }
+
     function Viewer({open, onClose, embedded = false, onUnpin = null}) {
       const [item, setItem] = useState(null);
       const [version, setVersion] = useState(open.version);
       const [shown, setShown] = useState(null);
       const [mode, setMode] = useState('preview');
       const [source, setSource] = useState(null);
+      const [code, setCode] = useState(null);
+      const [against, setAgainst] = useState(null);
       const [error, setError] = useState('');
       const [copied, setCopied] = useState(false);
+      const [notice, setNotice] = useState('');
+      // Errors the page reports (render.js PAGE_RUNTIME), and "Try fixing" sent to the chat.
+      const [pageErrors, setPageErrors] = useState([]);
+      const [fixing, setFixing] = useState(null);
+      const [full, setFull] = useState(false);
+      const bodyRef = useRef(null);
+      const svgWaits = useRef(new Map());
       // Connectors (connectors.js): the page asks through postMessage, the Host answers,
       // and the person allows each connector once for this page.
       const frame = useRef(null);
@@ -198,7 +311,13 @@ window.__ModuleLoader__.load({
         state.reply = reply;
         const onMessage = (e) => {
           const m = e.data;
-          if (!frame.current || e.source !== frame.current.contentWindow || !m || m.vxConnectors !== 1 || typeof m.id !== 'string') return;
+          if (!frame.current || e.source !== frame.current.contentWindow || !m) return;
+          if (m.vxPage === 1) {
+            if (m.type === 'error' && typeof m.message === 'string') setPageErrors((list) => list.length >= 8 || list.some((x) => x.message === m.message) ? list : [...list, {message: m.message.slice(0, 2000), where: String(m.where || '').slice(0, 200), kind: m.kind === 'load' ? 'load' : 'error'}]);
+            if (m.type === 'svg' && svgWaits.current.has(m.id)) { svgWaits.current.get(m.id)(typeof m.svg === 'string' ? m.svg : null); svgWaits.current.delete(m.id); }
+            return;
+          }
+          if (m.vxConnectors !== 1 || typeof m.id !== 'string') return;
           void run(e.source, m);
         };
         window.addEventListener('message', onMessage);
@@ -225,15 +344,32 @@ window.__ModuleLoader__.load({
       };
       useEffect(() => {
         let live = true;
-        setItem(null); setShown(null); setError(''); setMode('preview'); setVersion(open.version);
+        setItem(null); setShown(null); setError(''); setMode('preview'); setVersion(open.version); setAgainst(null); setFixing(null);
         get('/item?id=' + encodeURIComponent(open.id)).then((d) => { if (live) setItem(d.artifact); }, (e) => { if (live) setError(e.message); });
         return () => { live = false; };
       }, [open.id, open.version]);
+      // A new version made while the viewer is open (the agent's update, a fix) shows up: the
+      // viewer follows it when it was on the newest one.
+      useEffect(() => {
+        if (!item || KINDS[item.type]?.Editor) return undefined;
+        let live = true;
+        const t = setInterval(() => {
+          if (document.hidden) return;
+          get('/item?id=' + encodeURIComponent(item.id)).then((d) => {
+            if (!live || !d.artifact || d.artifact.version === item.version) return;
+            const wasLatest = !version || version === item.version;
+            setItem(d.artifact);
+            if (wasLatest) setVersion(null);
+            setFixing((f) => f ? {...f, done: d.artifact.version} : f);
+          }, () => {});
+        }, fixing && !fixing.done ? 2000 : 5000);
+        return () => { live = false; clearInterval(t); };
+      }, [item?.id, item?.version, version, fixing]);
       const number = version || item?.version || null;
       useEffect(() => {
         if (!item || !number) return undefined;
         let live = true;
-        setShown(null); setSource(null);
+        setShown(null); setSource(null); setCode(null); setPageErrors([]);
         get('/render?id=' + encodeURIComponent(item.id) + '&version=' + number).then((d) => { if (live) setShown(d); }, (e) => { if (live) setError(e.message); });
         return () => { live = false; };
       }, [item?.id, number]);
@@ -248,13 +384,25 @@ window.__ModuleLoader__.load({
         setSource({url: rawUrl, text});
         return text;
       };
-      useEffect(() => { if (mode === 'code') loadSource().catch((e) => setError(e.message)); }, [mode, rawUrl]);
+      useEffect(() => {
+        if (mode !== 'code' || !item || !number) return undefined;
+        let live = true;
+        get('/source?id=' + encodeURIComponent(item.id) + '&version=' + number).then((d) => { if (live) setCode(d); }, (e) => { if (live) setError(e.message); });
+        return () => { live = false; };
+      }, [mode, item?.id, number]);
+      useEffect(() => { if (mode === 'changes' && number < 2) setMode('preview'); }, [mode, number]);
       useEffect(() => {
         if (embedded) return undefined;
-        const key = (e) => { if (e.key === 'Escape') onClose(); };
+        // Escape leaves full screen first (the browser does that); only then it closes the viewer.
+        const key = (e) => { if (e.key === 'Escape' && !document.fullscreenElement) onClose(); };
         window.addEventListener('keydown', key);
         return () => window.removeEventListener('keydown', key);
       }, [onClose, embedded]);
+      useEffect(() => {
+        const change = () => setFull(Boolean(document.fullscreenElement) && document.fullscreenElement === bodyRef.current);
+        document.addEventListener('fullscreenchange', change);
+        return () => document.removeEventListener('fullscreenchange', change);
+      }, []);
       // Share, and pin to the project's right panel (as Claude's "Pin to project").
       const [sharing, setSharing] = useState(false);
       const [pinned, setPinned] = useState(null);
@@ -273,8 +421,39 @@ window.__ModuleLoader__.load({
           window.dispatchEvent(new CustomEvent('vx-artifact-pins', {detail: {projectId: item.projectId, pins: d.pins || []}}));
         } catch (e) { setError(e.message); }
       };
+      const flash = (text) => { setNotice(text); setTimeout(() => setNotice((n) => n === text ? '' : n), 2500); };
       const copy = async () => {
         try { await navigator.clipboard.writeText(await loadSource()); setCopied(true); setTimeout(() => setCopied(false), 1500); } catch (e) { setError('Could not copy: ' + e.message); }
+      };
+      const restore = async () => {
+        if (!item || !number) return;
+        try {
+          const d = await post('/restore', {id: item.id, version: number});
+          setItem(d.artifact); setVersion(null); setMode('preview');
+          flash('Restored version ' + number + ' as version ' + d.artifact.version);
+        } catch (e) { setError(e.message); }
+      };
+      const tryFixing = async (err) => {
+        if (!item) return;
+        setFixing({message: err.message, sent: false});
+        try {
+          const d = await post('/fix', {id: item.id, version: number, message: err.message, where: err.where});
+          setFixing({message: err.message, sent: true, from: item.version});
+          if (d.sessionId) openChat?.(d.sessionId);
+        } catch (e) { setFixing(null); setError(e.message); }
+      };
+      const printPage = () => { try { frame.current?.contentWindow?.postMessage({vxPage: 1, op: 'print'}, '*'); } catch (e) { setError(e.message); } };
+      const fullScreen = async () => {
+        try { if (document.fullscreenElement) await document.exitFullscreen(); else await bodyRef.current?.requestFullscreen?.(); } catch (e) { setError('Full screen is not available here.'); }
+      };
+      const downloadSvg = () => {
+        const id = 's' + Date.now();
+        const got = new Promise((resolve) => { svgWaits.current.set(id, resolve); setTimeout(() => { if (svgWaits.current.has(id)) { svgWaits.current.delete(id); resolve(null); } }, 4000); });
+        try { frame.current?.contentWindow?.postMessage({vxPage: 1, op: 'svg', id}, '*'); } catch { /* below */ }
+        got.then((svg) => {
+          if (!svg) { setError('The diagram is not drawn yet, so there is no SVG to save.'); return; }
+          saveBlob('<?xml version="1.0" encoding="UTF-8"?>\n' + svg, (current?.filename || 'diagram').replace(/\.[^.]+$/, '') + '.svg', 'image/svg+xml');
+        });
       };
       // An editable kind opens with its chat: made when it has none, shown in the main area
       // at the left of the editor (ArtifactShell narrows it).
@@ -287,17 +466,40 @@ window.__ModuleLoader__.load({
       }, [editable, item?.id, embedded]);
       // An editable kind (a doc, a sheet, a deck...) opens in its own editor.
       if (item && KINDS[item.type]?.Editor) return h(KINDS[item.type].Editor, {id: item.id, item, onClose, embedded});
+      const framed = shown && (shown.kind === 'html' || shown.kind === 'image');
+      // Code and text artifacts are their source: the preview shows it highlighted, no Code tab.
+      const sourceIsPage = item && (item.type === 'code' || item.type === 'text');
       let body;
       if (error) body = h('div', {className: 'vxa-note', role: 'alert'}, error);
       else if (!shown) body = h('div', {className: 'vxa-note'}, 'Loading\u2026');
-      else if (mode === 'code' && isText) body = h('pre', {className: 'vxa-code', 'data-testid': 'artifact-source'}, source && source.url === rawUrl ? source.text : 'Loading\u2026');
-      else if (shown.kind === 'html' || shown.kind === 'image') {
+      else if (mode === 'code' && isText) body = h(CodeView, {data: code});
+      else if (mode === 'changes' && number > 1) body = h(ChangesView, {item, number, against, setAgainst});
+      else if (framed) {
         // No allow-same-origin: the page runs without the harness origin, its cookies or its API.
         body = h('iframe', {key: item.id + ':' + number, ref: frame, title: item.title, srcDoc: themedPage(shown.html), 'data-testid': 'artifact-frame',
-          sandbox: 'allow-scripts allow-popups allow-popups-to-escape-sandbox allow-forms allow-modals allow-downloads', referrerPolicy: 'no-referrer'});
+          sandbox: 'allow-scripts allow-popups allow-popups-to-escape-sandbox allow-forms allow-modals allow-downloads', referrerPolicy: 'no-referrer', allow: 'fullscreen; clipboard-write'});
       } else if (shown.kind === 'pdf') body = h('iframe', {key: item.id + ':' + number, title: item.title, src: rawUrl});
       else body = h('div', {className: 'vxa-note'}, 'This file cannot be shown here. ', h('a', {href: rawUrl + '&download=1'}, 'Download it'), '.');
       const meta = item ? [typeLabel(item), item.projectName || null, current ? ago(current.createdAt) : null].filter(Boolean).join(' \u00b7 ') : '';
+      const many = item && item.versions.length > 1;
+      const latest = item && number === item.version;
+      const ext = (current?.filename || '').split('.').pop();
+      const downloads = item && rawUrl ? [
+        [(SOURCE_LABEL[item.type] || 'File') + (ext && ext !== current?.filename ? ' (.' + ext + ')' : ''), () => { location.assign(rawUrl + '&download=1'); }, 'artifact-download-source'],
+        ['markdown', 'react', 'mermaid'].includes(item.type) ? ['Web page (.html)', () => { location.assign(API + '/export?id=' + encodeURIComponent(item.id) + '&version=' + number + '&format=html'); }, 'artifact-download-html', item.type === 'react' ? 'Runs on its own' : null] : null,
+        item.type === 'mermaid' ? ['Diagram (.svg)', downloadSvg, 'artifact-download-svg'] : null,
+        framed && shown.kind === 'html' ? ['PDF', printPage, 'artifact-download-pdf', 'Print, then Save as PDF'] : null,
+      ] : [];
+      const firstError = pageErrors.find((x) => x.kind === 'error') || pageErrors[0];
+      const errorBar = firstError && mode === 'preview' && !(fixing && fixing.message === firstError.message && fixing.sent) ? h('div', {className: 'vxa-errbar' + (firstError.kind === 'load' ? ' load' : ''), role: 'alert', 'data-testid': 'artifact-page-error'},
+        h('svg', {width: 16, height: 16, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 2, strokeLinecap: 'round', 'aria-hidden': 'true'}, h('path', {d: 'M12 8v5M12 16.5v.5M10.3 3.9L2.6 17.5A2 2 0 0 0 4.3 20.5h15.4a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z'})),
+        h('p', null, h('b', null, firstError.kind === 'load' ? 'Part of this page did not load' : 'This ' + (item?.type === 'react' ? 'component' : item?.type === 'mermaid' ? 'diagram' : 'page') + ' hit an error'),
+          h('span', null, firstError.message + (firstError.where ? ' (' + firstError.where + ')' : '') + (pageErrors.length > 1 ? ' \u00b7 ' + (pageErrors.length - 1) + ' more' : '') + (firstError.kind === 'load' ? '. It may need the network.' : ''))),
+        firstError.kind === 'error' && item && PLAIN_FIXABLE.has(item.type) ? h('button', {type: 'button', className: 'vxa-btn primary', disabled: Boolean(fixing && !fixing.sent), 'data-testid': 'artifact-try-fixing', onClick: () => tryFixing(firstError)}, fixing && !fixing.sent ? 'Sending\u2026' : 'Try fixing') : null,
+        h('button', {type: 'button', className: 'vxa-btn icon', 'aria-label': 'Dismiss', onClick: () => setPageErrors([])}, h(Close))) : null;
+      const fixBar = fixing && fixing.sent ? h('div', {className: 'vxa-errbar info', role: 'status', 'data-testid': 'artifact-fixing'},
+        h('p', null, h('b', null, fixing.done ? 'Fixed in version ' + fixing.done : 'Asked the chat to fix it'), h('span', null, fixing.done ? 'The viewer shows the new version.' : 'The chat that made it is reading the error. A fixed version shows here when it is saved.')),
+        h('button', {type: 'button', className: 'vxa-btn icon', 'aria-label': 'Dismiss', onClick: () => setFixing(null)}, h(Close))) : null;
       return h(React.Fragment, null,
         embedded ? null : h('div', {className: 'vxa-veil', onClick: onClose}),
         h('section', {className: 'vxa-panel' + (embedded ? ' vxa-embed' : ''), role: embedded ? 'region' : 'dialog', 'aria-label': item ? item.title : 'Artifact', 'data-testid': embedded ? 'artifact-pane' : 'artifact-viewer'},
@@ -307,30 +509,66 @@ window.__ModuleLoader__.load({
             h('div', {className: 'vxa-bar'},
               granted.map((server) => h('button', {key: 'g-' + server, type: 'button', className: 'vxa-chip', title: 'This page reads ' + serverLabel(server) + ' through your connector. Click to stop it.', 'data-testid': 'artifact-connector', onClick: () => stopServer(server)}, h('i'), serverLabel(server))),
               refused.filter((server) => !granted.includes(server)).map((server) => h('button', {key: 'r-' + server, type: 'button', className: 'vxa-chip off', title: 'Allow ' + serverLabel(server) + ' for this page', onClick: () => decide(server, true)}, h('i'), serverLabel(server) + ' off')),
-              item && item.versions.length > 1 ? h('select', {className: 'vxa-select', 'aria-label': 'Version', value: number || '', onChange: (e) => setVersion(Number(e.target.value))},
-                [...item.versions].reverse().map((v) => h('option', {key: v.id, value: v.number}, 'Version ' + v.number + (v.number === item.version ? ' (latest)' : '') + (v.label ? ' \u00b7 ' + v.label : '')))) : null,
-              isText && shown?.kind === 'html' ? h('div', {className: 'vxa-seg', role: 'group', 'aria-label': 'View'},
-                h('button', {type: 'button', 'aria-pressed': mode === 'preview', onClick: () => setMode('preview')}, 'Preview'),
-                h('button', {type: 'button', 'aria-pressed': mode === 'code', onClick: () => setMode('code')}, 'Code')) : null,
               isText ? h('button', {type: 'button', className: 'vxa-btn vxa-wide', onClick: copy}, copied ? 'Copied' : 'Copy') : null,
-              rawUrl ? h('a', {className: 'vxa-btn vxa-wide', href: rawUrl + '&download=1', download: current?.filename || ''}, 'Download') : null,
-              item && number ? h('a', {className: 'vxa-btn vxa-wide', href: API + '/view?id=' + encodeURIComponent(item.id) + '&version=' + number, target: '_blank', rel: 'noopener noreferrer', title: 'Open in a new tab'}, 'Open') : null,
-              item && !embedded && item.projectId && pinned !== null ? h('button', {type: 'button', className: 'vxa-btn vxa-wide', 'aria-pressed': pinned, 'data-testid': 'artifact-pin', title: pinned ? 'Take it off the project\'s side panel' : 'Keep it in the + menu of the project\'s side panel', onClick: togglePin}, pinned ? 'Unpin' : 'Pin to project') : null,
-              item && embedded && onUnpin ? h('button', {type: 'button', className: 'vxa-btn', 'data-testid': 'artifact-unpin', title: 'Take it off the project\'s side panel', onClick: onUnpin}, 'Unpin') : null,
+              h(BarMenu, {label: 'Download', items: downloads, testid: 'artifact-download', wide: true}),
               item ? h('button', {type: 'button', className: 'vxa-btn', 'aria-expanded': sharing, 'data-testid': 'artifact-share-button', onClick: () => setSharing((v) => !v)}, 'Share') : null,
+              item ? h(BarMenu, {label: 'More actions', icon: h(MoreIcon), testid: 'artifact-more', items: [
+                isText ? ['Copy', copy, 'artifact-more-copy'] : null,
+                number ? ['Open in a new tab', () => window.open(API + '/view?id=' + encodeURIComponent(item.id) + '&version=' + number, '_blank', 'noopener,noreferrer'), 'artifact-open'] : null,
+                framed ? [full ? 'Leave full screen' : 'Full screen', fullScreen, 'artifact-fullscreen'] : null,
+                framed && shown.kind === 'html' ? ['Print or save as PDF', printPage, 'artifact-print'] : null,
+                // On a phone the bar has no room for Download: its formats come here.
+                ...(window.matchMedia?.('(max-width: 700px)').matches ? downloads.filter((d) => d && d[2] !== 'artifact-download-pdf').map(([text, run, id]) => ['Download ' + (/^(?:Web|Diagram|Component|Source|Text)\b/.test(text) ? text.charAt(0).toLowerCase() + text.slice(1) : text), run, id + '-more']) : []),
+                !embedded && item.projectId && pinned !== null ? [pinned ? 'Unpin from project' : 'Pin to project', togglePin, 'artifact-pin'] : null,
+              ]}) : null,
+              item && embedded && onUnpin ? h('button', {type: 'button', className: 'vxa-btn', 'data-testid': 'artifact-unpin', title: 'Take it off the project\'s side panel', onClick: onUnpin}, 'Unpin') : null,
               ),
             embedded ? null : h('button', {type: 'button', className: 'vxa-btn icon vxa-close', 'aria-label': 'Close', onClick: onClose}, h(Close))),
+          many || (isText && framed && !sourceIsPage) || (sourceIsPage && number > 1) ? h('div', {className: 'vxa-sub'},
+              many ? h('div', {className: 'vxa-vers', role: 'group', 'aria-label': 'Versions'},
+                h('button', {type: 'button', className: 'vxa-btn icon', 'aria-label': 'Previous version', title: 'Previous version', disabled: number <= 1, onClick: () => setVersion(number - 1)}, h(Chevron, {left: true})),
+                h('select', {className: 'vxa-select', 'aria-label': 'Version', value: number || '', onChange: (e) => setVersion(Number(e.target.value))},
+                  [...item.versions].reverse().map((v) => h('option', {key: v.id, value: v.number}, 'Version ' + v.number + (v.number === item.version ? ' (latest)' : '') + (v.label ? ' \u00b7 ' + v.label : '')))),
+                h('button', {type: 'button', className: 'vxa-btn icon', 'aria-label': 'Next version', title: 'Next version', disabled: number >= item.version, onClick: () => setVersion(number + 1)}, h(Chevron, {left: false}))) : null,
+              isText && framed && !sourceIsPage ? h('div', {className: 'vxa-seg', role: 'group', 'aria-label': 'View'},
+                h('button', {type: 'button', 'aria-pressed': mode === 'preview', onClick: () => setMode('preview')}, 'Preview'),
+                h('button', {type: 'button', 'aria-pressed': mode === 'code', onClick: () => setMode('code')}, 'Code'),
+                number > 1 ? h('button', {type: 'button', 'aria-pressed': mode === 'changes', 'data-testid': 'artifact-changes', title: 'What changed since the version before', onClick: () => setMode('changes')}, 'Changes') : null) : null,
+              sourceIsPage && number > 1 ? h('div', {className: 'vxa-seg', role: 'group', 'aria-label': 'View'},
+                h('button', {type: 'button', 'aria-pressed': mode !== 'changes', onClick: () => setMode('preview')}, 'File'),
+                h('button', {type: 'button', 'aria-pressed': mode === 'changes', 'data-testid': 'artifact-changes', onClick: () => setMode('changes')}, 'Changes')) : null) : null,
           sharing && item ? h(SharePanel, {item, onClose: () => setSharing(false)}) : null,
-          h('div', {className: 'vxa-body'},
+          item && many && !latest ? h('div', {className: 'vxa-older', 'data-testid': 'artifact-older'},
+            h('span', null, 'Version ' + number + ' of ' + item.version + (current?.label ? ' \u00b7 ' + current.label : '') + (current ? ' \u00b7 ' + ago(current.createdAt) : '')),
+            PLAIN_FIXABLE.has(item.type) ? h('button', {type: 'button', className: 'vxa-btn', 'data-testid': 'artifact-restore', title: 'Make this content the newest version; the versions after it stay in the list', onClick: restore}, 'Restore this version') : null,
+            h('button', {type: 'button', className: 'vxa-btn', onClick: () => setVersion(null)}, 'Back to latest')) : null,
+          notice ? h('div', {className: 'vxa-older ok', role: 'status'}, h('span', null, notice)) : null,
+          h('div', {className: 'vxa-body', ref: bodyRef},
             ask ? h('div', {className: 'vxa-ask', role: 'alertdialog', 'aria-label': 'Allow ' + serverLabel(ask.server), 'data-testid': 'artifact-connector-ask'},
               h('p', null, h('b', null, 'This page wants to use ' + serverLabel(ask.server)), h('span', null, ask.server === 'github' ? 'It reads through your GitHub sign-in, read only. No token is given to the page.' : 'It reads through your ' + serverLabel(ask.server) + ' connector, read only.')),
               h('button', {type: 'button', className: 'vxa-btn', onClick: () => decide(ask.server, false)}, 'Not now'),
               h('button', {type: 'button', className: 'vxa-btn primary', onClick: () => decide(ask.server, true)}, 'Allow')) : null,
-            body)));
+            body,
+            errorBar || fixBar)));
+    }
+    // The types the artifact tool publishes: they restore and take Try fixing (pages.js).
+    const PLAIN_FIXABLE = new Set(['html', 'markdown', 'svg', 'code', 'text', 'react', 'mermaid', 'file']);
+    // A viewer that fails to render says so and can be closed, instead of leaving nothing on screen.
+    class ViewerBoundary extends React.Component {
+      constructor(props) { super(props); this.state = {error: null}; }
+      static getDerivedStateFromError(error) { return {error}; }
+      componentDidCatch(error) { console.error('[artifacts] viewer', error?.message ?? String(error)); }
+      componentDidUpdate(prev) { if (prev.id !== this.props.id && this.state.error) this.setState({error: null}); }
+      render() {
+        if (!this.state.error) return this.props.children;
+        return h('section', {className: 'vxa-panel', role: 'dialog', 'aria-label': 'Artifact', 'data-testid': 'artifact-viewer'},
+          h('div', {className: 'vxa-head'}, h('div', {className: 'vxa-title'}, h('b', null, 'Artifact')), h('button', {type: 'button', className: 'vxa-btn icon vxa-close', 'aria-label': 'Close', onClick: this.props.onClose}, h(Close))),
+          h('div', {className: 'vxa-note', role: 'alert'}, 'This artifact could not be shown: ' + (this.state.error?.message || 'an error') + '.'));
+      }
     }
     function Host() {
       const open = useSyncExternalStore(subscribe, () => target);
-      return open ? h(Viewer, {open, onClose: () => setTarget(null)}) : null;
+      return open ? h(ViewerBoundary, {id: open.id, onClose: () => setTarget(null)}, h(Viewer, {open, onClose: () => setTarget(null)})) : null;
     }
     let host = null;
     function mountHost() {
@@ -5719,7 +5957,7 @@ window.__ModuleLoader__.load({
       if (Own) return h('div', {className: 'vxa-pthumb'}, h(Own, {item: a}));
       if (a.type === 'html') return h(PageThumb, {a});
       const lines = a.preview?.length ? a.preview : (a.type === 'markdown' ? plain(a.excerpt) : a.excerpt || '').split('\n').filter(Boolean).slice(0, 8).map((t) => ({k: 'p', t}));
-      if (a.type === 'code' || a.type === 'text') return h('div', {className: 'vxa-pthumb'}, h('div', {className: 'vxa-thumb code'}, a.excerpt || a.title));
+      if (a.type === 'code' || a.type === 'text' || a.type === 'react' || a.type === 'mermaid') return h('div', {className: 'vxa-pthumb'}, h('div', {className: 'vxa-thumb code'}, a.excerpt || a.title));
       return h('div', {className: 'vxa-pthumb'}, h('div', {className: 'vxa-paper'},
         h('div', {className: 'vxa-paper-t'}, a.title), h('div', {className: 'vxa-paper-d'}, new Date(a.createdAt).toLocaleDateString(undefined, {month: 'short', day: 'numeric', year: 'numeric'})),
         lines.slice(0, 7).map((l, i) => h('div', {key: i, className: 'vxa-paper-' + (l.k === 'h' ? 'h' : 'p')}, (l.k === 'li' ? '\u2022 ' : '') + l.t))));
