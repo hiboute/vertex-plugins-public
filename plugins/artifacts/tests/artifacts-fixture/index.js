@@ -68,6 +68,13 @@ export async function apply(ctx) {
         yield { type: 'finish', reason: { kind: 'tool-calls' } };
         return;
       }
+      // CALL <tool> <json>: call that tool once with those arguments (the whiteboard suite drives claim and edit).
+      const call = last?.role === 'user' ? /^CALL (\w+) (\{[\s\S]*\})$/.exec(text(last).trim()) : null;
+      if (call && tools.includes(call[1])) {
+        yield { type: 'tool-call-delta', index: 0, id: 'call-' + call[1] + '-' + calls.length, name: call[1], argumentsDelta: call[2] };
+        yield { type: 'finish', reason: { kind: 'tool-calls' } };
+        return;
+      }
       if (last?.role === 'tool') {
         try { made = JSON.parse(text(last)).artifact?.id ?? made; } catch { /* not JSON */ }
       }

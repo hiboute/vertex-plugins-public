@@ -111,3 +111,33 @@ As the Claude app:
 - iPhone, iPad and Mac (ArtifactPins.swift): the iPad/Mac panel's + menu and closable tabs
   (ProjectPanel.swift), the iPhone Threads page menu lists the pins and "Pin an artifact",
   and the viewer has Share link (ArtifactShareView) and Pin to the project.
+
+## Whiteboards (kinds/whiteboard.js)
+
+As Claude's Whiteboard: an infinite canvas the person and the agent work on together.
+
+- **Items.** Stickies, blocks (`rect` with a `shape`: rounded, pill, hexagon,
+  parallelogram, triangle, cylinder, document, cloud; ellipse, diamond), text, sections
+  (`frame`), tables (`rows`, `cols`, `fills`; cells edited in place), pictures (uploads,
+  links, drawings the agent writes as SVG, cleaned of scripts, handlers and outside links),
+  embeds (a small page in an iframe sandboxed with scripts only, a CSP with no network;
+  `vertexEmbed.load/save/onLoad` keep its state on the board), pen strokes, lines and arrows
+  (straight, elbow or curve, heads, dashes, sides, labels). Colours are palette names or
+  `#rrggbb`; blocks take a font size, an alignment and `hollow`. Words in an item that comes
+  without a height size it. Items carry `votes` and `locked`.
+- **Pages.** `pages: [{id, name}]`, an item's `page` (none: the first page). The editor's
+  page list adds, renames and deletes them; the shared page and the export draw them.
+- **Working together.** The `whiteboard` tool (create, read, claim, edit, reply). `claim`
+  shows the person a frame where the agent is about to work, until its next edit (3 minutes
+  at most); `read` tells the agent what the person looks at (`POST /presence`, kept in memory).
+  Fields newer than an editor (iPhone, iPad, Mac) are kept when it sets an item without
+  them; the web editor sends whole items (`full: true`).
+- **Web editor** (kinds/whiteboard.client.js): a tool rail (select, hand, sticky, shapes,
+  text, section, table, arrow, line, pen, picture, comment), pages, undo and redo of the
+  person's own steps, copy and paste, dropped pictures, votes, locks, the claim frame, Ask,
+  comments and history; Export as PNG (drawn in the browser from the SVG) or SVG
+  (`GET /api/artifacts/whiteboard/export?id=&page=&version=`, an attachment, CSP sandbox).
+- **Skill.** `skills/artifact-whiteboard/SKILL.md`: choosing the form, layout arithmetic,
+  colour meaning, arrows, timelines, tables, drawings, embeds, pages and teamwork.
+
+Tests: `kinds/whiteboard.test.mjs`, `plugins/artifacts/tests/whiteboard-runtime.test.mjs` (Chromium).
