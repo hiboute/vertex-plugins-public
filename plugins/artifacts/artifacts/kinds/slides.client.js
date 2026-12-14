@@ -343,6 +343,334 @@
       }
       return out;
     }
+    // Each HTML slide as PowerPoint shapes (the .pptx export, slides-export.js cleanShapes): the slide
+    // is drawn in a hidden frame with its files inlined, then walked in painting order. Text becomes
+    // runs with the font, size, weight, colour, spacing and capitals the browser used, placed where its
+    // lines landed; boxes become shapes (solid or gradient fill, border, corners); pictures and CSS
+    // backgrounds become pictures cropped as shown. What is left (shadows, pseudo elements, filters)
+    // is drawn once more without the rest and comes as one transparent picture under it.
+    async function hsInline(d, ctx) {
+      const to = hsUrl(ctx);
+      const paths = new Set();
+      for (const t of [ctx?.kit?.css, d.css, d.frame, ...d.slides.map((x) => x.html)]) for (const m of String(t ?? '').matchAll(HS_DS)) paths.add(m[1]);
+      const data = {};
+      await Promise.all([...paths].map(async (p) => { const u = to(p); if (u) data[p] = await hsDataUrl(u); }));
+      return data;
+    }
+    const hsSplit = (v) => { const out = []; let depth = 0, cur = ''; for (const ch of String(v ?? '')) { if (ch === '(') depth++; if (ch === ')') depth--; if (ch === ',' && !depth) { out.push(cur.trim()); cur = ''; } else cur += ch; } if (cur.trim()) out.push(cur.trim()); return out; };
+    function hsColorReader() {
+      const c = document.createElement('canvas'); c.width = c.height = 1;
+      const g = c.getContext('2d', {willReadFrequently: true});
+      const seen = new Map();
+      return (v) => {
+        const key = String(v ?? '').trim();
+        if (!key || key === 'transparent' || key === 'none') return null;
+        if (!seen.has(key)) {
+          g.clearRect(0, 0, 1, 1); g.fillStyle = '#000'; g.fillStyle = key;
+          let out = null;
+          if (g.fillStyle !== '#000000' || /^(#000|#000000|black|rgba?\(\s*0[\s,]+0[\s,]+0)/i.test(key)) {
+            g.fillRect(0, 0, 1, 1);
+            const [r, gg, b, a] = g.getImageData(0, 0, 1, 1).data;
+            // A colour painted with little alpha loses its channels: read it from a solid copy.
+            let rgb = [r, gg, b];
+            if (a && a < 250) { g.clearRect(0, 0, 1, 1); g.globalAlpha = 1; g.fillStyle = key; g.globalCompositeOperation = 'copy'; g.fillRect(0, 0, 1, 1); g.globalCompositeOperation = 'source-over'; const p = g.getImageData(0, 0, 1, 1).data; if (p[3]) rgb = [p[0] * 255 / p[3], p[1] * 255 / p[3], p[2] * 255 / p[3]]; }
+            const m = key.match(/(?:rgba?|hsla?)\([^)]*[,/]\s*([\d.]+%?)\s*\)$/i) || key.match(/\/\s*([\d.]+%?)\s*\)$/);
+            const alpha = m ? (m[1].endsWith('%') ? parseFloat(m[1]) / 100 : parseFloat(m[1])) : a / 255;
+            out = alpha > 0.004 ? {c: '#' + rgb.map((x) => Math.round(Math.min(255, x)).toString(16).padStart(2, '0')).join(''), a: Math.round(Math.min(1, alpha) * 1000) / 1000} : null;
+          }
+          seen.set(key, out);
+        }
+        return seen.get(key);
+      };
+    }
+    function hsGradient(v, colorOf) {
+      const m = String(v ?? '').match(/^(repeating-)?(linear|radial)-gradient\((.*)\)$/s);
+      if (!m || m[1]) return null;
+      const parts = hsSplit(m[3]);
+      let ang = 180;
+      if (m[2] === 'linear' && parts.length && !colorOf(parts[0].replace(/\s+-?[\d.]+(%|px)$/, ''))) {
+        const p = parts.shift().trim();
+        const deg = p.match(/^(-?[\d.]+)(deg|turn|rad|grad)$/);
+        if (deg) ang = deg[2] === 'turn' ? deg[1] * 360 : deg[2] === 'rad' ? deg[1] * 180 / Math.PI : deg[2] === 'grad' ? deg[1] * 0.9 : Number(deg[1]);
+        else { const to = p.replace(/^to\s+/, ''); ang = ({top: 0, right: 90, bottom: 180, left: 270, 'top right': 45, 'right top': 45, 'bottom right': 135, 'right bottom': 135, 'bottom left': 225, 'left bottom': 225, 'top left': 315, 'left top': 315})[to] ?? 180; }
+      } else if (m[2] === 'radial' && parts.length && !colorOf(parts[0].replace(/\s+-?[\d.]+(%|px)$/, ''))) parts.shift();
+      const stops = parts.map((p) => { const pos = p.match(/\s(-?[\d.]+)%$/); const c = colorOf(pos ? p.slice(0, pos.index) : p.replace(/\s+-?[\d.]+px$/, '')); return c ? {pos: pos ? Number(pos[1]) / 100 : null, ...c} : null; }).filter(Boolean);
+      if (stops.length < 2) return null;
+      stops.forEach((s, i) => { if (s.pos === null) s.pos = i === 0 ? 0 : i === stops.length - 1 ? 1 : null; });
+      for (let i = 1; i < stops.length - 1; i++) if (stops[i].pos === null) { let j = i; while (stops[j].pos === null) j++; const a = stops[i - 1].pos, b = stops[j].pos; for (let t = i; t < j; t++) stops[t].pos = a + (b - a) * (t - i + 1) / (j - i + 1); }
+      return {kind: m[2], ang, stops: stops.map((s) => [Math.min(1, Math.max(0, s.pos)), s.c, s.a])};
+    }
+    const hsImages = new Map();
+    const hsImageSize = (src) => {
+      if (!hsImages.has(src)) hsImages.set(src, new Promise((ok) => { const i = new Image(); i.onload = () => ok({w: i.naturalWidth, h: i.naturalHeight, img: i}); i.onerror = () => ok(null); i.src = src; }));
+      return hsImages.get(src);
+    };
+    // Where an image is drawn for its box: CSS background-size/position or object-fit/position.
+    function hsPlace(box, iw, ih, size, posX, posY) {
+      let w, h;
+      const s = String(size || 'auto').trim();
+      if (s === 'cover' || s === 'contain') { const k = (s === 'cover' ? Math.max : Math.min)(box.w / iw, box.h / ih); w = iw * k; h = ih * k; }
+      else if (s === 'fill') { w = box.w; h = box.h; }
+      else {
+        const [a, b = 'auto'] = s.split(/\s+/);
+        const len = (v, of) => (v.endsWith('%') ? parseFloat(v) / 100 * of : v === 'auto' ? null : parseFloat(v));
+        w = len(a, box.w); h = len(b, box.h);
+        if (w == null && h == null) { w = iw; h = ih; } else if (w == null) w = iw * h / ih; else if (h == null) h = ih * w / iw;
+      }
+      const at = (v, free) => { v = String(v || '50%').trim(); if (v.endsWith('%')) return parseFloat(v) / 100 * free; if (v === 'left' || v === 'top') return 0; if (v === 'right' || v === 'bottom') return free; if (v === 'center') return free / 2; return parseFloat(v) || 0; };
+      return {x: box.x + at(posX, box.w - w), y: box.y + at(posY, box.h - h), w, h};
+    }
+    function hsCrop(drawn, box) {
+      const x0 = Math.max(drawn.x, box.x), y0 = Math.max(drawn.y, box.y), x1 = Math.min(drawn.x + drawn.w, box.x + box.w), y1 = Math.min(drawn.y + drawn.h, box.y + box.h);
+      if (x1 - x0 < 0.5 || y1 - y0 < 0.5) return null;
+      return {x: x0, y: y0, w: x1 - x0, h: y1 - y0, crop: {l: (x0 - drawn.x) / drawn.w, t: (y0 - drawn.y) / drawn.h, r: (drawn.x + drawn.w - x1) / drawn.w, b: (drawn.y + drawn.h - y1) / drawn.h}};
+    }
+    async function hsRaster(doc, w, hh, {png = true, outW = w} = {}) {
+      const xml = new XMLSerializer().serializeToString(doc.documentElement);
+      const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="' + w + '" height="' + hh + '"><foreignObject x="0" y="0" width="' + w + '" height="' + hh + '">' + xml + '</foreignObject></svg>';
+      const img = new Image();
+      await new Promise((ok, no) => { img.onload = ok; img.onerror = no; img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg); });
+      await new Promise((ok) => setTimeout(ok, 60));
+      const outH = Math.round(outW * hh / w);
+      const c = document.createElement('canvas'); c.width = outW; c.height = outH;
+      const g = c.getContext('2d', {willReadFrequently: true});
+      if (!png) { g.fillStyle = '#ffffff'; g.fillRect(0, 0, outW, outH); }
+      g.drawImage(img, 0, 0, outW, outH);
+      return {canvas: c, g};
+    }
+    // One CSS background layer drawn alone at its box's size (a transparent PNG).
+    async function hsLayer(box, layer, size, pos, repeat, radius) {
+      try {
+        const W = Math.max(1, Math.round(box.w)), Hh = Math.max(1, Math.round(box.h));
+        const div = '<div xmlns="http://www.w3.org/1999/xhtml" style="width:' + W + 'px;height:' + Hh + 'px;background-image:' + hsEsc(layer) + ';background-size:' + hsEsc(size || 'auto') + ';background-position:' + hsEsc(pos) + ';background-repeat:' + hsEsc(repeat) + ';border-radius:' + hsEsc(radius || '0') + '"></div>';
+        const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="' + W + '" height="' + Hh + '"><foreignObject x="0" y="0" width="' + W + '" height="' + Hh + '">' + div + '</foreignObject></svg>';
+        const img = new Image();
+        await new Promise((ok, no) => { img.onload = ok; img.onerror = no; img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg); });
+        const k = Math.min(1, 2400 / Math.max(W, Hh));
+        const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(W * k)); c.height = Math.max(1, Math.round(Hh * k));
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+        return c.toDataURL('image/png');
+      } catch { return null; }
+    }
+    async function htmlSlideShapes(d, ctx) {
+      const data = await hsInline(d, ctx);
+      const {w, h: hh} = hsCanvas(ctx);
+      const kx = (d.size === '4:3' ? 1200 : 1600) / w, ky = 900 / hh;
+      const colorOf = hsColorReader();
+      const media = {}, mediaKey = new Map();
+      const keep = (url) => { if (!mediaKey.has(url)) { const k = 'm' + (mediaKey.size + 1); mediaKey.set(url, k); media[k] = url; } return mediaKey.get(url); };
+      const asPicture = async (src) => {
+        if (/^data:image\/(png|jpeg|gif);base64,/i.test(src)) return src;
+        const got = await hsImageSize(src); if (!got) return null;
+        const c = document.createElement('canvas'); c.width = Math.min(2400, got.w || 1); c.height = Math.round(c.width * (got.h || 1) / (got.w || 1));
+        try { c.getContext('2d').drawImage(got.img, 0, 0, c.width, c.height); return c.toDataURL('image/png'); } catch { return null; }
+      };
+      const slides = {};
+      const frame = document.createElement('iframe');
+      frame.setAttribute('sandbox', 'allow-same-origin');
+      frame.setAttribute('aria-hidden', 'true');
+      frame.style.cssText = 'position:fixed;left:-30000px;top:0;width:' + w + 'px;height:' + hh + 'px;border:0;pointer-events:none';
+      document.body.appendChild(frame);
+      try {
+        for (const x of d.slides) {
+          if (!x.html) continue;
+          try { slides[x.id] = await shapesOf(x); } catch { /* this slide is sent as a picture */ }
+        }
+      } finally { frame.remove(); }
+      return {media, slides};
+
+      async function shapesOf(slide) {
+        await new Promise((ok) => { frame.onload = ok; frame.srcdoc = htmlSlideDoc(ctx, slide, (p) => data[p] ?? null); });
+        const doc = frame.contentDocument, win = doc.defaultView;
+        if (doc.fonts?.ready) await doc.fonts.ready;
+        await Promise.all([...doc.images].map((i) => (i.decode ? i.decode().catch(() => null) : null)));
+        const items = [];
+        const U = (r) => ({x: r.x * kx, y: r.y * ky, w: r.w * kx, h: r.h * ky});
+        const order = (el) => { const z = []; for (let n = el; n && n.nodeType === 1; n = n.parentElement) { const s = win.getComputedStyle(n); if (s.position !== 'static' && s.zIndex !== 'auto') z.unshift(Number(s.zIndex) || 0); } return z; };
+        const add = (el, item) => items.push({...item, z: order(el), n: items.length});
+        const painted = [];
+        const INLINE = (s) => s.display === 'inline' || s.display === 'contents';
+        const SKIP = new Set(['SCRIPT', 'STYLE', 'HEAD', 'TITLE', 'META', 'LINK', 'TEMPLATE', 'NOSCRIPT']);
+        const opacity = new Map();
+        const alphaOf = (el) => { if (!el || el.nodeType !== 1) return 1; if (!opacity.has(el)) opacity.set(el, Number(win.getComputedStyle(el).opacity) * alphaOf(el.parentElement)); return opacity.get(el); };
+        const fontOf = (s) => (hsSplit(s.fontFamily)[0] || '').replace(/^["']|["']$/g, '').trim();
+        const GENERIC = {'sans-serif': 'Arial', serif: 'Georgia', monospace: 'Courier New', 'system-ui': 'Arial', 'ui-sans-serif': 'Arial', 'ui-serif': 'Georgia', 'ui-monospace': 'Courier New', cursive: 'Arial', fantasy: 'Arial'};
+        const textGrad = (el, host) => {
+          for (let n = el; n && n.nodeType === 1; n = n === host ? null : n.parentElement) {
+            const s = win.getComputedStyle(n);
+            if ((s.webkitBackgroundClip || s.backgroundClip) === 'text') { const g = hsSplit(s.backgroundImage).map((v) => hsGradient(v, colorOf)).find(Boolean); return g || (colorOf(s.backgroundColor) ? {kind: 'linear', ang: 90, stops: [[0, colorOf(s.backgroundColor).c, colorOf(s.backgroundColor).a], [1, colorOf(s.backgroundColor).c, colorOf(s.backgroundColor).a]]} : null); }
+          }
+          return null;
+        };
+        // One text block: its own text and that of its inline children, as paragraphs of runs.
+        const textOf = (host, hs) => {
+          const paras = [[]];
+          const nodes = [];
+          const walkInline = (node) => {
+            for (const c of node.childNodes) {
+              if (c.nodeType === 3) {
+                if (!c.data) continue;
+                const el = c.parentElement, s = win.getComputedStyle(el);
+                const pre = /^(pre|pre-wrap|break-spaces)$/.test(s.whiteSpace);
+                const parts = pre || s.whiteSpace === 'pre-line' ? c.data.split('\n') : [c.data];
+                parts.forEach((t, i) => {
+                  if (i) paras.push([]);
+                  let text = pre ? t : t.replace(/\s+/g, ' ');
+                  if (s.textTransform === 'lowercase') text = text.toLowerCase();
+                  if (s.textTransform === 'capitalize') text = text.replace(/(^|\s)(\p{L})/gu, (_m, a, b) => a + b.toUpperCase());
+                  const fill = s.webkitTextFillColor && s.webkitTextFillColor !== s.color ? s.webkitTextFillColor : s.color;
+                  const ink = colorOf(fill);
+                  const grad = ink ? null : textGrad(el, host);
+                  if (!ink && !grad) return;
+                  const a = el.closest('a[href]');
+                  const fam = fontOf(s);
+                  paras.at(-1).push({s: text, f: GENERIC[fam] || fam, z: parseFloat(s.fontSize) * kx, b: (parseInt(s.fontWeight, 10) || 400) >= 600, i: /italic|oblique/.test(s.fontStyle),
+                    u: /underline/.test(s.textDecorationLine || s.textDecoration), c: ink?.c ?? '#000000', ca: Math.round((ink?.a ?? 1) * alphaOf(el) * 1000) / 1000,
+                    sp: s.letterSpacing === 'normal' ? 0 : parseFloat(s.letterSpacing) * kx || 0, cap: s.textTransform === 'uppercase' || s.fontVariantCaps === 'all-small-caps', grad, href: a ? a.href : null});
+                });
+                nodes.push(c);
+              } else if (c.nodeType === 1 && !SKIP.has(c.tagName)) {
+                if (c.tagName === 'BR') { paras.push([]); continue; }
+                const s = win.getComputedStyle(c);
+                if (s.display === 'none' || s.visibility === 'hidden') continue;
+                if (INLINE(s) && !/^(IMG|svg|SVG|CANVAS|VIDEO)$/.test(c.tagName)) walkInline(c);
+                else if (paras.at(-1).length) paras.push([]);
+              }
+            }
+          };
+          walkInline(host);
+          // Spaces collapse as the page shows them: none at the start or end of a line, never two.
+          const out = paras.map((runs) => {
+            const r2 = runs.filter((r) => r.s);
+            for (let i = 0; i < r2.length; i++) if (i && /\s$/.test(r2[i - 1].s) && !/^pre/.test(hs.whiteSpace)) r2[i].s = r2[i].s.replace(/^\s+/, '');
+            if (r2.length && !/^pre/.test(hs.whiteSpace)) { r2[0].s = r2[0].s.replace(/^\s+/, ''); r2[r2.length - 1].s = r2[r2.length - 1].s.replace(/\s+$/, ''); }
+            return r2.filter((r) => r.s);
+          }).filter((r) => r.length);
+          if (!out.length) return null;
+          // Where the lines landed: every line box of the block's own text.
+          const rects = [];
+          for (const n of nodes) { const range = doc.createRange(); range.selectNodeContents(n); for (const r of range.getClientRects()) if (r.width > 0.5 && r.height > 0.5) rects.push(r); }
+          if (!rects.length) return null;
+          const left = Math.min(...rects.map((r) => r.left)), top = Math.min(...rects.map((r) => r.top)), right = Math.max(...rects.map((r) => r.right)), bottom = Math.max(...rects.map((r) => r.bottom));
+          const tops = []; for (const r of rects.sort((a, b) => a.top - b.top)) if (!tops.length || r.top - tops.at(-1) > Math.max(4, r.height * 0.5)) tops.push(r.top);
+          const lines = tops.length;
+          const box = host.getBoundingClientRect();
+          const pl = parseFloat(hs.paddingLeft) + parseFloat(hs.borderLeftWidth), pr = parseFloat(hs.paddingRight) + parseFloat(hs.borderRightWidth);
+          const al = ({center: 'ctr', right: 'r', end: 'r', justify: 'just', '-webkit-center': 'ctr'})[hs.textAlign] ?? 'l';
+          const z = parseFloat(hs.fontSize);
+          const lh = hs.lineHeight === 'normal' ? z * 1.2 : parseFloat(hs.lineHeight);
+          const wrap = lines > 1 || out.length > 1;
+          const x0 = wrap ? box.left + pl : left, w0 = wrap ? box.width - pl - pr : right - left;
+          // Fonts measure a little differently in PowerPoint: a wrapped block gets a little more room.
+          const slack = wrap && al === 'l' ? w0 * 0.03 : wrap && al === 'ctr' ? w0 * 0.03 : 0;
+          return {t: 'text', ...U({x: x0 - (al === 'ctr' ? slack / 2 : al === 'r' ? slack : 0), y: top, w: w0 + slack, h: bottom - top}), wrap, paras: out.map((runs) => ({al: wrap ? al : 'l', lh: lh * ky, bul: hs.display === 'list-item' && hs.listStyleType !== 'none', runs}))};
+        };
+        const walk = async (el) => {
+          if (SKIP.has(el.tagName)) return;
+          const s = win.getComputedStyle(el);
+          if (s.display === 'none' || Number(s.opacity) === 0) return;
+          const a = alphaOf(el);
+          const shown = s.visibility !== 'hidden' && el !== doc.documentElement && el !== doc.body;
+          const rect = INLINE(s) ? (el.getClientRects()[0] ?? el.getBoundingClientRect()) : el.getBoundingClientRect();
+          const box = {x: rect.left, y: rect.top, w: rect.width, h: rect.height};
+          const onSlide = box.x < w && box.y < hh && box.x + box.w > 0 && box.y + box.h > 0 && box.w > 0.5 && box.h > 0.5;
+          const radius = (() => { const r = s.borderTopLeftRadius; return r.endsWith('%') ? parseFloat(r) / 100 * Math.min(box.w, box.h) : parseFloat(r) || 0; })();
+          const ell = radius >= Math.min(box.w, box.h) / 2 - 0.5 && Math.abs(box.w - box.h) < 1 && radius > 0;
+          if (shown && onSlide) {
+            let mine = false;
+            const clipText = (s.webkitBackgroundClip || s.backgroundClip) === 'text';
+            const bg = clipText ? null : colorOf(s.backgroundColor);
+            if (bg) { add(el, {t: 'box', ...U(box), fill: bg.c, fa: bg.a * a, r: radius * kx, ell}); mine = true; }
+            if (!clipText) {
+              const layers = hsSplit(s.backgroundImage);
+              const sizes = hsSplit(s.backgroundSize), px = hsSplit(s.backgroundPositionX), py = hsSplit(s.backgroundPositionY);
+              for (let i = layers.length - 1; i >= 0; i--) {
+                const v = layers[i];
+                if (v === 'none') continue;
+                const g = hsGradient(v, colorOf);
+                if (g?.kind === 'linear') { add(el, {t: 'box', ...U(box), grad: g, fa: a, r: radius * kx, ell}); mine = true; continue; }
+                if (/gradient\(/.test(v)) {
+                  // Radial, conic and repeating gradients have no PowerPoint equal that lands the same: drawn as a picture.
+                  const src = await hsLayer(box, v, sizes[i] ?? sizes[0], (px[i] ?? px[0]) + ' ' + (py[i] ?? py[0]), hsSplit(s.backgroundRepeat)[i] ?? 'repeat', s.borderRadius);
+                  if (src) { add(el, {t: 'pic', ...U(box), m: keep(src), a}); mine = true; }
+                  continue;
+                }
+                const u = v.match(/^url\(["']?(.*?)["']?\)$/s);
+                if (!u) continue;
+                const src = await asPicture(u[1]); const size = src && await hsImageSize(src);
+                if (!size?.w) continue;
+                const at = hsCrop(hsPlace(box, size.w, size.h, sizes[i] ?? sizes[0], px[i] ?? px[0], py[i] ?? py[0]), box);
+                if (at) { add(el, {t: 'pic', ...U(at), crop: at.crop, m: keep(src), a, r: radius * kx, ell}); mine = true; }
+              }
+            }
+            if (el.tagName === 'IMG' && el.currentSrc) {
+              const src = await asPicture(el.currentSrc); const size = src && await hsImageSize(src);
+              if (size?.w) {
+                const pl = parseFloat(s.paddingLeft) + parseFloat(s.borderLeftWidth), pt = parseFloat(s.paddingTop) + parseFloat(s.borderTopWidth);
+                const content = {x: box.x + pl, y: box.y + pt, w: el.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight), h: el.clientHeight - parseFloat(s.paddingTop) - parseFloat(s.paddingBottom)};
+                const fit = s.objectFit === 'scale-down' ? (size.w > content.w || size.h > content.h ? 'contain' : 'auto') : s.objectFit === 'none' ? 'auto' : s.objectFit;
+                const [ox, oy] = (s.objectPosition || '50% 50%').split(/\s+/);
+                const at = hsCrop(hsPlace(content, size.w, size.h, fit, ox, oy), content);
+                if (at) { add(el, {t: 'pic', ...U(at), crop: at.crop, m: keep(src), a, r: radius * kx, ell, alt: el.alt || ''}); mine = true; }
+              }
+            }
+            if (el.tagName.toLowerCase() === 'svg' || el.tagName === 'CANVAS') {
+              let src = null;
+              try {
+                if (el.tagName === 'CANVAS') src = el.toDataURL('image/png');
+                else {
+                  const clone = el.cloneNode(true);
+                  clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg'); clone.setAttribute('width', String(box.w)); clone.setAttribute('height', String(box.h));
+                  clone.setAttribute('color', s.color); if (!clone.getAttribute('fill') && s.fill) clone.setAttribute('fill', s.fill);
+                  const img = new Image();
+                  await new Promise((ok, no) => { img.onload = ok; img.onerror = no; img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(new XMLSerializer().serializeToString(clone)); });
+                  const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(box.w * 2)); c.height = Math.max(1, Math.round(box.h * 2));
+                  c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); src = c.toDataURL('image/png');
+                }
+              } catch { src = null; }
+              if (src) { add(el, {t: 'pic', ...U(box), m: keep(src), a}); mine = true; }
+            }
+            // Borders: one outline when the four sides match, else a thin shape a side.
+            const side = (k) => ({w: s['border' + k + 'Style'] === 'none' || s['border' + k + 'Style'] === 'hidden' ? 0 : parseFloat(s['border' + k + 'Width']) || 0, c: colorOf(s['border' + k + 'Color'])});
+            const T = side('Top'), R = side('Right'), B = side('Bottom'), L = side('Left');
+            if ([T, R, B, L].every((q) => q.w === T.w && q.c?.c === T.c?.c && q.c?.a === T.c?.a) && T.w > 0 && T.c) { add(el, {t: 'box', ...U(box), ln: T.c.c, la: T.c.a * a, lw: T.w * kx, r: radius * kx, ell}); mine = true; }
+            else {
+              const strips = [[T, box.x, box.y, box.w, T.w], [B, box.x, box.y + box.h - B.w, box.w, B.w], [L, box.x, box.y, L.w, box.h], [R, box.x + box.w - R.w, box.y, R.w, box.h]];
+              for (const [q, sx, sy, sw, sh] of strips) if (q.w > 0 && q.c) { add(el, {t: 'box', ...U({x: sx, y: sy, w: sw, h: sh}), fill: q.c.c, fa: q.c.a * a}); mine = true; }
+            }
+            if (mine) painted.push(el);
+            if (!INLINE(s)) {
+              const own = [...el.childNodes].some((c) => (c.nodeType === 3 ? /\S/.test(c.data) : c.nodeType === 1 && c.tagName !== 'BR' && INLINE(win.getComputedStyle(c)) && /\S/.test(c.textContent || '')));
+              if (own) { const t = textOf(el, s); if (t) add(el, t); }
+            }
+          }
+          if (el.tagName.toLowerCase() === 'svg') return;
+          for (const c of el.children) await walk(c);
+        };
+        await walk(doc.documentElement);
+        items.sort((p, q) => { for (let i = 0; i < Math.max(p.z.length, q.z.length); i++) { const d2 = (p.z[i] ?? 0) - (q.z[i] ?? 0); if (d2) return d2; } return p.n - q.n; });
+        // What the shapes did not take: the slide drawn again without them, as a transparent picture.
+        const st = doc.createElement('style');
+        st.textContent = '*{color:transparent!important;-webkit-text-fill-color:transparent!important;text-shadow:none!important;text-decoration-color:transparent!important;caret-color:transparent!important}img,svg,canvas{visibility:hidden!important}';
+        doc.head.appendChild(st);
+        for (const el of painted) { el.style.setProperty('background', 'none', 'important'); el.style.setProperty('border-color', 'transparent', 'important'); }
+        let rest = null;
+        try {
+          const {canvas, g} = await hsRaster(doc, w, hh, {png: true});
+          const px = g.getImageData(0, 0, canvas.width, canvas.height).data;
+          let ink = 0; for (let i = 3; i < px.length; i += 4 * 7) if (px[i] > 10) ink++;
+          if (ink > 20) rest = canvas.toDataURL('image/png');
+        } catch { /* the browser will not draw it: nothing more */ }
+        const out = items.map(({z, n, ...it}) => it);
+        if (rest) {
+          // Under everything but what covers the whole slide (its ground).
+          let at = 0;
+          while (at < out.length && out[at].t !== 'text' && out[at].w >= (w * kx) * 0.9 && out[at].h >= 900 * 0.9) at++;
+          out.splice(at, 0, {t: 'pic', x: 0, y: 0, w: w * kx, h: 900, m: keep(rest), a: 1});
+        }
+        return out.map((it) => Object.fromEntries(Object.entries(it).map(([k, v]) => [k, typeof v === 'number' ? Math.round(v * 100) / 100 : v])));
+      }
+    }
     // The presenter view, in a window of its own: the time, the slide and step now, the next one, the notes.
     function PresenterConsole({win, deck, look, charts, at, started, onGo, onEnd}) {
       const [, tick] = useState(0);
@@ -547,9 +875,12 @@
           setSaving('Preparing the download\u2026');
           try {
             const ctx = withHtml({}, d, state.kit, state.artifact.title).html;
-            const pictures = await htmlSlidePictures(d, ctx, 1920);
-            if (pictures) {
-              const r = await fetch(API + '/slides/export', {method: 'POST', credentials: 'same-origin', headers: {'content-type': 'application/json', 'x-harness': '1'}, body: JSON.stringify({id, format, version: preview ? preview.number : undefined, pictures})});
+            // PowerPoint: editable text boxes and shapes (a slide that cannot be walked goes as a picture); PDF: pictures.
+            const shapes = format === 'pptx' ? await htmlSlideShapes(d, ctx) : null;
+            const missing = shapes ? d.slides.filter((x) => x.html && !shapes.slides[x.id]) : d.slides;
+            const pictures = missing.some((x) => x.html) ? await htmlSlidePictures({...d, slides: missing}, ctx, 1920) : {};
+            if (pictures || shapes) {
+              const r = await fetch(API + '/slides/export', {method: 'POST', credentials: 'same-origin', headers: {'content-type': 'application/json', 'x-harness': '1'}, body: JSON.stringify({id, format, version: preview ? preview.number : undefined, size: d.size, pictures: pictures || undefined, shapes: shapes || undefined})});
               if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || 'The download failed.');
               const url = URL.createObjectURL(await r.blob());
               const name = decodeURIComponent((r.headers.get('content-disposition') || '').match(/filename\*=UTF-8''([^;]+)/i)?.[1] || '') || (state.artifact.title || 'Deck') + '.' + format;

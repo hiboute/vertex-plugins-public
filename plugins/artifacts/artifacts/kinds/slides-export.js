@@ -12,6 +12,7 @@
  *
  *   deckPptx(deck, {title, system, fetchImage}) -> Promise<Buffer>
  *   deckPdf(deck, {title, system, fetchImage}) -> Promise<Buffer>
+ *   cleanShapes(input, width) -> {media, slides}  an HTML slide's text boxes, shapes and pictures as the editor drew them
  *   fetchImage(src) -> Promise<{bytes, type: png|jpeg|gif|webp} | null>  a data: URL, or an https image (8 s, 8 MB, public hosts only)
  */
 import { isIP } from 'node:net';
@@ -139,6 +140,7 @@ async function loadImages(deck, fetchOne) {
     if (e.kind === 'image' && e.src) want.add(e.src);
     if (e.kind === 'video') { const p = videoPoster(videoInfo(e.src)); if (p) want.add(p); }
   }
+  for (const s of deck.slides) for (const it of s.shapes ?? []) if (it.t === 'pic' && it.src) want.add(it.src);
   await Promise.all([...want].map(async (src) => {
     try {
       const got = fetchOne ? await fetchOne(src) : null;
@@ -147,6 +149,69 @@ async function loadImages(deck, fetchOne) {
     } catch { /* a picture that cannot be had is drawn as a frame */ }
   }));
   return out;
+}
+
+// ----------------------------------------------------- HTML slides as shapes
+
+// An HTML slide (slides-html.js) is drawn by the browser, which alone knows where its text and boxes
+// land: the editor walks the drawn slide and sends what it found (cleanShapes), in slide units
+// (1600 or 1200 by 900). PowerPoint then gets each text as an editable text box with its fonts,
+// sizes, colours and spacing, each box as a shape (solid or gradient fill, border, rounded corners)
+// and each picture as a picture, cropped as the page shows it; what has no PowerPoint equal (shadows,
+// pseudo elements, filters) comes as one transparent picture under the rest.
+export const MAX_SHAPE_ITEMS = 600;
+const num = (v, lo, hi, d = 0) => { const n = Number(v); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d; };
+const colorOk = (v) => (/^#[0-9a-f]{6}$/i.test(String(v ?? '')) ? String(v).toLowerCase() : null);
+const fontOk = (v) => String(v ?? '').replace(/[^\p{L}\p{N} ._&'-]/gu, '').trim().slice(0, 60) || null;
+const MEDIA_URL = /^data:image\/(?:png|jpeg|gif);base64,[A-Za-z0-9+/=]+$/;
+function cleanGrad(g) {
+  if (!g || typeof g !== 'object' || !Array.isArray(g.stops)) return null;
+  const stops = g.stops.slice(0, 10).map((s) => (Array.isArray(s) && colorOk(s[1]) ? [num(s[0], 0, 1), colorOk(s[1]), num(s[2], 0, 1, 1)] : null)).filter(Boolean);
+  return stops.length >= 2 ? {kind: g.kind === 'radial' ? 'radial' : 'linear', ang: num(g.ang, -3600, 3600, 180), stops} : null;
+}
+/**
+ * What the editor sent of its HTML slides' shapes, kept within bounds: {media: {key: data URL}, slides: {id: items}}.
+ * @param {object} input the request's shapes.
+ * @param {number} width the slide width in units (1600 or 1200).
+ * @returns {{media: Map<string, string>, slides: Map<string, object[]>}} the cleaned shapes.
+ */
+export function cleanShapes(input, width = 1600) {
+  const media = new Map();
+  let size = 0;
+  for (const [k, v] of Object.entries(input?.media && typeof input.media === 'object' ? input.media : {}).slice(0, 200)) {
+    if (!/^m\d{1,4}$/.test(k) || typeof v !== 'string' || !MEDIA_URL.test(v) || v.length > 12_000_000 || (size += v.length) > 60_000_000) continue;
+    media.set(k, v);
+  }
+  const slides = new Map();
+  const X = (v) => num(v, -width, width * 2), Y = (v) => num(v, -900, 1800), L = (v) => num(v, 0, width * 2);
+  for (const [id, list] of Object.entries(input?.slides && typeof input.slides === 'object' ? input.slides : {}).slice(0, 200)) {
+    if (!/^[A-Za-z0-9_-]{1,40}$/.test(id) || !Array.isArray(list)) continue;
+    const items = [];
+    for (const it of list.slice(0, MAX_SHAPE_ITEMS)) {
+      if (!it || typeof it !== 'object') continue;
+      const box = {x: X(it.x), y: Y(it.y), w: L(it.w), h: L(it.h)};
+      if (it.t === 'pic' && media.has(it.m)) {
+        const c = it.crop && typeof it.crop === 'object' ? {l: num(it.crop.l, 0, 0.99), t: num(it.crop.t, 0, 0.99), r: num(it.crop.r, 0, 0.99), b: num(it.crop.b, 0, 0.99)} : null;
+        items.push({t: 'pic', ...box, m: it.m, crop: c, a: num(it.a, 0, 1, 1), r: L(it.r), alt: String(it.alt ?? '').slice(0, 300)});
+      } else if (it.t === 'box') {
+        const fill = colorOk(it.fill), grad = cleanGrad(it.grad), ln = colorOk(it.ln);
+        if (!fill && !grad && !ln) continue;
+        items.push({t: 'box', ...box, fill, fa: num(it.fa, 0, 1, 1), grad, ln, la: num(it.la, 0, 1, 1), lw: num(it.lw, 0, 200), r: L(it.r), ell: it.ell === true});
+      } else if (it.t === 'text' && Array.isArray(it.paras)) {
+        const paras = it.paras.slice(0, 80).map((p) => ({
+          al: ['l', 'ctr', 'r', 'just'].includes(p?.al) ? p.al : 'l', lh: num(p?.lh, 0, 900), bul: p?.bul === true,
+          runs: (Array.isArray(p?.runs) ? p.runs : []).slice(0, 120).map((r) => ({
+            s: String(r?.s ?? '').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '').slice(0, 4000), f: fontOk(r?.f), z: num(r?.z, 1, 900, 24), b: r?.b === true, i: r?.i === true, u: r?.u === true,
+            c: colorOk(r?.c) ?? '#000000', ca: num(r?.ca, 0, 1, 1), sp: num(r?.sp, -200, 400), cap: r?.cap === true, grad: cleanGrad(r?.grad),
+            href: typeof r?.href === 'string' && /^(https?:|mailto:)/i.test(r.href) ? r.href.slice(0, 2000) : null,
+          })).filter((r) => r.s),
+        })).filter((p) => p.runs.length);
+        if (paras.length) items.push({t: 'text', ...box, wrap: it.wrap !== false, paras});
+      }
+    }
+    slides.set(id, items);
+  }
+  return {media, slides};
 }
 
 // ==================================================================== PowerPoint
@@ -229,7 +294,8 @@ function slideXml(item, ctx) {
     return sp('Label', prst('rect'), left, y - size * 1.15, w, size * 1.6, '', body, {txBox: true});
   };
 
-  for (const el of slide.elements) {
+  if (slide.shapes) shapes.push(...shapesXml(slide.shapes, {sp, prst, next, link, ctx}));
+  for (const el of slide.shapes ? [] : slide.elements) {
     const st = el.style ?? {};
     const color = textColor(el, look) ?? look.fg;
     if (el.kind === 'text') {
@@ -294,6 +360,47 @@ function slideXml(item, ctx) {
   }
   const transition = slide.transition === 'fade' ? '<p:transition spd="med"><p:fade/></p:transition>' : slide.transition === 'push' ? '<p:transition spd="med"><p:push dir="u"/></p:transition>' : '';
   return HEAD + '<p:sld ' + NS + '><p:cSld><p:bg><p:bgPr>' + solid(look.bg) + '<a:effectLst/></p:bgPr></p:bg><p:spTree>' + GROUP + shapes.join('') + '</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr>' + transition + '</p:sld>';
+}
+/** A gradient fill: CSS angles (0 = up, clockwise) become DrawingML's (0 = rightward, clockwise). */
+const gradFill = (g, opacity = 1) => '<a:gradFill rotWithShape="1"><a:gsLst>' + g.stops.map(([pos, c, a]) => '<a:gs pos="' + Math.round(pos * 100000) + '"><a:srgbClr val="' + hex(c) + '">'
+  + (a * opacity < 1 ? '<a:alpha val="' + Math.round(a * opacity * 100000) + '"/>' : '') + '</a:srgbClr></a:gs>').join('') + '</a:gsLst>'
+  + (g.kind === 'radial' ? '<a:path path="circle"><a:fillToRect l="50000" t="50000" r="50000" b="50000"/></a:path>' : '<a:lin ang="' + Math.round((((g.ang - 90) % 360) + 360) % 360 * 60000) + '" scaled="0"/>') + '</a:gradFill>';
+/** An HTML slide's shapes (cleanShapes) as PresentationML: text boxes, shapes and pictures in the order the page paints them. */
+function shapesXml(items, {sp, prst, next, link, ctx}) {
+  const out = [];
+  const round = (it) => (it.ell ? prst('ellipse') : it.r > 0.5 ? prst('roundRect', Math.min(50000, it.r / Math.max(1, Math.min(it.w, it.h)) * 100000)) : prst('rect'));
+  for (const it of items) {
+    if (it.t === 'box') {
+      const fill = it.grad ? gradFill(it.grad, it.fa) : it.fill ? solid(it.fill, it.fa) : '';
+      const ln = it.ln && it.lw > 0 ? '<a:ln w="' + Math.max(1, e(it.lw)) + '">' + solid(it.ln, it.la) + '</a:ln>' : undefined;
+      // A CSS border is inside the box; a PowerPoint outline is centred on its edge.
+      const k = ln ? it.lw / 2 : 0;
+      out.push(sp('Shape', round(it), it.x + k, it.y + k, Math.max(1, it.w - 2 * k), Math.max(1, it.h - 2 * k), fill, '', {ln}));
+    } else if (it.t === 'pic') {
+      const img = ctx.images.get(it.src);
+      if (!img) continue;
+      const rid = ctx.media(it.src, img);
+      const c = it.crop;
+      const crop = c && (c.l || c.t || c.r || c.b) ? '<a:srcRect l="' + Math.round(c.l * 100000) + '" t="' + Math.round(c.t * 100000) + '" r="' + Math.round(c.r * 100000) + '" b="' + Math.round(c.b * 100000) + '"/>' : '';
+      out.push('<p:pic><p:nvPicPr><p:cNvPr id="' + next() + '" name="Picture" descr="' + xml(it.alt) + '"/><p:cNvPicPr><a:picLocks noChangeAspect="1"/></p:cNvPicPr><p:nvPr/></p:nvPicPr><p:blipFill><a:blip r:embed="' + rid + '">'
+        + (it.a < 1 ? '<a:alphaModFix amt="' + Math.round(it.a * 100000) + '"/>' : '') + '</a:blip>' + crop + '<a:stretch><a:fillRect/></a:stretch></p:blipFill>'
+        + '<p:spPr>' + xfrm(it.x, it.y, Math.max(1, it.w), Math.max(1, it.h)) + round(it) + '</p:spPr></p:pic>');
+    } else if (it.t === 'text') {
+      const paras = it.paras.map((p) => {
+        const z = p.runs[0].z;
+        const bullet = p.bul ? '<a:buFont typeface="Arial"/><a:buChar char="•"/>' : '<a:buNone/>';
+        return '<a:p><a:pPr algn="' + p.al + '"' + (p.bul ? ' marL="' + e(z * 1.2) + '" indent="-' + e(z * 1.2) + '"' : '') + '>' + (p.lh ? '<a:lnSpc><a:spcPts val="' + Math.round(p.lh * 60) + '"/></a:lnSpc>' : '') + bullet + '</a:pPr>'
+          + p.runs.map((r) => {
+            const rid = r.href ? link(r.href) : '';
+            return '<a:r><a:rPr lang="en-US" sz="' + pt(r.z) + '"' + (r.b ? ' b="1"' : '') + (r.i ? ' i="1"' : '') + (r.u ? ' u="sng"' : '') + (r.cap ? ' cap="all"' : '') + (r.sp ? ' spc="' + Math.round(r.sp * 60) + '"' : '') + ' dirty="0">'
+              + (r.grad ? gradFill(r.grad, r.ca) : solid(r.c, r.ca)) + (r.f ? '<a:latin typeface="' + xml(r.f) + '"/><a:cs typeface="' + xml(r.f) + '"/>' : '') + (rid ? '<a:hlinkClick r:id="' + rid + '"/>' : '') + '</a:rPr><a:t>' + xml(r.s) + '</a:t></a:r>';
+          }).join('') + '<a:endParaRPr lang="en-US" sz="' + pt(z) + '" dirty="0"/></a:p>';
+      }).join('');
+      const body = '<p:txBody><a:bodyPr wrap="' + (it.wrap ? 'square' : 'none') + '" lIns="0" tIns="0" rIns="0" bIns="0" anchor="t" rtlCol="0"><a:noAutofit/></a:bodyPr><a:lstStyle/>' + paras + '</p:txBody>';
+      out.push(sp('Text', prst('rect'), it.x, it.y, Math.max(1, it.w), Math.max(1, it.h), '', body, {txBox: true}));
+    }
+  }
+  return out;
 }
 const ctxMix = (a, b, t) => { const x = hex(a), y = hex(b); return '#' + [0, 2, 4].map((i) => Math.round(parseInt(x.slice(i, i + 2), 16) + (parseInt(y.slice(i, i + 2), 16) - parseInt(x.slice(i, i + 2), 16)) * t).toString(16).padStart(2, '0')).join(''); };
 /** A pie wedge as a polygon (one point every 3 degrees). */

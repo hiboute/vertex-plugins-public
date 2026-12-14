@@ -20,7 +20,7 @@
  * (text that overflows its box, small text, low contrast) after each read and edit.
  *
  *   GET  /api/artifacts/slides?id=&stamp=   {deck, stamp, artifact, comments, charts, templates, themes} (or {same: true})
- *   GET  /api/artifacts/slides/export?id=&format=pptx|pdf&version=   the deck as a PowerPoint or PDF file (slides-export.js)
+ *   GET  /api/artifacts/slides/export?id=&format=pptx|pdf&version=   the deck as a PowerPoint or PDF file (slides-export.js; POST adds HTML slides' shapes or pictures)
  *   POST /api/artifacts/slides/create       {title?, projectId?, markdown?, theme?, size?}
  *   POST /api/artifacts/slides/ops          {id, ops, title?}: the person's live edits
  *   POST /api/artifacts/slides/restore      {id, version}
@@ -30,7 +30,7 @@
 import { randomBytes } from 'node:crypto';
 import { cleanChart, cleanInline, inlineMd, MENTION, mdInline, safeHref, textOf } from '../docs.js';
 import { chartSvg as slideChartSvg } from './slides-chart.js';
-import { deckPdf, deckPptx, fetchImage } from './slides-export.js';
+import { cleanShapes, deckPdf, deckPptx, fetchImage } from './slides-export.js';
 import { CANVAS, cleanCss, cleanFrame, cleanSlideHtml, dsPaths, framed, htmlChecks, htmlText, resolveDs, shown, splitSections } from './slides-html.js';
 
 export const TYPE = 'slides';
@@ -1219,11 +1219,12 @@ export function createKind({service, where, ask, comments, designSystemOf = asyn
       return {kept: true};
     });
     // The deck (or one of its versions) as a PowerPoint or PDF file, in its design system when it has one.
-    // HTML slides (slides-html.js) are drawn by the browser: the editor sends each one as a picture
-    // (POST), kept for the version so the apps' downloads (GET) show the same; without one, a slide
-    // is its text in the deck's colours.
-    const pictures = new Map();
-    const exportOf = async ({id, format, version, sent}) => {
+    // HTML slides (slides-html.js) are drawn by the browser: for a PowerPoint the editor sends each
+    // one's text boxes, shapes and pictures as it drew them (POST shapes, slides-export.js cleanShapes),
+    // for a PDF each one as a picture (POST pictures); both are kept for the version so the apps'
+    // downloads (GET) show the same. Without either, a slide is its text in the deck's colours.
+    const sentFor = new Map();
+    const exportOf = async ({id, format, version, sent, shapes}) => {
       if (format !== 'pptx' && format !== 'pdf') throw bad('format is pptx or pdf.');
       const out = await store().bytes(id, version);
       if (out.artifact.type !== TYPE) throw bad('This artifact is not a deck.', 409);
@@ -1232,11 +1233,18 @@ export function createKind({service, where, ask, comments, designSystemOf = asyn
       const title = out.artifact.title || 'Untitled deck';
       if (hasHtml(deck)) {
         const key = id + '@' + out.number;
-        if (sent) { pictures.set(key, sent); if (pictures.size > 30) pictures.delete(pictures.keys().next().value); }
-        const pics = sent ?? pictures.get(key) ?? {};
+        const kept = sentFor.get(key) ?? {};
+        if (sent || shapes) {
+          sentFor.delete(key); sentFor.set(key, {pictures: sent ?? kept.pictures, shapes: shapes ?? kept.shapes});
+          if (sentFor.size > 30) sentFor.delete(sentFor.keys().next().value);
+        }
+        const pics = sent ?? kept.pictures ?? {};
+        const drawn = format === 'pptx' ? shapes ?? kept.shapes : null;
         const width = deckW(deck);
         deck.slides = deck.slides.map((s) => {
           if (!s.html) return s;
+          const items = drawn?.slides.get(s.id);
+          if (items) return {...s, html: undefined, layout: 'blank', elements: [], shapes: items.map((it) => (it.t === 'pic' ? {...it, src: drawn.media.get(it.m)} : it))};
           const src = pics[s.id];
           if (src) return {...s, html: undefined, layout: 'blank', elements: [cleanElement({kind: 'image', x: 0, y: 0, w: width, h: H, src, alt: htmlText(s.html).split('\n')[0] ?? ''})]};
           const lines = htmlText(s.html).split('\n');
@@ -1246,7 +1254,7 @@ export function createKind({service, where, ask, comments, designSystemOf = asyn
       const bytes = format === 'pptx' ? await deckPptx(deck, {title, system, fetchImage}) : await deckPdf(deck, {title, system, fetchImage});
       return {bytes, title};
     };
-    // GET (the apps) uses the pictures the editor last sent for that version; POST {id, format, version, pictures} sends them.
+    // GET (the apps) uses what the editor last sent for that version; POST {id, format, version, pictures | shapes} sends it.
     route(base + '/export', ['GET', 'POST'], async (request, url) => {
       if (request.method === 'GET') {
         const format = url.searchParams.get('format');
@@ -1254,12 +1262,13 @@ export function createKind({service, where, ask, comments, designSystemOf = asyn
         return fileResponse(bytes, title, format);
       }
       const input = await body(request);
-      const sent = {};
+      let sent;
       for (const [k, v] of Object.entries(input.pictures && typeof input.pictures === 'object' ? input.pictures : {}).slice(0, MAX_SLIDES)) {
-        if (okId(k) && typeof v === 'string' && /^data:image\/(?:jpeg|png);base64,[A-Za-z0-9+/=]+$/.test(v) && v.length <= 3_000_000) sent[k] = v;
+        if (okId(k) && typeof v === 'string' && /^data:image\/(?:jpeg|png);base64,[A-Za-z0-9+/=]+$/.test(v) && v.length <= 3_000_000) (sent ??= {})[k] = v;
       }
+      const shapes = input.shapes && typeof input.shapes === 'object' ? cleanShapes(input.shapes, input.size === '4:3' ? 1200 : 1600) : undefined;
       const format = input.format;
-      const {bytes, title} = await exportOf({id: String(input.id ?? ''), format, version: Number(input.version) || undefined, sent});
+      const {bytes, title} = await exportOf({id: String(input.id ?? ''), format, version: Number(input.version) || undefined, sent, shapes});
       return fileResponse(bytes, title, format);
     });
     function fileResponse(bytes, title, format) {
