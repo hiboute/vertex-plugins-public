@@ -43,7 +43,7 @@ export const deckW = (deck) => (deck?.size === '4:3' ? 1200 : 1600);
 export const LAYOUTS = ['title', 'title_body', 'two_column', 'section', 'image', 'chart', 'quote', 'stats', 'cards', 'blank'];
 export const BACKGROUNDS = ['default', 'invert', 'accent', 'muted'];
 export const TRANSITIONS = ['none', 'fade', 'push'];
-export const ROLES = ['title', 'subtitle', 'body', 'body2', 'stat', 'caption', 'card', 'cardtext'];
+export const ROLES = ['title', 'subtitle', 'body', 'body2', 'quote', 'stat', 'caption', 'card', 'cardtext'];
 export const KINDS = ['text', 'image', 'shape', 'chart', 'video', 'table'];
 export const SHAPES = ['rect', 'round', 'ellipse', 'line', 'arrow'];
 const MAX_SLIDES = 300;
@@ -283,7 +283,7 @@ const BOX = {
   two_column: {title: [100, 70, 1400, 130, 60, 'left'], body: [100, 230, 680, 600, 32, 'left'], body2: [820, 230, 680, 600, 32, 'left']},
   image: {title: [100, 50, 1400, 110, 52, 'left'], media: [100, 190, 1400, 650]},
   chart: {title: [100, 50, 1400, 110, 52, 'left'], media: [100, 190, 1400, 650]},
-  quote: {title: [180, 120, 1240, 60, 28, 'left'], body: [180, 210, 1240, 440, 60, 'left'], subtitle: [180, 680, 1240, 80, 30, 'left']},
+  quote: {title: [180, 120, 1240, 60, 28, 'left'], quote: [180, 210, 1240, 440, 60, 'left'], subtitle: [180, 680, 1240, 80, 30, 'left']},
   stats: {title: [100, 70, 1400, 130, 60, 'left'], body: [100, 200, 1400, 70, 30, 'left']},
   cards: {title: [100, 70, 1400, 130, 60, 'left'], body: [100, 200, 1400, 70, 30, 'left']},
   blank: {},
@@ -292,10 +292,16 @@ const scaleBox = ([x, y, w, h, ...rest], width) => [Math.round(x * width / W), y
 const textAt = (layout, role, html, list, width = W) => {
   const [x, y, w, h, size, align] = scaleBox(BOX[layout][role], width);
   const style = {size, align, ...(role === 'title' ? {bold: true} : {}), ...(list ? {list} : {})};
-  // A quote's title is an eyebrow over it; its body is the quote, in the heading font.
+  // A quote's title is an eyebrow over it; the quote is set in the heading font (headingRole), italic.
   if (layout === 'quote' && role === 'title') Object.assign(style, {color: 'accent'});
-  if (layout === 'quote' && role === 'body') style.italic = true;
-  return cleanElement({kind: 'text', role, x, y, w, h, text: html, style});
+  if (role === 'quote') style.italic = true;
+  const e = cleanElement({kind: 'text', role, x, y, w, h, text: html, style});
+  return role === 'title' && layout !== 'quote' ? fitText(e, Math.max(40, Math.round(size * 0.75))) : e;
+};
+/** A title or a big number set smaller, down to a floor, until it fits its box (the checks flag what still does not). */
+const fitText = (e, floor) => {
+  while (e.style.size > floor && textHeight(e).height > e.h) e.style.size = Math.max(floor, e.style.size - 4);
+  return e;
 };
 const sectionBar = (layout, width) => cleanElement({kind: 'shape', x: Math.round((layout === 'quote' ? 120 : 140) * width / W), y: layout === 'quote' ? 220 : 300, w: layout === 'quote' ? 12 : Math.round(120 * width / W), h: layout === 'quote' ? 420 : 12, style: {shape: 'rect', fill: 'accent'}});
 
@@ -305,23 +311,37 @@ function statsEls(items, width) {
   const left = Math.round(100 * width / W), span = width - 2 * left, gap = 60;
   const colW = Math.floor((span - (n - 1) * gap) / n);
   const size = n <= 2 ? 160 : n === 3 ? 140 : 112;
-  return items.slice(0, 4).flatMap((it, i) => {
-    const x = left + i * (colW + gap);
-    return [cleanElement({kind: 'text', role: 'stat', x, y: 300, w: colW, h: 200, text: it.num, style: {size: Math.round(size * Math.min(1, width / W + 0.15)), bold: true}}),
-      cleanElement({kind: 'text', role: 'caption', x, y: 520, w: colW, h: 260, text: it.text, style: {size: 30}})];
-  });
+  const nums = items.slice(0, 4).map((it, i) => fitText(cleanElement({kind: 'text', role: 'stat', x: left + i * (colW + gap), y: 370, w: colW, h: 200, text: it.num, style: {size: Math.round(size * Math.min(1, width / W + 0.15)), bold: true}}), 64));
+  // The captions start under the tallest number.
+  const top = 370 + Math.min(200, Math.max(...nums.map((e) => textHeight(e).height))) + 16;
+  return nums.flatMap((e, i) => [e, cleanElement({kind: 'text', role: 'caption', x: e.x, y: top, w: colW, h: 830 - top, text: items[i].text, style: {size: 30}})]);
 }
-/** A row of 2 to 4 cards: [{title, items}] (items: [{t, md}]). */
+/**
+ * A row of 2 to 4 cards: [{title, items}] (items: [{t, md}]). The cards share one height, their
+ * tallest content plus padding (the whole body when they are empty, as a new slide's), and sit a
+ * third of the way down the space left under the title.
+ */
 function cardsEls(cards, width, top) {
   const n = Math.max(1, Math.min(4, cards.length));
   const left = Math.round(100 * width / W), span = width - 2 * left, gap = 40;
   const colW = Math.floor((span - (n - 1) * gap) / n);
-  const bottom = 830;
-  return cards.slice(0, 4).flatMap((c, i) => {
+  const bottom = 830, pad = 36;
+  const parts = cards.slice(0, 4).map((c) => {
+    const head = cleanElement({kind: 'text', role: 'card', x: 0, y: 0, w: colW - 2 * pad, h: 100, text: mdInline(c.title), style: {size: 36, bold: true}});
+    const body = cleanElement({kind: 'text', role: 'cardtext', x: 0, y: 0, w: colW - 2 * pad, h: 100, text: colHtml(c.items), style: {size: 28, ...(c.items.length && colList(c.items) ? {list: colList(c.items)} : {})}});
+    head.h = Math.max(60, textHeight(head).height);
+    body.h = Math.max(60, textHeight(body).height);
+    return {head, body};
+  });
+  const empty = cards.every((c) => !textOf(mdInline(c.title)).trim() && !c.items.length);
+  const need = Math.max(...parts.map((p) => pad + p.head.h + 16 + p.body.h + pad));
+  const h = empty ? bottom - top : Math.min(bottom - top, Math.max(260, need));
+  const y = top + Math.round((bottom - top - h) / 3);
+  return parts.flatMap(({head, body}, i) => {
     const x = left + i * (colW + gap);
-    return [cleanElement({kind: 'shape', x, y: top, w: colW, h: bottom - top, style: {shape: 'round', fill: 'muted'}}),
-      cleanElement({kind: 'text', role: 'card', x: x + 36, y: top + 36, w: colW - 72, h: 110, text: mdInline(c.title), style: {size: 36, bold: true}}),
-      cleanElement({kind: 'text', role: 'cardtext', x: x + 36, y: top + 156, w: colW - 72, h: bottom - top - 192, text: colHtml(c.items), style: {size: 28, ...(c.items.length && colList(c.items) ? {list: colList(c.items)} : {})}})];
+    Object.assign(head, {x: x + pad, y: y + pad});
+    Object.assign(body, {x: x + pad, y: y + pad + head.h + 16, h: h - 2 * pad - head.h - 16});
+    return [cleanElement({kind: 'shape', x, y, w: colW, h, style: {shape: 'round', fill: 'muted'}}), head, body];
   });
 }
 
@@ -332,8 +352,8 @@ export function layoutSlide(layout, width = W) {
   const elements = [];
   if (b.title) elements.push(textAt(l, 'title', '', undefined, width));
   if (b.subtitle && l !== 'quote') elements.push(textAt(l, 'subtitle', '', undefined, width));
-  if (b.body && l !== 'cards' && l !== 'stats') elements.push(textAt(l, 'body', '', l === 'quote' ? undefined : 'bullet', width));
-  if (l === 'quote') elements.push(textAt(l, 'subtitle', '', undefined, width));
+  if (b.body && l !== 'cards' && l !== 'stats') elements.push(textAt(l, 'body', '', 'bullet', width));
+  if (l === 'quote') elements.push(textAt(l, 'quote', '', undefined, width), textAt(l, 'subtitle', '', undefined, width));
   if (b.body2) elements.push(textAt(l, 'body2', '', 'bullet', width));
   if (l === 'section' || l === 'quote') elements.unshift(sectionBar(l, width));
   if (l === 'stats') elements.push(...statsEls([{num: '', text: ''}, {num: '', text: ''}, {num: '', text: ''}], width));
@@ -440,9 +460,18 @@ export function mdSlide(md, {first = false, keepId, notes, props, width = W} = {
   if (layout === 'section' || layout === 'quote') els.push(sectionBar(layout, width));
   if (b.title && (p.title || !['blank', 'quote'].includes(layout))) els.push(textAt(layout, 'title', mdInline(p.title), undefined, width));
   if (layout === 'quote') {
-    els.push(textAt(layout, 'body', mdInline('\u201c' + p.quote.join('\n').replace(/^["\u201c]+|["\u201d]+$/g, '') + '\u201d'), undefined, width));
+    // The quote, its box as tall as its lines, and who said it under it; the block sits in the middle, the bar beside the quote.
+    const q = textAt(layout, 'quote', mdInline('\u201c' + p.quote.join('\n').replace(/^["\u201c]+|["\u201d]+$/g, '') + '\u201d'), undefined, width);
+    q.h = Math.min(560, textHeight(q).height + 8);
+    q.y = Math.max(200, Math.round((900 - q.h - 110) / 2));
     const by = p.attribution || p.subtitle || p.cols.flat().map((x) => x.md).join(' ');
-    els.push(textAt(layout, 'subtitle', by ? mdInline(by) : '', undefined, width));
+    const who = textAt(layout, 'subtitle', by ? mdInline(by) : '', undefined, width);
+    who.y = q.y + q.h + 24;
+    const bar = els.find((e) => e.kind === 'shape');
+    if (bar) Object.assign(bar, {y: q.y + 8, h: Math.max(60, q.h - 16)});
+    const eyebrow = els.find((e) => e.role === 'title');
+    if (eyebrow) eyebrow.y = q.y - 90;
+    els.push(q, who);
   } else if (layout === 'stats') {
     if (p.subtitle) els.push(textAt(layout, 'body', mdInline(p.subtitle), undefined, width));
     els.push(...statsEls(statsOf(p.cols.flat(), true) ?? [], width));
@@ -509,7 +538,7 @@ export function slideMd(s) {
   const parts = [];
   let els = s.elements.filter((e) => e.kind !== 'shape' || textOf(e.text)).slice().sort((a, b) => order(a) - order(b) || a.y - b.y || a.x - b.x);
   if (s.layout === 'quote') {
-    const title = els.find((e) => e.role === 'title'), body = els.find((e) => e.role === 'body'), by = els.find((e) => e.role === 'subtitle');
+    const title = els.find((e) => e.role === 'title'), body = els.find((e) => e.role === 'quote') ?? els.find((e) => e.role === 'body'), by = els.find((e) => e.role === 'subtitle');
     if (title && plainMd(title).length) parts.push('# ' + plainMd(title).join(' '));
     if (body) parts.push(plainMd(body).map((l) => '> ' + l.replace(/^\u201c|\u201d$/g, '')).join('\n'));
     if (by && plainMd(by).length) parts.push('-- ' + plainMd(by).join(' '));
@@ -720,7 +749,7 @@ export function textColor(e, look) {
   return null;
 }
 /** Whether an element's text is set in the heading font. */
-export const headingRole = (e) => ['title', 'subtitle', 'stat', 'card'].includes(e.role);
+export const headingRole = (e) => ['title', 'subtitle', 'quote', 'stat', 'card'].includes(e.role);
 /** An arrow from the left to the right of a w x h box: its stroke width t, head length, the shaft's y and the head's corners. */
 export function arrowGeometry(w, h) {
   const t = Math.max(3, Math.round(Math.min(h, 60) / 6));

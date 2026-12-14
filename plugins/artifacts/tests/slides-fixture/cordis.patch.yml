@@ -1,0 +1,7 @@
+- id: agent-default-model
+  config:
+    provider: slides-fixture
+    model: deckhand
+- insert:
+    - id: slides-runtime-test
+      name: '@local/slides-test'

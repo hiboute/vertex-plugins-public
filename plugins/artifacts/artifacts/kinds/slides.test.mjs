@@ -331,7 +331,7 @@ test('cards, big numbers and quotes come from plain Markdown and read back the s
   assert.deepEqual(stats.elements.filter((e) => e.role === 'stat').map((e) => e.text), ['41%', '6', '9/10']);
   assert.deepEqual(stats.elements.filter((e) => e.role === 'caption').map((e) => e.text), ['cheaper', 'towns', 'would go again']);
   assert.equal(quote.bg, 'accent'); assert.equal(quote.transition, 'fade');
-  assert.match(quote.elements.find((e) => e.role === 'body').text, /^\u201cThe slowest, best hour of the trip\.\u201d$/);
+  assert.match(quote.elements.find((e) => e.role === 'quote').text, /^\u201cThe slowest, best hour of the trip\.\u201d$/);
   assert.equal(quote.elements.find((e) => e.role === 'subtitle').text, 'Anna, our guide');
   assert.equal(plan.build, true); assert.equal(plan.notes, 'Say it slowly.');
   // Read back as Markdown and parsed again, every slide comes out the same.
@@ -345,6 +345,28 @@ test('cards, big numbers and quotes come from plain Markdown and read back the s
   assert.equal(mdSlides('# A\n- 41% cheaper\n- 6 towns')[0].layout, 'title_body');
   // Every layout has a template the editor inserts.
   for (const l of ['quote', 'stats', 'cards']) assert.ok(layoutSlide(l).elements.length >= 3, l);
+});
+
+test('titles and big numbers are set smaller until they fit; cards are as tall as their content', () => {
+  const [long, stats, cards, full] = mdSlides('# Year two: storage, more homes, open books\n- One\n\n---\n\n# N\n- **1.4 GWh** generated\n- **212** homes\n- **\u20ac310** saved\n\n---\n\n# C\n### A\nShort.\n### B\nShort too.\n\n---\n\n# C\n### A\n' + Array.from({length: 7}, (_, i) => '- Line ' + i).join('\n') + '\n### B\nx');
+  const title = long.elements.find((e) => e.role === 'title');
+  assert.ok(title.style.size < 60 && title.style.size >= 45, 'a long title steps down from 60: ' + title.style.size);
+  assert.ok(textHeight(title).height <= title.h, 'and fits its box');
+  assert.equal(mdSlides('# Short title\n- x')[0].elements[0].style.size, 60, 'a short one keeps its size');
+  const big = stats.elements.filter((e) => e.role === 'stat');
+  assert.ok(big[0].style.size < 140 && big[0].style.size >= 64, 'the long number is smaller: ' + big[0].style.size);
+  assert.equal(big[1].style.size, 140);
+  for (const e of big) assert.ok(textHeight(e).height <= e.h, e.text + ' fits');
+  assert.deepEqual(deckChecks(parseDeck({slides: [long, stats, cards, full]})), []);
+  const box = (sl) => sl.elements.find((e) => e.kind === 'shape');
+  assert.ok(box(cards).h < 400, 'short cards are short: ' + box(cards).h);
+  assert.ok(box(cards).y > 240, 'and sit lower, in the space under the title');
+  assert.ok(box(full).h > box(cards).h, 'a long card makes the row taller');
+  for (const sl of [cards, full]) for (const e of sl.elements.filter((x) => x.kind === 'text' && x.role !== 'title')) {
+    const card = sl.elements.find((x) => x.kind === 'shape' && e.x >= x.x && e.x + e.w <= x.x + x.w);
+    assert.ok(e.y >= card.y && e.y + e.h <= card.y + card.h, 'the text is inside its card');
+  }
+  assert.equal(box(layoutSlide('cards')).h, 830 - 240, 'a new cards slide has the whole body');
 });
 
 test('a slide background sets its text and accent colours so they stay readable', () => {
