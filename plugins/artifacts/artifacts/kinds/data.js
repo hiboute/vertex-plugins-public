@@ -179,9 +179,305 @@ export function tableFrom({csv, rows, columns} = {}) {
   return {columns: cols, rows: body.map((r) => cols.map((c, i) => coerce(r[i], c.type)))};
 }
 
+// ---------------------------------------------------------------- calculations
+
+// A small formula language for calculated columns (row by row: `revenue - cost`,
+// `if(units > 10, "bulk", "single")`, `monthof(day)`) and for measures (over the rows of a
+// group: `sum(won) / count()`, `avg([Deal size])`). Columns are bare names or [Any name];
+// strings are "..." or '...'. Arithmetic with an empty cell, or a division by zero, is empty.
+const MAX_EXPR = 400;
+const AGG_FUNCS = new Set(['sum', 'avg', 'count', 'countd', 'min', 'max', 'median', 'first', 'last']);
+const ROW_FUNCS = new Set(['if', 'round', 'abs', 'floor', 'ceil', 'min', 'max', 'coalesce', 'concat', 'lower', 'upper', 'len', 'year', 'month', 'quarter', 'monthof', 'weekof', 'yearof', 'quarterof', 'date', 'days', 'today', 'number', 'text', 'pct']);
+
+function tokens(src) {
+  const out = [];
+  let i = 0;
+  while (i < src.length) {
+    const c = src[i];
+    if (/\s/.test(c)) { i++; continue; }
+    if (/[0-9.]/.test(c) && /[0-9]/.test(src[i + (c === '.' ? 1 : 0)] ?? '')) {
+      const m = /^(\d+\.?\d*|\.\d+)(e[-+]?\d+)?/i.exec(src.slice(i));
+      out.push({t: 'num', v: Number(m[0])}); i += m[0].length; continue;
+    }
+    if (c === '"' || c === "'") {
+      let j = i + 1, s = '';
+      while (j < src.length && src[j] !== c) { if (src[j] === '\\' && j + 1 < src.length) j++; s += src[j++]; }
+      if (j >= src.length) throw bad('A text in quotes is not closed.');
+      out.push({t: 'str', v: s}); i = j + 1; continue;
+    }
+    if (c === '[' || c === '`') {
+      const end = src.indexOf(c === '[' ? ']' : '`', i + 1);
+      if (end < 0) throw bad('A column name in ' + (c === '[' ? '[brackets]' : '`backticks`') + ' is not closed.');
+      out.push({t: 'col', v: src.slice(i + 1, end).trim()}); i = end + 1; continue;
+    }
+    const id = /^[A-Za-z_À-￿][A-Za-z0-9_À-￿]*/.exec(src.slice(i));
+    if (id) { out.push({t: 'id', v: id[0]}); i += id[0].length; continue; }
+    const op = /^(<=|>=|!=|<>|==|&&|\|\||[-+*/%^(),<>=!])/.exec(src.slice(i));
+    if (!op) throw bad('Unexpected "' + c + '" in the formula.');
+    out.push({t: 'op', v: op[0]}); i += op[0].length;
+  }
+  return out;
+}
+
+/** Parses a formula into a tree; throws a 400 with what is wrong. */
+export function parseExpr(src) {
+  const text = String(src ?? '').trim();
+  if (!text) throw bad('Write a formula.');
+  if (text.length > MAX_EXPR) throw bad('A formula is at most ' + MAX_EXPR + ' characters.');
+  const ts = tokens(text);
+  let k = 0;
+  const peek = () => ts[k];
+  const isOp = (v) => ts[k]?.t === 'op' && ts[k].v === v;
+  const isWord = (v) => ts[k]?.t === 'id' && ts[k].v.toLowerCase() === v;
+  const expect = (v) => { if (!isOp(v)) throw bad('Expected "' + v + '" in the formula.'); k++; };
+  let depth = 0;
+  const or = () => { let a = and(); while (isOp('||') || isWord('or')) { k++; a = {op: 'or', a, b: and()}; } return a; };
+  const and = () => { let a = not(); while (isOp('&&') || isWord('and')) { k++; a = {op: 'and', a, b: not()}; } return a; };
+  const not = () => { if (isOp('!') || isWord('not')) { k++; return {op: 'not', a: not()}; } return cmp(); };
+  const cmp = () => {
+    const a = add();
+    const t = peek();
+    if (t?.t === 'op' && ['=', '==', '!=', '<>', '<', '<=', '>', '>='].includes(t.v)) { k++; return {op: {'==': '=', '<>': '!='}[t.v] ?? t.v, a, b: add()}; }
+    return a;
+  };
+  const add = () => { let a = mul(); while (isOp('+') || isOp('-')) { const op = ts[k++].v; a = {op, a, b: mul()}; } return a; };
+  const mul = () => { let a = unary(); while (isOp('*') || isOp('/') || isOp('%')) { const op = ts[k++].v; a = {op, a, b: unary()}; } return a; };
+  const unary = () => { if (isOp('-')) { k++; return {op: 'neg', a: unary()}; } if (isOp('+')) { k++; return unary(); } return pow(); };
+  const pow = () => { const a = primary(); if (isOp('^')) { k++; return {op: '^', a, b: unary()}; } return a; };
+  const primary = () => {
+    if (++depth > 60) throw bad('The formula is nested too deeply.');
+    try {
+      const t = ts[k++];
+      if (!t) throw bad('The formula ends too early.');
+      if (t.t === 'num') return {v: t.v};
+      if (t.t === 'str') return {v: t.v};
+      if (t.t === 'col') return {col: t.v};
+      if (t.t === 'op' && t.v === '(') { const e = or(); expect(')'); return e; }
+      if (t.t === 'id') {
+        const low = t.v.toLowerCase();
+        if (isOp('(')) {
+          k++;
+          const args = [];
+          if (!isOp(')')) { args.push(or()); while (isOp(',')) { k++; args.push(or()); } }
+          expect(')');
+          if (!AGG_FUNCS.has(low) && !ROW_FUNCS.has(low)) throw bad('No function "' + t.v + '". Functions: ' + [...new Set([...ROW_FUNCS, ...AGG_FUNCS])].sort().join(', ') + '.');
+          return {fn: low, args};
+        }
+        if (low === 'true' || low === 'false') return {v: low === 'true'};
+        if (low === 'null') return {v: null};
+        return {col: t.v};
+      }
+      throw bad('Unexpected "' + t.v + '" in the formula.');
+    } finally { depth--; }
+  };
+  const tree = or();
+  if (k < ts.length) throw bad('Unexpected "' + (ts[k].v) + '" in the formula.');
+  return tree;
+}
+
+const exprCache = new Map();
+const compiled = (src) => {
+  let t = exprCache.get(src);
+  if (!t) { t = parseExpr(src); if (exprCache.size > 500) exprCache.clear(); exprCache.set(src, t); }
+  return t;
+};
+
+/** The column names a formula reads. */
+export function exprColumns(src) {
+  const out = new Set();
+  const walk = (n) => { if (!n || typeof n !== 'object') return; if (n.col !== undefined) out.add(n.col); for (const x of [n.a, n.b, ...(n.args ?? [])]) walk(x); };
+  walk(compiled(String(src)));
+  return [...out];
+}
+
+const num = (v) => typeof v === 'number' ? v : typeof v === 'boolean' ? (v ? 1 : 0) : toNumber(v);
+const truthy = (v) => v !== null && v !== undefined && v !== '' && v !== false && v !== 0;
+const dayOf = (v) => { const d = toDate(v); return d && d.length >= 10 ? d.slice(0, 10) : d ? d + '-01' : null; };
+
+/** A date (YYYY-MM-DD...) in a period: day, week (its Monday), month, quarter or year. */
+export function dateBucket(v, grain) {
+  const d = toDate(v);
+  if (!d) return null;
+  const y = d.slice(0, 4), m = Number(d.slice(5, 7));
+  if (grain === 'year') return y;
+  if (grain === 'quarter') return y + '-Q' + Math.ceil(m / 3);
+  if (grain === 'month') return d.slice(0, 7);
+  const day = d.length >= 10 ? d.slice(0, 10) : d + '-01';
+  if (grain === 'week') {
+    const t = Date.UTC(Number(y), m - 1, Number(day.slice(8, 10)));
+    const dow = (new Date(t).getUTCDay() + 6) % 7;
+    return new Date(t - dow * 86_400_000).toISOString().slice(0, 10);
+  }
+  return day;
+}
+export const GRAINS = ['day', 'week', 'month', 'quarter', 'year'];
+
+function rowFn(fn, a) {
+  switch (fn) {
+    case 'if': return truthy(a[0]) ? a[1] ?? null : a[2] ?? null;
+    case 'round': { const x = num(a[0]); const n = Math.max(0, Math.min(8, Math.round(num(a[1]) ?? 0))); return x === null ? null : Math.round(x * 10 ** n) / 10 ** n; }
+    case 'abs': case 'floor': case 'ceil': { const x = num(a[0]); return x === null ? null : Math[fn](x); }
+    case 'min': case 'max': { const xs = a.map(num).filter((x) => x !== null); return xs.length ? Math[fn](...xs) : null; }
+    case 'coalesce': return a.find((x) => x !== null && x !== undefined && x !== '') ?? null;
+    case 'concat': return a.map((x) => x === null || x === undefined ? '' : String(x)).join('');
+    case 'lower': return a[0] === null ? null : String(a[0]).toLowerCase();
+    case 'upper': return a[0] === null ? null : String(a[0]).toUpperCase();
+    case 'len': return a[0] === null ? 0 : String(a[0]).length;
+    case 'number': return num(a[0]);
+    case 'text': return a[0] === null || a[0] === undefined ? '' : String(a[0]);
+    case 'pct': { const x = num(a[0]), y = num(a[1]); return x === null || !y ? null : x / y; }
+    case 'year': { const d = toDate(a[0]); return d ? Number(d.slice(0, 4)) : null; }
+    case 'month': { const d = toDate(a[0]); return d ? Number(d.slice(5, 7)) : null; }
+    case 'quarter': { const d = toDate(a[0]); return d ? Math.ceil(Number(d.slice(5, 7)) / 3) : null; }
+    case 'yearof': return dateBucket(a[0], 'year');
+    case 'quarterof': return dateBucket(a[0], 'quarter');
+    case 'monthof': return dateBucket(a[0], 'month');
+    case 'weekof': return dateBucket(a[0], 'week');
+    case 'date': return dayOf(a[0]);
+    case 'today': return new Date().toISOString().slice(0, 10);
+    case 'days': { const x = dayOf(a[0]), y = dayOf(a[1]); return x && y ? Math.round((Date.parse(y) - Date.parse(x)) / 86_400_000) : null; }
+    default: throw bad('No function "' + fn + '".');
+  }
+}
+
+function aggOf(fn, values) {
+  if (fn === 'count') return values.filter((v) => v !== null && v !== undefined && v !== '').length;
+  if (fn === 'countd') return new Set(values.filter((v) => v !== null && v !== undefined && v !== '').map(String)).size;
+  if (fn === 'first') return values.find((v) => v !== null && v !== undefined && v !== '') ?? null;
+  if (fn === 'last') return values.findLast((v) => v !== null && v !== undefined && v !== '') ?? null;
+  const ns = values.map(num).filter((v) => v !== null);
+  if (!ns.length) return null;
+  if (fn === 'sum') return ns.reduce((s, v) => s + v, 0);
+  if (fn === 'avg') return ns.reduce((s, v) => s + v, 0) / ns.length;
+  if (fn === 'min') return Math.min(...ns);
+  if (fn === 'max') return Math.max(...ns);
+  const s = ns.slice().sort((p, q) => p - q), mid = s.length >> 1;
+  return s.length % 2 ? s[mid] : (s[mid - 1] + s[mid]) / 2;
+}
+
+/**
+ * Evaluates a formula. ctx: {col(name) -> the column's index (throws when none), row} for a
+ * row, or {col, rows} for a measure over rows (where a column outside sum(), avg()... is an error).
+ */
+function evalNode(n, ctx) {
+  if ('v' in n) return n.v;
+  if (n.col !== undefined) {
+    if (!ctx.row) throw bad('In a measure, put the column "' + n.col + '" inside sum(), avg(), count(), min() or max().');
+    return ctx.row[ctx.col(n.col)] ?? null;
+  }
+  if (n.fn) {
+    const agg = AGG_FUNCS.has(n.fn) && (!ROW_FUNCS.has(n.fn) || (ctx.rows && n.args.length <= 1));
+    if (agg) {
+      if (!ctx.rows) throw bad(n.fn + '() adds up a group: use it in a measure, not in a calculated column.');
+      if (n.fn === 'count' && !n.args.length) return ctx.rows.length;
+      if (n.args.length !== 1) throw bad(n.fn + '() takes one column or formula.');
+      return aggOf(n.fn, ctx.rows.map((row) => evalNode(n.args[0], {col: ctx.col, row})));
+    }
+    return rowFn(n.fn, n.args.map((x) => evalNode(x, ctx)));
+  }
+  if (n.op === 'and') return truthy(evalNode(n.a, ctx)) && truthy(evalNode(n.b, ctx));
+  if (n.op === 'or') return truthy(evalNode(n.a, ctx)) || truthy(evalNode(n.b, ctx));
+  if (n.op === 'not') return !truthy(evalNode(n.a, ctx));
+  if (n.op === 'neg') { const x = num(evalNode(n.a, ctx)); return x === null ? null : -x; }
+  const a = evalNode(n.a, ctx), b = evalNode(n.b, ctx);
+  if (['=', '!=', '<', '<=', '>', '>='].includes(n.op)) {
+    const x = num(a), y = num(b);
+    const numeric = x !== null && y !== null;
+    const p = numeric ? x : keyOf(a).toLowerCase(), q = numeric ? y : keyOf(b).toLowerCase();
+    return n.op === '=' ? p === q : n.op === '!=' ? p !== q : n.op === '<' ? p < q : n.op === '<=' ? p <= q : n.op === '>' ? p > q : p >= q;
+  }
+  if (n.op === '+' && (typeof a === 'string' && num(a) === null || typeof b === 'string' && num(b) === null)) return keyOf(a) + keyOf(b);
+  const x = num(a), y = num(b);
+  if (x === null || y === null) return null;
+  switch (n.op) {
+    case '+': return x + y;
+    case '-': return x - y;
+    case '*': return x * y;
+    case '/': return y === 0 ? null : x / y;
+    case '%': return y === 0 ? null : x % y;
+    case '^': { const r = x ** y; return Number.isFinite(r) ? r : null; }
+    default: throw bad('Unknown operator.');
+  }
+}
+const finite = (v) => typeof v === 'number' ? (Number.isFinite(v) ? round(v) : null) : v;
+
+/** One row's value of a formula over a dataset's columns. */
+export function evalRow(src, columns, row) {
+  return finite(evalNode(compiled(String(src)), {col: colResolver(columns), row}));
+}
+/** A measure (sum(x) / count() ...) over rows of a dataset. */
+export function evalMeasure(src, columns, rows) {
+  const v = evalNode(compiled(String(src)), {col: colResolver(columns), rows});
+  return typeof v === 'number' ? finite(v) : num(v);
+}
+function colResolver(columns) {
+  return (name) => {
+    let i = columns.findIndex((c) => c.name === name);
+    if (i < 0) i = columns.findIndex((c) => c.name.toLowerCase() === String(name).toLowerCase());
+    if (i < 0) throw bad('No column "' + name + '" (columns: ' + columns.map((c) => c.name).join(', ') + '). Write a name with spaces as [Column name].');
+    return i;
+  };
+}
+
 // ---------------------------------------------------------------- the format
 
-/** One dataset, cleaned: unique column names, typed cells, at most 5000 rows. */
+/** Where a dataset's rows come from (shown in Sources, on the page and to the agent). */
+export const SOURCE_KINDS = ['connector', 'file', 'paste', 'agent', 'sample'];
+export const SOURCE_NAMES = {connector: 'Live connector', file: 'File', paste: 'Pasted', agent: 'Gathered by Vertex', sample: 'Sample'};
+const SERVER_NAME = /^[A-Za-z0-9_-]{1,32}$/;
+const TOOL_NAME = /^[A-Za-z0-9_.-]{1,128}$/;
+const MAX_CALCS = 12;
+
+/**
+ * A dataset's source: {kind: connector, connector, tool, args, path?, fields?, refresh?} (a read
+ * call the editor runs again on Refresh), {kind: file, file}, {kind: paste}, {kind: agent, note}
+ * (rows Vertex gathered: a web page, a document, a tool only its chat has), {kind: sample, note}
+ * (made up or illustrative). Any source may carry a note. Anything else: null.
+ */
+export function cleanSource(input) {
+  const s = input && typeof input === 'object' && !Array.isArray(input) ? input : null;
+  if (!s || !SOURCE_KINDS.includes(s.kind)) return null;
+  const out = {kind: s.kind};
+  if (s.kind === 'connector') {
+    const connector = String(s.connector ?? s.server ?? '');
+    const tool = String(s.tool ?? '');
+    if (!SERVER_NAME.test(connector) || !TOOL_NAME.test(tool)) return null;
+    out.connector = connector; out.tool = tool;
+    const args = s.args && typeof s.args === 'object' && !Array.isArray(s.args) ? s.args : {};
+    out.args = JSON.stringify(args).length <= 8000 ? JSON.parse(JSON.stringify(args)) : {};
+    const path = oneLine(s.path, 120).replace(/[^A-Za-z0-9_.$-]/g, '');
+    if (path) out.path = path;
+    const fields = (Array.isArray(s.fields) ? s.fields : []).map((f) => oneLine(f, 160)).filter(Boolean).slice(0, MAX_COLUMNS);
+    if (fields.length) out.fields = fields;
+    out.refresh = s.refresh === 'manual' ? 'manual' : 'open';
+  }
+  if (s.kind === 'file') out.file = oneLine(s.file ?? s.name, 200);
+  const note = oneLine(s.note, 300);
+  if (note) out.note = note;
+  return out;
+}
+
+const linkOf = (v) => { const s = oneLine(v, 500); return /^https?:\/\/[^\s<>"]+$/i.test(s) ? s : ''; };
+const UPDATED_BY = ['person', 'agent', 'refresh'];
+const cleanUpdated = (u) => {
+  const at = typeof u?.at === 'string' && Number.isFinite(Date.parse(u.at)) ? new Date(Date.parse(u.at)).toISOString() : '';
+  return at ? {at, by: UPDATED_BY.includes(u.by) ? u.by : 'person'} : null;
+};
+/** The calculated columns of a dataset: [{name, expr}], each formula parsed (a bad one is dropped). */
+function cleanCalcs(list, columns) {
+  const taken = new Set(columns.map((c) => c.name.toLowerCase()));
+  const out = [];
+  for (const c of (Array.isArray(list) ? list : []).slice(0, MAX_CALCS)) {
+    const name = oneLine(c?.name, 80), expr = String(c?.expr ?? '').trim();
+    if (!name || taken.has(name.toLowerCase())) continue;
+    try { parseExpr(expr); } catch { continue; }
+    taken.add(name.toLowerCase());
+    out.push({name, expr});
+  }
+  return out;
+}
+
+/** One dataset, cleaned: unique column names, typed cells, at most 5000 rows, its source and calculations. */
 export function cleanDataset(input, keepId) {
   const d = input && typeof input === 'object' ? input : {};
   const id = typeof keepId === 'string' ? keepId : (typeof d.id === 'string' && ID.test(d.id) ? d.id : newId('d'));
@@ -189,7 +485,48 @@ export function cleanDataset(input, keepId) {
   const names = uniqueNames(raw.map((c) => typeof c === 'string' ? c : c?.name));
   const columns = names.map((name, i) => ({name, type: COLUMN_TYPES.includes(raw[i]?.type) ? raw[i].type : 'text'}));
   const rows = (Array.isArray(d.rows) ? d.rows : []).slice(0, MAX_ROWS).map((r) => columns.map((c, i) => coerce(Array.isArray(r) ? r[i] : null, c.type)));
-  return {id, name: oneLine(d.name, 80) || 'Dataset', columns, rows};
+  const out = {id, name: oneLine(d.name, 80) || 'Dataset', columns, rows};
+  const source = cleanSource(d.source);
+  if (source) out.source = source;
+  const description = oneLine(d.description, 300);
+  if (description) out.description = description;
+  const link = linkOf(d.link);
+  if (link) out.link = link;
+  const updated = cleanUpdated(d.updated);
+  if (updated) out.updated = updated;
+  if (d.staleAfterHours !== undefined && d.staleAfterHours !== null && Number(d.staleAfterHours) > 0) out.staleAfterHours = clampInt(d.staleAfterHours, 1, 24 * 366, 24);
+  const calcs = cleanCalcs(d.calcs, columns);
+  if (calcs.length) out.calcs = calcs;
+  return out;
+}
+
+// A dataset with its calculated columns filled in, as widgets, filters and queries read it.
+const views = new WeakMap();
+/** The dataset as widgets see it: its columns, then each calculated column (type inferred). */
+export function viewOf(ds) {
+  if (!ds?.calcs?.length) return ds;
+  const sig = ds.rows.length + '|' + ds.columns.map((c) => c.type).join(',') + '|' + JSON.stringify(ds.calcs);
+  const hit = views.get(ds.rows);
+  if (hit && hit.sig === sig) return hit.view;
+  const columns = ds.columns.slice();
+  const rows = ds.rows.map((r) => r.slice());
+  const errors = {};
+  for (const c of ds.calcs) {
+    const values = [];
+    let error = '';
+    for (const r of rows) {
+      if (error) { values.push(null); continue; }
+      try { values.push(evalRow(c.expr, columns, r)); } catch (e) { error = e.message; values.push(null); }
+    }
+    const seen = values.filter((v) => v !== null && v !== undefined && v !== '');
+    const type = !seen.length ? 'number' : seen.every((v) => typeof v === 'number' || typeof v === 'boolean') ? 'number' : seen.every((v) => typeof v === 'string' && toDate(v) !== null) ? 'date' : 'text';
+    columns.push({name: c.name, type, calc: c.expr});
+    rows.forEach((r, i) => r.push(type === 'number' ? (typeof values[i] === 'boolean' ? (values[i] ? 1 : 0) : num(values[i])) : values[i] === null || values[i] === undefined ? (type === 'text' ? '' : null) : String(values[i])));
+    if (error) errors[c.name] = error;
+  }
+  const view = {...ds, columns, rows, calcErrors: errors};
+  views.set(ds.rows, {sig, view});
+  return view;
 }
 
 const cleanValue = (v) => Array.isArray(v) ? v.slice(0, 50).map((x) => toText(x)) : typeof v === 'number' && Number.isFinite(v) ? v : toText(v);
@@ -226,6 +563,19 @@ export function cleanWidget(input, data, keepId) {
     if (w.limit !== undefined && w.limit !== null && w.limit !== '') out.limit = clampInt(w.limit, 1, 1000, 20);
     const fmt = String(w.format ?? 'auto');
     out.format = FORMATS.includes(fmt.split(':')[0]) ? fmt.slice(0, 16) : 'auto';
+    if (GRAINS.includes(w.grain)) out.grain = w.grain;
+    const measures = (Array.isArray(w.measures) ? w.measures : []).map((m) => typeof m === 'string' ? {expr: m} : m)
+      .map((m) => ({name: oneLine(m?.name, 80), expr: String(m?.expr ?? '').trim().slice(0, MAX_EXPR)})).filter((m) => m.expr).slice(0, 4);
+    if (measures.length) out.measures = measures.map((m, i) => ({name: m.name || (measures.length > 1 ? 'Measure ' + (i + 1) : 'Value'), expr: m.expr}));
+    const target = typeof w.target === 'number' ? w.target : toNumber(w.target);
+    if (target !== null && target !== undefined && kind === 'kpi') out.target = target;
+    if (w.good === 'down') out.good = 'down';
+    if (w.compare === 'none') out.compare = 'none';
+    if (w.latest === true && kind === 'kpi') out.latest = true;
+    if (w.horizontal === true && kind === 'bar') out.horizontal = true;
+    if (w.stacked === true && (kind === 'bar' || kind === 'area')) out.stacked = true;
+    const note = oneLine(w.note, 240);
+    if (note) out.note = note;
   }
   out.w = clampInt(w.w, 1, 4, defaultW(kind));
   out.h = clampInt(w.h, 1, 4, defaultH(kind));
@@ -284,13 +634,14 @@ export function cleanShort(input, data) {
 export function parseData(text) {
   let value = null;
   try { value = typeof text === 'string' ? JSON.parse(text) : text; } catch { value = null; }
-  const data = {format: FORMAT, v: 1, datasets: [], widgets: [], filters: [], layout: '', intro: '', sections: [], steps: [], short: null, theme: null};
+  const data = {format: FORMAT, v: 1, datasets: [], widgets: [], filters: [], layout: '', summary: '', intro: '', sections: [], steps: [], short: null, theme: null};
   const seen = new Set();
   const fresh = (x, p) => { if (seen.has(x.id)) x.id = newId(p); seen.add(x.id); return x; };
   data.datasets = (Array.isArray(value?.datasets) ? value.datasets : []).slice(0, MAX_DATASETS).map((d) => fresh(cleanDataset(d), 'd'));
   data.widgets = (Array.isArray(value?.widgets) ? value.widgets : []).slice(0, MAX_WIDGETS).map((w) => fresh(cleanWidget(w, data), 'w'));
   data.filters = (Array.isArray(value?.filters) ? value.filters : []).slice(0, MAX_FILTERS).map((f) => cleanGlobalFilter(f, data)).filter(Boolean).map((f) => fresh(f, 'f'));
   data.layout = LAYOUTS.includes(value?.layout) ? value.layout : '';
+  data.summary = String(value?.summary ?? '').slice(0, 600);
   data.intro = String(value?.intro ?? '').slice(0, 8000);
   data.sections = (Array.isArray(value?.sections) ? value.sections : []).slice(0, MAX_SECTIONS).map((x) => fresh(cleanSection(x, data), 's'));
   data.steps = (Array.isArray(value?.steps) ? value.steps : []).slice(0, MAX_SECTIONS).map((x) => fresh(cleanStep(x, data), 'p'));
@@ -300,7 +651,7 @@ export function parseData(text) {
 }
 export const dataText = (d) => {
   const text = JSON.stringify({format: FORMAT, v: 1, datasets: d.datasets, widgets: d.widgets, filters: d.filters,
-    layout: d.layout || '', intro: d.intro || '', sections: d.sections ?? [], steps: d.steps ?? [], short: d.short ?? null, theme: d.theme ?? null});
+    layout: d.layout || '', summary: d.summary || '', intro: d.intro || '', sections: d.sections ?? [], steps: d.steps ?? [], short: d.short ?? null, theme: d.theme ?? null});
   if (text.length > MAX_BYTES) throw bad('This dashboard is too big to keep (' + Math.round(text.length / 1e6) + ' MB): use fewer rows or columns.');
   return text;
 };
@@ -411,99 +762,168 @@ function sortLabels(entries, sort, xType, kind, valueOf) {
   return entries.slice().sort((a, b) => desc ? cmp(b, a) : cmp(a, b));
 }
 
+/** The key a row falls under on the x axis: its cell, or its period when x is a date and the widget has a grain. */
+const xKeyFn = (ds, xi, grain) => ds.columns[xi].type === 'date' && grain ? (r) => dateBucket(r[xi], grain) ?? '' : (r) => keyOf(r[xi]);
+
+/** Throws when a measure names a column the dataset does not have (before any row is read). */
+function checkMeasures(ds, w) {
+  const col = colResolver(ds.columns);
+  for (const m of w.measures ?? []) {
+    for (const name of exprColumns(m.expr)) col(name);
+    evalMeasure(m.expr, ds.columns, []);
+  }
+}
+
+/** What a chart plots per group: the widget's measures, or its value columns with its aggregation. */
+function plotted(ds, w) {
+  if (w.measures?.length) {
+    checkMeasures(ds, w);
+    return w.measures.map((m) => ({name: m.name, of: (rows) => evalMeasure(m.expr, ds.columns, rows)}));
+  }
+  const ys = w.y.map((y) => columnIndex(ds, y));
+  for (const i of ys) if (ds.columns[i].type !== 'number' && w.agg !== 'count') throw bad('Column "' + ds.columns[i].name + '" is not a number: use agg count, or another column.');
+  const agg = w.agg;
+  const cols = ys.length ? ys : [-1];
+  return cols.map((i) => ({name: i < 0 ? 'Count' : (AGG_WORD[agg] && agg !== 'sum' ? AGG_WORD[agg] + ' ' : '') + ds.columns[i].name, col: i, of: (rows) => aggregate(rows, i, i < 0 ? 'count' : agg)}));
+}
+
 /** The labels and series of a bar, line, area or pie widget. */
 function seriesResult(data, ds, w) {
   if (!w.x) throw bad('Choose the x column (the categories or dates).');
   const xi = columnIndex(ds, w.x);
   const xType = ds.columns[xi].type;
+  const xKey = xKeyFn(ds, xi, w.grain);
   const rows = filteredRows(data, ds, w.filter);
-  const ys = w.y.map((y) => columnIndex(ds, y));
-  for (const i of ys) if (ds.columns[i].type !== 'number' && w.agg !== 'count') throw bad('Column "' + ds.columns[i].name + '" is not a number: use agg count, or another column.');
-  const agg = w.agg;
-  const gi = w.groupBy ? columnIndex(ds, w.groupBy, 'groupBy column') : -1;
   const limit = w.limit ?? (w.kind === 'pie' ? 8 : w.kind === 'bar' ? 30 : 500);
   // agg none: one point per row, in the dataset's order (or the sort).
-  if (agg === 'none') {
+  if (w.agg === 'none' && !w.measures?.length) {
+    const ys = w.y.map((y) => columnIndex(ds, y));
     const yi = ys[0] ?? -1;
     if (yi < 0) throw bad('Choose a y column, or an aggregation.');
-    let entries = rows.map((r) => ({label: keyOf(r[xi]) || blank, values: ys.map((i) => r[i])}));
-    entries = sortLabels(entries, w.sort, xType, w.kind, (e) => e.values[0]).slice(0, limit);
-    return {labels: entries.map((e) => e.label), series: ys.map((i, k) => ({name: ds.columns[i].name, values: entries.map((e) => round(e.values[k]))})), xType, total: rows.length};
+    let entries = rows.map((r) => ({label: xKey(r) || blank, values: ys.map((i) => r[i])}));
+    entries = sortLabels(entries, w.sort, xType, w.kind, (e) => e.values[0]);
+    const all = entries.length;
+    entries = entries.slice(0, limit);
+    return {labels: entries.map((e) => e.label), series: ys.map((i, k) => ({name: ds.columns[i].name, values: entries.map((e) => round(e.values[k]))})), xType, total: rows.length, ...(all > entries.length ? {more: all - entries.length} : {})};
   }
+  const ms = plotted(ds, w);
   const groups = new Map();
   for (const r of rows) {
-    const label = keyOf(r[xi]) || blank;
+    const label = xKey(r) || blank;
     let g = groups.get(label);
     if (!g) groups.set(label, g = {label, rows: []});
     g.rows.push(r);
   }
   let series;
   let entries = [...groups.values()];
+  const all = entries.length;
+  let folded = 0;
+  const gi = w.groupBy ? columnIndex(ds, w.groupBy, 'groupBy column') : -1;
   if (gi >= 0) {
-    // One series per value of groupBy (the 8 biggest), over the first y (or a count).
-    const yi = ys[0] ?? -1;
-    const totals = new Map();
-    for (const r of rows) { const k = keyOf(r[gi]) || blank; totals.set(k, (totals.get(k) ?? 0) + (yi < 0 ? 1 : Math.abs(typeof r[yi] === 'number' ? r[yi] : 0))); }
-    const names = [...totals.entries()].sort((a, b) => b[1] - a[1]).slice(0, 8).map(([k]) => k);
-    const value = (e, name) => aggregate(e.rows.filter((r) => (keyOf(r[gi]) || blank) === name), yi, yi < 0 ? 'count' : agg);
-    entries = sortLabels(entries, w.sort, xType, w.kind, (e) => aggregate(e.rows, yi, yi < 0 ? 'count' : agg));
-    entries = entries.slice(0, limit);
-    series = names.map((name) => ({name, values: entries.map((e) => round(value(e, name)))}));
+    // One series per value of groupBy (the 8 biggest), over the first measure.
+    const m = ms[0];
+    const byGroup = new Map();
+    for (const r of rows) { const k = keyOf(r[gi]) || blank; if (!byGroup.has(k)) byGroup.set(k, []); byGroup.get(k).push(r); }
+    const names = [...byGroup.entries()].map(([k, rs]) => [k, Math.abs(m.of(rs) ?? 0)]).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([k]) => k);
+    entries = sortLabels(entries, w.sort, xType, w.kind, (e) => m.of(e.rows)).slice(0, limit);
+    series = names.map((name) => ({name, values: entries.map((e) => round(m.of(e.rows.filter((r) => (keyOf(r[gi]) || blank) === name))))}));
   } else {
-    const cols = ys.length ? ys : [-1];
-    const valueOf = (e) => aggregate(e.rows, cols[0], cols[0] < 0 ? 'count' : agg);
-    entries = sortLabels(entries, w.sort, xType, w.kind, valueOf);
+    entries = sortLabels(entries, w.sort, xType, w.kind, (e) => ms[0].of(e.rows));
+    const additive = !w.measures?.length && (w.agg === 'sum' || w.agg === 'count');
     let other = null;
-    if (w.kind === 'pie' && entries.length > limit && (agg === 'sum' || agg === 'count')) other = entries.slice(limit - 1);
+    if (w.kind === 'pie' && entries.length > limit && additive) other = entries.slice(limit - 1);
     entries = entries.slice(0, other ? limit - 1 : limit);
-    series = cols.map((i) => ({name: i < 0 ? 'Count' : (AGG_WORD[agg] && agg !== 'sum' ? AGG_WORD[agg] + ' ' : '') + ds.columns[i].name, values: entries.map((e) => round(aggregate(e.rows, i, i < 0 ? 'count' : agg)))}));
-    if (other) {
-      entries.push({label: 'Other', rows: other.flatMap((e) => e.rows)});
-      series.forEach((s, k) => s.values.push(round(aggregate(entries.at(-1).rows, cols[k], cols[k] < 0 ? 'count' : agg))));
-    }
+    if (other) { folded = other.length; entries.push({label: 'Other', rows: other.flatMap((e) => e.rows)}); }
+    series = ms.map((m) => ({name: m.name, values: entries.map((e) => round(m.of(e.rows)))}));
   }
-  return {labels: entries.map((e) => e.label), series, xType, total: rows.length};
+  const more = all - (entries.length - (folded ? 1 : 0)) - folded;
+  return {labels: entries.map((e) => e.label), series, xType, total: rows.length, ...(w.grain && xType === 'date' ? {grain: w.grain} : {}), ...(more > 0 ? {more} : {})};
 }
 
 /** A widget's title when it has none: "Revenue by region". */
 export function autoTitle(data, w) {
   if (w.kind === 'text') return '';
-  const y = w.y?.length ? w.y.join(', ') : 'Rows';
-  const what = w.agg === 'count' || !w.y?.length ? (w.kind === 'table' && !w.x ? (data.datasets.find((d) => d.id === w.dataset)?.name ?? 'Table') : 'Count') : w.agg === 'avg' ? 'Average ' + y : y;
+  const y = w.measures?.length ? w.measures.map((m) => m.name).join(', ') : w.y?.length ? w.y.join(', ') : 'Rows';
+  const what = w.measures?.length ? y : w.agg === 'count' || !w.y?.length ? (w.kind === 'table' && !w.x ? (data.datasets.find((d) => d.id === w.dataset)?.name ?? 'Table') : 'Count') : w.agg === 'avg' ? 'Average ' + y : y;
   const cap = (t) => t.charAt(0).toUpperCase() + t.slice(1);
   if (w.kind === 'kpi' || (w.kind === 'table' && !w.x)) return cap(what);
   if (w.kind === 'scatter') return cap((w.y?.[0] ?? 'y') + ' vs ' + (w.x || 'x'));
-  const t = what + (w.x ? ' by ' + w.x : '') + (w.groupBy ? ' and ' + w.groupBy : '');
-  return t.charAt(0).toUpperCase() + t.slice(1);
+  const t = what + (w.x ? ' by ' + (w.grain ? w.grain + ' of ' : '') + w.x : '') + (w.groupBy ? ' and ' + w.groupBy : '');
+  return cap(t);
+}
+
+const filterWords = (f) => f.column + ' ' + ({eq: '=', ne: '≠', gt: '>', gte: '≥', lt: '<', lte: '≤', contains: 'contains', in: 'is one of'}[f.op] ?? f.op) + ' ' + (Array.isArray(f.value) ? f.value.join(', ') : f.value);
+
+/** Where a widget's numbers come from, in words: the computation, the filters and the rows read. */
+export function explain(data, ds, w, used) {
+  if (!ds) return '';
+  const what = w.kind === 'table' && w.agg === 'none' && !w.measures?.length ? 'Rows' + (w.y.length ? ' (' + w.y.join(', ') + ')' : '')
+    : w.measures?.length ? w.measures.map((m) => m.name + ' = ' + m.expr).join('; ')
+      : w.agg === 'count' || !w.y.length ? 'Count of rows' : w.agg === 'none' ? w.y.join(', ') + ' per row' : (AGG_WORD[w.agg] + ' ' + w.y.join(', ')).trim();
+  const by = w.kind === 'kpi' ? (w.x ? ' (trend by ' + (w.grain ? w.grain + ' of ' : '') + w.x + ')' : '') : w.x ? ' by ' + (w.grain ? w.grain + ' of ' : '') + w.x : '';
+  const split = w.groupBy && w.kind !== 'kpi' ? ', split by ' + w.groupBy : '';
+  const chips = (data.filters ?? []).filter((f) => f.dataset === ds.id && f.values?.length).map((f) => f.column + ' is ' + f.values.join(' or '));
+  const own = (w.filter ?? []).map(filterWords);
+  const filters = [...chips, ...own];
+  const calcs = (ds.calcs ?? []).filter((c) => [w.x, ...w.y, w.groupBy, ...(w.measures ?? []).flatMap((m) => { try { return exprColumns(m.expr); } catch { return []; } })].includes(c.name)).map((c) => c.name + ' = ' + c.expr);
+  return what + by + split + ', from ' + ds.name + ' (' + (used === ds.rows.length ? used + ' rows' : used + ' of ' + ds.rows.length + ' rows') + ')'
+    + (filters.length ? '; filtered: ' + filters.join(', ') : '') + (calcs.length ? '; calculated: ' + calcs.join('; ') : '') + (w.limit ? '; top ' + w.limit : '') + '.';
 }
 
 /** The result of one widget: what the clients draw. Errors come back as {error}. */
-export function computeWidget(data, w) {
-  const base = {kind: w.kind, title: w.title || autoTitle(data, w), ...(w.format ? {format: w.format} : {})};
+export function computeWidget(data, w, results = null) {
+  const base = {kind: w.kind, title: w.title || autoTitle(data, w), ...(w.format ? {format: w.format} : {}), ...(w.note ? {note: w.note} : {})};
   try {
-    if (w.kind === 'text') return {...base, html: textHtml(w.text)};
-    const ds = data.datasets.find((d) => d.id === w.dataset);
-    if (!ds) throw bad(data.datasets.length ? 'Choose a dataset.' : 'Add a dataset first.');
+    if (w.kind === 'text') return {...base, html: liveText(textHtml(w.text), data, results)};
+    const raw = data.datasets.find((d) => d.id === w.dataset);
+    if (!raw) throw bad(data.datasets.length ? 'Choose a dataset.' : 'Add a dataset first.');
+    const ds = viewOf(raw);
+    const prov = (used) => ({src: ds.id, how: explain(data, ds, w, used)});
     if (w.kind === 'kpi') {
       const rows = filteredRows(data, ds, w.filter);
-      const yi = w.y[0] ? columnIndex(ds, w.y[0]) : -1;
-      const agg = yi < 0 || w.agg === 'none' ? 'count' : w.agg;
-      if (yi >= 0 && agg !== 'count' && ds.columns[yi].type !== 'number') throw bad('Column "' + ds.columns[yi].name + '" is not a number: use agg count.');
-      const value = round(aggregate(rows, yi, agg));
-      const out = {...base, value, display: formatNumber(value, w.format), label: agg === 'count' ? 'Count of rows' : AGG_WORD[agg] + ' ' + ds.columns[yi].name, rows: rows.length};
-      // A small trend line when x is a date column.
+      let of, label;
+      if (w.measures?.length) {
+        checkMeasures(ds, w);
+        const m = w.measures[0];
+        of = (rs) => evalMeasure(m.expr, ds.columns, rs);
+        label = m.name;
+      } else {
+        const yi = w.y[0] ? columnIndex(ds, w.y[0]) : -1;
+        const agg = yi < 0 || w.agg === 'none' ? 'count' : w.agg;
+        if (yi >= 0 && agg !== 'count' && ds.columns[yi].type !== 'number') throw bad('Column "' + ds.columns[yi].name + '" is not a number: use agg count.');
+        of = (rs) => aggregate(rs, yi, agg);
+        label = agg === 'count' ? 'Count of rows' : AGG_WORD[agg] + ' ' + ds.columns[yi].name;
+      }
+      let value = round(of(rows));
+      const out = {...base, label, rows: rows.length, ...prov(rows.length)};
+      // A small trend line, and the change from the period before, when x is a date column.
       if (w.x) {
         const xi = columnIndex(ds, w.x);
         if (ds.columns[xi].type === 'date') {
+          const key = xKeyFn(ds, xi, w.grain);
           const g = new Map();
-          for (const r of rows) { const k = keyOf(r[xi]); if (!k) continue; if (!g.has(k)) g.set(k, []); g.get(k).push(r); }
+          for (const r of rows) { const k = key(r); if (!k) continue; if (!g.has(k)) g.set(k, []); g.get(k).push(r); }
           const keys = [...g.keys()].sort().slice(-60);
-          out.spark = keys.map((k) => round(aggregate(g.get(k), yi, agg)));
-          if (out.spark.length >= 2) {
+          out.spark = keys.map((k) => round(of(g.get(k))));
+          out.periods = [keys[0], keys.at(-1)];
+          if (w.latest && keys.length) { value = out.spark.at(-1); out.period = keys.at(-1); }
+          if (out.spark.length >= 2 && w.compare !== 'none') {
             const a = out.spark.at(-2), b = out.spark.at(-1);
-            if (a) out.change = round((b - a) / Math.abs(a));
+            if (a && b !== null) {
+              out.change = round((b - a) / Math.abs(a));
+              out.vs = keys.at(-2); out.period = keys.at(-1);
+              out.good = w.good === 'down' ? out.change <= 0 : out.change >= 0;
+            }
           }
         }
+      }
+      out.value = value;
+      out.display = formatNumber(value, w.format);
+      if (typeof w.target === 'number') {
+        out.target = w.target;
+        out.targetDisplay = formatNumber(w.target, w.format);
+        if (w.target && value !== null) out.progress = round(value / w.target);
+        out.onTarget = value !== null && (w.good === 'down' ? value <= w.target : value >= w.target);
       }
       return out;
     }
@@ -516,30 +936,30 @@ export function computeWidget(data, w) {
       const groups = new Map();
       for (const r of rows) { const k = gi < 0 ? ds.columns[yi].name : keyOf(r[gi]) || blank; if (!groups.has(k)) groups.set(k, []); groups.get(k).push([r[xi], r[yi]]); }
       const series = [...groups.entries()].sort((a, b) => b[1].length - a[1].length).slice(0, 8).map(([name, points]) => ({name, points}));
-      return {...base, xLabel: ds.columns[xi].name, yLabel: ds.columns[yi].name, series, total: rows.length};
+      return {...base, xLabel: ds.columns[xi].name, yLabel: ds.columns[yi].name, series, total: rows.length, ...prov(rows.length)};
     }
     if (w.kind === 'table') {
       const rows = filteredRows(data, ds, w.filter);
       const dim = w.x || w.groupBy;
-      if (w.agg !== 'none' && dim) {
+      if ((w.agg !== 'none' || w.measures?.length) && dim) {
         const xi = columnIndex(ds, dim);
-        const ys = w.y.map((y) => columnIndex(ds, y));
+        const key = xKeyFn(ds, xi, w.grain);
+        const ms = plotted(ds, w);
         const g = new Map();
-        for (const r of rows) { const k = keyOf(r[xi]) || blank; if (!g.has(k)) g.set(k, []); g.get(k).push(r); }
-        const cols = ys.length ? ys : [-1];
-        const columns = [{name: ds.columns[xi].name, type: ds.columns[xi].type}, ...cols.map((i) => ({name: i < 0 ? 'Count' : (AGG_WORD[w.agg] + ' ' + ds.columns[i].name).trim(), type: 'number'}))];
-        let out = [...g.entries()].map(([k, rs]) => [k === blank ? '' : (ds.columns[xi].type === 'number' ? toNumber(k) : k), ...cols.map((i) => round(aggregate(rs, i, i < 0 ? 'count' : w.agg)))]);
+        for (const r of rows) { const k = key(r) || blank; if (!g.has(k)) g.set(k, []); g.get(k).push(r); }
+        const columns = [{name: ds.columns[xi].name, type: w.grain && ds.columns[xi].type === 'date' ? 'text' : ds.columns[xi].type}, ...ms.map((m) => ({name: m.name === 'Count' || w.measures?.length ? m.name : (AGG_WORD[w.agg] + ' ' + ds.columns[m.col].name).trim(), type: 'number'}))];
+        let out = [...g.entries()].map(([k, rs]) => [k === blank ? '' : (columns[0].type === 'number' ? toNumber(k) : k), ...ms.map((m) => round(m.of(rs)))]);
         out = sortRows(out, columns, w.sort || '-' + columns[1].name);
-        return {...base, columns, rows: out.slice(0, w.limit ?? 1000), total: out.length};
+        return {...base, columns, rows: out.slice(0, w.limit ?? 1000), total: out.length, ...prov(rows.length)};
       }
       const idx = (w.y.length ? w.y : ds.columns.map((c) => c.name)).map((y) => columnIndex(ds, y));
       const columns = idx.map((i) => ({name: ds.columns[i].name, type: ds.columns[i].type}));
       let out = rows.map((r) => idx.map((i) => r[i]));
       if (w.sort) out = sortRows(out, columns, w.sort);
-      return {...base, columns, rows: out.slice(0, w.limit ?? 1000), total: out.length};
+      return {...base, columns, rows: out.slice(0, w.limit ?? 1000), total: out.length, ...prov(rows.length)};
     }
     const r = seriesResult(data, ds, w);
-    return {...base, ...r};
+    return {...base, ...r, ...(w.horizontal ? {horizontal: true} : {}), ...(w.stacked ? {stacked: true} : {}), ...prov(r.total)};
   } catch (error) {
     return {...base, error: error?.message ?? String(error)};
   }
@@ -563,7 +983,54 @@ function sortRows(rows, columns, sort) {
 }
 
 /** Every widget's result, by widget id. */
-export const computeAll = (data) => Object.fromEntries(data.widgets.map((w) => [w.id, computeWidget(data, w)]));
+export function computeAll(data) {
+  const out = {};
+  for (const w of data.widgets) if (w.kind !== 'text') out[w.id] = computeWidget(data, w);
+  for (const w of data.widgets) if (w.kind === 'text') out[w.id] = computeWidget(data, w, out);
+  return out;
+}
+
+// Live numbers in prose: {{w1}} is widget w1's headline number (a KPI's value, a chart's
+// first value of its biggest label... see liveValue), {{w1.change}} its change, so a sentence
+// stays true when the data changes. Unknown tokens stay as written (check reports them).
+const LIVE = /\{\{\s*([A-Za-z0-9_-]{1,40})(?:\.(value|change|label|target|rows|top|period|vs))?\s*\}\}/g;
+
+/** The text a live token shows, and the dataset it comes from; null when the widget cannot give it. */
+export function liveValue(r, field = 'value') {
+  if (!r || r.error) return null;
+  const pct = (v) => (v >= 0 ? '+' : '') + Math.round(v * 1000) / 10 + '%';
+  if (field === 'rows') return typeof r.total === 'number' ? formatNumber(r.total, 'integer') : typeof r.rows === 'number' ? formatNumber(r.rows, 'integer') : null;
+  if (r.kind === 'kpi') {
+    if (field === 'value') return r.display;
+    if (field === 'change') return typeof r.change === 'number' ? pct(r.change) : null;
+    if (field === 'label') return r.label;
+    if (field === 'target') return r.targetDisplay ?? null;
+    if (field === 'period') return r.period ? prettyLabel(r.period) : null;
+    if (field === 'vs') return r.vs ? prettyLabel(r.vs) : null;
+    return null;
+  }
+  if (r.series?.length && r.labels?.length && r.kind !== 'scatter') {
+    const s = r.series[0];
+    let best = -1;
+    s.values.forEach((v, i) => { if (v !== null && (best < 0 || v > s.values[best])) best = i; });
+    if (best < 0) return null;
+    if (field === 'top' || field === 'label') return prettyLabel(r.labels[best]);
+    if (field === 'value') return formatNumber(s.values[best], r.format);
+    if (field === 'change' && s.values.length >= 2) { const a = s.values.at(-2), b = s.values.at(-1); return a ? pct((b - a) / Math.abs(a)) : null; }
+  }
+  return null;
+}
+
+/** HTML with each {{widget}} token replaced by its live number, marked with where it comes from. */
+export function liveText(html, data, results) {
+  if (!results || !html.includes('{{')) return html;
+  return html.replace(LIVE, (all, id, field) => {
+    const r = results[id];
+    const v = liveValue(r, field || 'value');
+    if (v === null) return all;
+    return '<span class="vx-live" data-widget="' + esc(id) + '" data-source="' + esc(r.src ?? '') + '" title="' + esc((r.title || '') + (r.how ? ': ' + r.how : '')) + '">' + esc(v) + '</span>';
+  });
+}
 
 /** A text widget's Markdown subset (headings, lists, bold, italic, code, links, tables) as HTML. */
 export function textHtml(md) {
@@ -592,13 +1059,21 @@ const blockOf = (list, id, what) => {
   if (!x) throw bad('No ' + what + ' "' + id + '". Read the dashboard again (action read) for the ' + what + ' ids.');
   return x;
 };
-const WIDGET_FIELDS = ['kind', 'title', 'dataset', 'x', 'y', 'agg', 'groupBy', 'filter', 'sort', 'limit', 'format', 'w', 'h', 'text'];
+const WIDGET_FIELDS = ['kind', 'title', 'dataset', 'x', 'y', 'agg', 'groupBy', 'filter', 'sort', 'limit', 'format', 'w', 'h', 'text', 'grain', 'measures', 'target', 'good', 'compare', 'horizontal', 'stacked', 'note', 'latest'];
 const fieldsOf = (op) => Object.fromEntries(WIDGET_FIELDS.filter((k) => op[k] !== undefined).map((k) => [k, op[k]]));
 
 /** A dataset made from {name, csv | rows, columns}. */
 export function datasetFrom(input) {
   const t = tableFrom(input);
-  return cleanDataset({name: input?.name || 'Dataset', ...t});
+  return cleanDataset({name: input?.name || 'Dataset', ...t, source: input?.source, description: input?.description, link: input?.link, staleAfterHours: input?.staleAfterHours, calcs: input?.calcs});
+}
+const stamp = (ds, by) => { ds.updated = {at: new Date().toISOString(), by}; };
+const META_FIELDS = ['source', 'description', 'link', 'staleAfterHours'];
+/** Sets a dataset's source, description, link and staleness from an op (only the fields it has). */
+function setMeta(ds, op) {
+  const next = cleanDataset({...ds, ...Object.fromEntries(META_FIELDS.filter((k) => op[k] !== undefined).map((k) => [k, op[k]]))}, ds.id);
+  if (op.source !== undefined && op.source !== null && !next.source) throw bad('source must be {kind: connector, connector, tool, args, path?, fields?} (a read call), {kind: file, file}, {kind: paste}, {kind: agent, note} or {kind: sample, note}.');
+  for (const k of META_FIELDS) { if (next[k] === undefined) delete ds[k]; else ds[k] = next[k]; }
 }
 
 /**
@@ -624,9 +1099,42 @@ export function applyOps(data, ops, {person = false} = {}) {
       const kind = op.op;
       if (kind === 'add_dataset') {
         if (data.datasets.length >= MAX_DATASETS) throw bad('a dashboard holds at most ' + MAX_DATASETS + ' datasets.');
-        const ds = datasetFrom(op);
+        if (op.source !== undefined && op.source !== null && !cleanSource(op.source)) throw bad('source must be {kind: connector, connector, tool, args, path?, fields?} (a read call), {kind: file, file}, {kind: paste}, {kind: agent, note} or {kind: sample, note}.');
+        const ds = datasetFrom({...op, source: op.source ?? (person ? {kind: 'paste'} : undefined)});
+        if (op.dataset && typeof op.dataset === 'string' && ID.test(op.dataset) && !data.datasets.some((d) => d.id === op.dataset)) ds.id = op.dataset;
+        stamp(ds, person ? 'person' : 'agent');
         data.datasets.push(ds);
         touched.push(ds.id);
+      } else if (kind === 'set_source') {
+        const ds = datasetOf(data, op.dataset);
+        setMeta(ds, op);
+        touched.push(ds.id);
+      } else if (kind === 'add_calc' || kind === 'update_calc') {
+        const ds = datasetOf(data, op.dataset);
+        const name = oneLine(op.name, 80);
+        if (!name) throw bad(kind + ' needs a name.');
+        const calcs = ds.calcs ?? [];
+        const at = calcs.findIndex((c) => c.name.toLowerCase() === name.toLowerCase());
+        if (kind === 'update_calc' && at < 0) throw bad('No calculated column "' + name + '" in "' + ds.name + '".');
+        if (kind === 'add_calc' && (at >= 0 || ds.columns.some((c) => c.name.toLowerCase() === name.toLowerCase()))) throw bad('"' + name + '" is already a column of "' + ds.name + '".');
+        if (kind === 'add_calc' && calcs.length >= MAX_CALCS) throw bad('a dataset holds at most ' + MAX_CALCS + ' calculated columns.');
+        const expr = String(op.expr ?? '').trim();
+        parseExpr(expr);
+        const next = kind === 'add_calc' ? [...calcs, {name, expr}] : calcs.map((c, i) => i === at ? {name: oneLine(op.rename, 80) || c.name, expr} : c);
+        const trial = viewOf({...ds, calcs: next});
+        const err = trial.calcErrors?.[kind === 'add_calc' ? name : next[at].name];
+        if (err) throw bad('the formula of "' + name + '" fails: ' + err);
+        ds.calcs = next;
+        touched.push(ds.id);
+      } else if (kind === 'delete_calc') {
+        const ds = datasetOf(data, op.dataset);
+        const name = oneLine(op.name, 80).toLowerCase();
+        const before = ds.calcs?.length ?? 0;
+        ds.calcs = (ds.calcs ?? []).filter((c) => c.name.toLowerCase() !== name);
+        if (ds.calcs.length === before && !person) throw bad('No calculated column "' + op.name + '" in "' + ds.name + '".');
+        if (!ds.calcs.length) delete ds.calcs;
+      } else if (kind === 'set_summary') {
+        data.summary = String(op.text ?? '').slice(0, 600);
       } else if (kind === 'replace_rows' || kind === 'append_rows') {
         const ds = datasetOf(data, op.dataset);
         if (kind === 'replace_rows') {
@@ -646,6 +1154,10 @@ export function applyOps(data, ops, {person = false} = {}) {
           if (ds.rows.length + add.length > MAX_ROWS) throw bad('a dataset holds at most ' + MAX_ROWS + ' rows.');
           ds.rows.push(...add);
         }
+        if (META_FIELDS.some((k) => op[k] !== undefined)) setMeta(ds, op);
+        if (ds.calcs) ds.calcs = cleanCalcs(ds.calcs, ds.columns);
+        if (ds.calcs && !ds.calcs.length) delete ds.calcs;
+        stamp(ds, person ? 'person' : 'agent');
         touched.push(ds.id);
       } else if (kind === 'rename_dataset') {
         const ds = datasetOf(data, op.dataset);
@@ -701,7 +1213,7 @@ export function applyOps(data, ops, {person = false} = {}) {
         if (!Array.isArray(op.filters)) throw bad('filters is a list of {dataset, column, values}.');
         data.filters = op.filters.slice(0, MAX_FILTERS).map((f) => {
           const g = cleanGlobalFilter(f, data);
-          if (g) columnIndex(datasetOf(data, g.dataset), g.column);
+          if (g) columnIndex(viewOf(datasetOf(data, g.dataset)), g.column);
           return g;
         }).filter(Boolean);
       } else if (kind === 'set_format') {
@@ -749,7 +1261,7 @@ export function applyOps(data, ops, {person = false} = {}) {
         for (const k of ['headline', 'takeaway', 'widget', 'source']) if (op[k] !== undefined) next[k] = op[k];
         if (op.widget !== undefined && op.widget && !data.widgets.some((w) => w.id === op.widget)) throw bad('No widget "' + op.widget + '".');
         data.short = cleanShort(next, data);
-      } else throw bad('op must be add_dataset, replace_rows, append_rows, rename_dataset, delete_dataset, set_column_type, add_widget, update_widget, delete_widget, move_widget, set_filters, set_format, set_intro, add_section, update_section, delete_section, move_section, add_step, update_step, delete_step, move_step or set_short.');
+      } else throw bad('op must be add_dataset, replace_rows, append_rows, rename_dataset, delete_dataset, set_column_type, set_source, add_calc, update_calc, delete_calc, set_summary, add_widget, update_widget, delete_widget, move_widget, set_filters, set_format, set_intro, add_section, update_section, delete_section, move_section, add_step, update_step, delete_step, move_step or set_short.');
     } catch (error) {
       throw bad('Op ' + (k + 1) + ': ' + error.message);
     }
@@ -758,26 +1270,34 @@ export function applyOps(data, ops, {person = false} = {}) {
 }
 
 /** For the agent: an ad-hoc computation (the `query` action). */
-export function query(data, {dataset, groupBy, agg = 'sum', y, filter, sort, limit} = {}) {
-  const ds = datasetOf(data, dataset);
+export function query(data, {dataset, groupBy, agg = 'sum', y, filter, sort, limit, grain, measures} = {}) {
+  const ds = viewOf(datasetOf(data, dataset));
   const f = (Array.isArray(filter) ? filter : []).map(cleanFilter).filter(Boolean);
   const rows = filteredRows(data, ds, f);
   const ys = colsOf(y).map((c) => columnIndex(ds, c));
   const a = AGGS.includes(agg) && agg !== 'none' ? agg : 'sum';
   if (groupBy) {
     const gi = columnIndex(ds, groupBy, 'groupBy column');
+    const key = xKeyFn(ds, gi, GRAINS.includes(grain) ? grain : '');
     const g = new Map();
-    for (const r of rows) { const k = keyOf(r[gi]) || blank; if (!g.has(k)) g.set(k, []); g.get(k).push(r); }
-    const cols = ys.length ? ys : [-1];
-    const names = cols.map((i) => i < 0 ? 'count' : a + '(' + ds.columns[i].name + ')');
-    let out = [...g.entries()].map(([k, rs]) => ({[ds.columns[gi].name]: k, rows: rs.length, ...Object.fromEntries(cols.map((i, n) => [names[n], round(aggregate(rs, i, i < 0 ? 'count' : a))]))}));
-    const key = String(sort || '-' + names[0]);
-    const by = key.replace(/^-/, '');
+    for (const r of rows) { const k = key(r) || blank; if (!g.has(k)) g.set(k, []); g.get(k).push(r); }
+    const ms = (Array.isArray(measures) ? measures : []).map((m, i) => typeof m === 'string' ? {name: 'measure' + (i + 1), expr: m} : {name: oneLine(m?.name, 80) || 'measure' + (i + 1), expr: String(m?.expr ?? '')}).filter((m) => m.expr).slice(0, 6);
+    ms.forEach((m) => checkMeasures(ds, {measures: [m]}));
+    const cols = ys.length || ms.length ? ys : [-1];
+    const names = [...cols.map((i) => i < 0 ? 'count' : a + '(' + ds.columns[i].name + ')'), ...ms.map((m) => m.name)];
+    let out = [...g.entries()].map(([k, rs]) => ({[ds.columns[gi].name]: k, rows: rs.length, ...Object.fromEntries([...cols.map((i, n) => [names[n], round(aggregate(rs, i, i < 0 ? 'count' : a))]), ...ms.map((m) => [m.name, evalMeasure(m.expr, ds.columns, rs)])])}));
+    const order = String(sort || (ds.columns[gi].type === 'date' ? ds.columns[gi].name : '-' + names[0]));
+    const by = order.replace(/^-/, '');
     const field = names.includes(by) ? by : by === ds.columns[gi].name ? by : names[0];
-    out.sort((p, q) => { const x = p[field], z = q[field]; const c = typeof x === 'number' && typeof z === 'number' ? x - z : String(x).localeCompare(String(z)); return key.startsWith('-') ? -c : c; });
+    out.sort((p, q) => { const x = p[field], z = q[field]; const c = typeof x === 'number' && typeof z === 'number' ? x - z : String(x).localeCompare(String(z)); return order.startsWith('-') ? -c : c; });
     const total = out.length;
     out = out.slice(0, clampInt(limit, 1, 500, 50));
     return {dataset: ds.name, rows: rows.length, groups: total, result: out};
+  }
+  if (Array.isArray(measures) && measures.length) {
+    const ms = measures.map((m, i) => typeof m === 'string' ? {name: 'measure' + (i + 1), expr: m} : {name: oneLine(m?.name, 80) || 'measure' + (i + 1), expr: String(m?.expr ?? '')}).filter((m) => m.expr).slice(0, 6);
+    ms.forEach((m) => checkMeasures(ds, {measures: [m]}));
+    return {dataset: ds.name, rows: rows.length, measures: Object.fromEntries(ms.map((m) => [m.name, evalMeasure(m.expr, ds.columns, rows)]))};
   }
   const cols = ys.length ? ys : ds.columns.map((c, i) => c.type === 'number' ? i : -1).filter((i) => i >= 0);
   const stats = Object.fromEntries(cols.map((i) => [ds.columns[i].name, {count: rows.filter((r) => typeof r[i] === 'number').length, sum: round(aggregate(rows, i, 'sum')), avg: round(aggregate(rows, i, 'avg')), min: round(aggregate(rows, i, 'min')), max: round(aggregate(rows, i, 'max'))}]));
@@ -804,83 +1324,201 @@ function niceTicks(lo, hi, count = 5) {
   return out;
 }
 
-/** A widget's chart result as SVG: the editor on the web, the page and the share link draw this. */
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+/**
+ * A label as people read it: 2024-03 is "Mar 2024", 2024-03-05 "5 Mar 2024", 2024-Q1 "Q1 2024"
+ * (read from the text, so no time zone moves a day). Anything else stays as it is.
+ */
+export function prettyLabel(label, short = false) {
+  const s = String(label ?? '');
+  let m = /^(\d{4})-(\d{2})$/.exec(s);
+  if (m && Number(m[2]) >= 1 && Number(m[2]) <= 12) return MONTHS[Number(m[2]) - 1] + ' ' + (short ? "'" + m[1].slice(2) : m[1]);
+  m = /^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}:\d{2}))?$/.exec(s);
+  if (m && Number(m[2]) >= 1 && Number(m[2]) <= 12) return Number(m[3]) + ' ' + MONTHS[Number(m[2]) - 1] + (m[4] ? ' ' + m[4] : short ? '' : ' ' + m[1]);
+  m = /^(\d{4})-Q([1-4])$/.exec(s);
+  if (m) return 'Q' + m[2] + ' ' + (short ? "'" + m[1].slice(2) : m[1]);
+  return s;
+}
+const KIND_WORD = {bar: 'Bar chart', line: 'Line chart', area: 'Area chart', pie: 'Donut chart', scatter: 'Scatter plot'};
+// Text widths are estimated (no fonts on the server): about 0.6 em a character.
+const textW = (s, size) => String(s).length * size * 0.6;
+const tipAttr = (lines) => ' data-tip="' + esc(lines.filter(Boolean).join('\n')) + '"';
+
+/** What a chart says, for a screen reader: its kind, title and the first values. */
+function ariaOf(r) {
+  const kind = KIND_WORD[r.kind] ?? 'Chart';
+  if (r.kind === 'scatter') return kind + ': ' + (r.title || '') + ', ' + (r.total ?? 0) + ' points.';
+  const s = r.series?.[0];
+  if (!s) return kind + ': ' + (r.title || '');
+  const pairs = (r.labels ?? []).slice(0, 12).map((l, i) => prettyLabel(l) + ' ' + formatNumber(s.values[i], r.format)).join('; ');
+  return kind + ': ' + (r.title || '') + (r.series.length > 1 ? ' (' + r.series.map((x) => x.name).join(', ') + ')' : '') + '. ' + pairs + ((r.labels?.length ?? 0) > 12 ? '; and ' + (r.labels.length - 12) + ' more.' : '.');
+}
+
+const noData = (width, height, label) => svgOpen(width, height, label + ': no data') + '<text x="' + width / 2 + '" y="' + height / 2 + '" text-anchor="middle" font-size="13" fill="currentColor" fill-opacity=".55">No data</text></svg>';
+
+/**
+ * A widget's chart result as SVG: the editor on the web, the page and the share link draw this.
+ * Every mark carries data-tip (its label and value) for the tooltips the editor and the page show;
+ * the SVG's aria-label says what it shows. Text is sized for the width asked, so ask at the size
+ * it is drawn (the editor asks again when a card is resized).
+ */
 export function widgetSvg(r, {width = 600, height = 280, palette = PALETTE} = {}) {
   const pal = palette?.length ? palette : PALETTE;
   if (!r || r.error) return '';
+  const fmt = (v) => formatNumber(v, r.format);
+  const label = ariaOf(r);
   if (r.kind === 'pie') {
     const values = (r.series?.[0]?.values ?? []).map((v) => Math.max(0, v ?? 0));
     const total = values.reduce((a, b) => a + b, 0);
-    if (!total) return svgOpen(width, height, 'Pie chart') + '<text x="' + width / 2 + '" y="' + height / 2 + '" text-anchor="middle" font-size="13" fill="currentColor" fill-opacity=".55">No data</text></svg>';
-    const rad = Math.min(height / 2 - 12, width * 0.24), cx = 16 + rad, cy = height / 2, inner = rad * 0.55;
+    if (!total) return noData(width, height, 'Donut chart');
+    // A narrow chart puts the key under the ring.
+    const stacked = width < 330;
+    const keyRows = stacked ? Math.min(r.labels.length, 6) : Math.max(1, Math.floor((height - 16) / 20));
+    const rad = stacked ? Math.max(30, Math.min(width / 2 - 14, (height - keyRows * 18 - 24) / 2)) : Math.min(height / 2 - 12, width * 0.24);
+    const cx = stacked ? width / 2 : 16 + rad, cy = stacked ? 10 + rad : height / 2, inner = rad * 0.58;
     let angle = -Math.PI / 2;
     const p = (a, rr) => (cx + rr * Math.cos(a)).toFixed(1) + ' ' + (cy + rr * Math.sin(a)).toFixed(1);
     const slices = values.map((v, i) => {
       if (!v) return '';
+      const tip = tipAttr([prettyLabel(r.labels[i]), fmt(v) + ' (' + Math.round((v / total) * 1000) / 10 + '%)']);
       if (v === total) {
         const ring = (rr) => 'M ' + (cx - rr) + ' ' + cy + ' a ' + rr + ' ' + rr + ' 0 1 0 ' + 2 * rr + ' 0 a ' + rr + ' ' + rr + ' 0 1 0 ' + -2 * rr + ' 0 ';
-        return '<path d="' + ring(rad) + ring(inner) + '" fill-rule="evenodd" fill="' + pal[i % pal.length] + '"><title>' + esc(r.labels[i]) + ': ' + esc(formatNumber(v, r.format)) + ' (100%)</title></path>';
+        return '<path d="' + ring(rad) + ring(inner) + '" fill-rule="evenodd" fill="' + pal[i % pal.length] + '"' + tip + '/>';
       }
       const a2 = angle + (v / total) * Math.PI * 2;
       const large = a2 - angle > Math.PI ? 1 : 0;
       const d = 'M ' + p(angle, rad) + ' A ' + rad + ' ' + rad + ' 0 ' + large + ' 1 ' + p(a2, rad) + ' L ' + p(a2, inner) + ' A ' + inner + ' ' + inner + ' 0 ' + large + ' 0 ' + p(angle, inner) + ' Z';
       angle = a2;
-      return '<path d="' + d + '" fill="' + pal[i % pal.length] + '" stroke="#fff" stroke-width="1.5"><title>' + esc(r.labels[i]) + ': ' + esc(formatNumber(v, r.format)) + ' (' + Math.round((v / total) * 100) + '%)</title></path>';
+      return '<path d="' + d + '" fill="' + pal[i % pal.length] + '" style="stroke:var(--vx-card,#fff)" stroke-width="1.5"' + tip + '/>';
     }).join('');
-    const rows = Math.max(1, Math.floor((height - 16) / 20));
-    const keys = r.labels.slice(0, rows).map((l, i) => '<g transform="translate(' + (cx + rad + 24) + ',' + (cy - Math.min(rows, r.labels.length) * 10 + i * 20 + 4) + ')"><rect width="10" height="10" rx="2" fill="' + pal[i % pal.length] + '"/><text x="16" y="9.5" font-size="12" fill="currentColor">' + esc(cut(l, 22)) + ' <tspan fill-opacity=".6">' + Math.round((values[i] / total) * 100) + '%</tspan></text></g>').join('');
-    return svgOpen(width, height, 'Pie chart') + slices + '<text x="' + cx + '" y="' + (cy + 5) + '" text-anchor="middle" font-size="14" font-weight="600" fill="currentColor">' + esc(formatNumber(total, r.format === 'percent' ? 'auto' : r.format)) + '</text>' + keys + '</svg>';
+    const keyX = stacked ? 14 : cx + rad + 24;
+    const keyY0 = stacked ? cy + rad + 16 : cy - Math.min(keyRows, r.labels.length) * 10 + 4;
+    const room = Math.max(6, Math.floor((width - keyX - 60) / 7));
+    const keys = r.labels.slice(0, keyRows).map((l, i) => '<g transform="translate(' + keyX + ',' + (keyY0 + i * (stacked ? 18 : 20)) + ')"' + tipAttr([prettyLabel(l), fmt(values[i]) + ' (' + Math.round((values[i] / total) * 1000) / 10 + '%)']) + '><rect width="10" height="10" rx="2" fill="' + pal[i % pal.length] + '"/><text x="16" y="9.5" font-size="12" fill="currentColor">' + esc(cut(prettyLabel(l), room)) + ' <tspan fill-opacity=".6">' + Math.round((values[i] / total) * 100) + '%</tspan></text></g>').join('');
+    return svgOpen(width, height, label) + slices + '<text x="' + cx + '" y="' + (cy + 5) + '" text-anchor="middle" font-size="' + (rad > 60 ? 15 : 12) + '" font-weight="600" fill="currentColor">' + esc(formatNumber(total, r.format === 'percent' ? 'auto' : r.format)) + '</text>' + keys + '</svg>';
   }
   const legend = (r.series?.length ?? 0) > 1;
-  const top = 10, left = 46, right = width - 12, bottom = height - (legend ? 42 : 24);
+  const legendRows = legend ? Math.ceil(r.series.length / Math.max(1, Math.floor((width - 50) / 124))) : 0;
+  const bottomPad = 24 + legendRows * 18;
   if (r.kind === 'scatter') {
     const pts = r.series.flatMap((s) => s.points);
-    if (!pts.length) return svgOpen(width, height, 'Scatter plot') + '<text x="' + width / 2 + '" y="' + height / 2 + '" text-anchor="middle" font-size="13" fill="currentColor" fill-opacity=".55">No data</text></svg>';
-    const xt = niceTicks(Math.min(...pts.map((q) => q[0])), Math.max(...pts.map((q) => q[0])));
-    const yt = niceTicks(Math.min(...pts.map((q) => q[1])), Math.max(...pts.map((q) => q[1])));
+    if (!pts.length) return noData(width, height, 'Scatter plot');
+    const xt = niceTicks(Math.min(...pts.map((q) => q[0])), Math.max(...pts.map((q) => q[0])), Math.max(2, Math.min(6, Math.floor(width / 90))));
+    const yt = niceTicks(Math.min(...pts.map((q) => q[1])), Math.max(...pts.map((q) => q[1])), Math.max(2, Math.min(5, Math.floor(height / 50))));
+    const left = 10 + Math.max(...yt.map((v) => textW(tick(v), 10))), right = width - 12, top = 10, bottom = height - bottomPad - 12;
     const X = (v) => left + ((v - xt[0]) / (xt.at(-1) - xt[0] || 1)) * (right - left);
     const Y = (v) => bottom - ((v - yt[0]) / (yt.at(-1) - yt[0] || 1)) * (bottom - top);
-    let out = svgOpen(width, height, 'Scatter plot');
-    out += yt.map((v) => '<line x1="' + left + '" x2="' + right + '" y1="' + Y(v).toFixed(1) + '" y2="' + Y(v).toFixed(1) + '" stroke="currentColor" stroke-opacity=".1"/><text x="' + (left - 6) + '" y="' + (Y(v) + 4).toFixed(1) + '" font-size="10" text-anchor="end" fill="currentColor" fill-opacity=".6">' + esc(tick(v)) + '</text>').join('');
-    out += xt.map((v) => '<text x="' + X(v).toFixed(1) + '" y="' + (bottom + 14) + '" font-size="10" text-anchor="middle" fill="currentColor" fill-opacity=".6">' + esc(tick(v)) + '</text>').join('');
-    r.series.forEach((s, k) => { out += s.points.map((q) => '<circle cx="' + X(q[0]).toFixed(1) + '" cy="' + Y(q[1]).toFixed(1) + '" r="3.2" fill="' + pal[k % pal.length] + '" fill-opacity=".75"><title>' + esc(s.name) + ': ' + esc(tick(q[0])) + ', ' + esc(tick(q[1])) + '</title></circle>').join(''); });
-    if (legend) out += r.series.map((s, k) => '<g transform="translate(' + (left + k * 120) + ',' + (height - 10) + ')"><circle cx="5" cy="-4" r="4" fill="' + pal[k % pal.length] + '"/><text x="13" font-size="11" fill="currentColor">' + esc(cut(s.name, 14)) + '</text></g>').join('');
+    let out = svgOpen(width, height, label);
+    out += yt.map((v) => '<line x1="' + left + '" x2="' + right + '" y1="' + Y(v).toFixed(1) + '" y2="' + Y(v).toFixed(1) + '" stroke="currentColor" stroke-opacity=".1"/><text x="' + (left - 6) + '" y="' + (Y(v) + 4).toFixed(1) + '" font-size="10" text-anchor="end" fill="currentColor" fill-opacity=".62">' + esc(tick(v)) + '</text>').join('');
+    out += xt.map((v) => '<text x="' + X(v).toFixed(1) + '" y="' + (bottom + 14) + '" font-size="10" text-anchor="middle" fill="currentColor" fill-opacity=".62">' + esc(tick(v)) + '</text>').join('');
+    if (r.xLabel) out += '<text x="' + right + '" y="' + (bottom + 27) + '" font-size="10" text-anchor="end" fill="currentColor" fill-opacity=".62">' + esc(r.xLabel) + ' →</text>';
+    r.series.forEach((s, k) => { out += s.points.map((q) => '<circle cx="' + X(q[0]).toFixed(1) + '" cy="' + Y(q[1]).toFixed(1) + '" r="3.4" fill="' + pal[k % pal.length] + '" fill-opacity=".75"' + tipAttr([legend ? s.name : '', (r.xLabel || 'x') + ': ' + fmt(q[0]), (r.yLabel || 'y') + ': ' + fmt(q[1])]) + '/>').join(''); });
+    if (legend) out += legendSvg(r.series, pal, left, height, width, 'circle');
     return out + '</svg>';
   }
   const labels = r.labels ?? [];
-  const all = (r.series ?? []).flatMap((s) => s.values).filter((v) => v !== null);
-  if (!labels.length || !all.length) return svgOpen(width, height, 'Chart') + '<text x="' + width / 2 + '" y="' + height / 2 + '" text-anchor="middle" font-size="13" fill="currentColor" fill-opacity=".55">No data</text></svg>';
-  const yt = niceTicks(Math.min(0, ...all), Math.max(0, ...all));
-  const lo = yt[0], hi = yt.at(-1);
-  const Y = (v) => bottom - ((v - lo) / (hi - lo || 1)) * (bottom - top);
   const n = labels.length;
+  const stack = r.stacked && r.series.length > 1;
+  const totals = stack ? labels.map((_l, i) => r.series.reduce((a, s) => a + Math.max(0, s.values[i] ?? 0), 0)) : null;
+  const negs = stack ? labels.map((_l, i) => r.series.reduce((a, s) => a + Math.min(0, s.values[i] ?? 0), 0)) : null;
+  const all = stack ? [...totals, ...negs] : (r.series ?? []).flatMap((s) => s.values).filter((v) => v !== null);
+  if (!n || !all.length) return noData(width, height, KIND_WORD[r.kind] ?? 'Chart');
+  const tipOf = (i) => [prettyLabel(labels[i]), ...r.series.map((s) => (r.series.length > 1 ? s.name + ': ' : '') + fmt(s.values[i])), stack ? 'Total: ' + fmt(totals[i] + negs[i]) : ''];
+  if (r.kind === 'bar' && r.horizontal) {
+    // Horizontal bars: the labels on the left, the value printed at the end of each bar.
+    const k = stack ? 1 : r.series.length;
+    const labelW = Math.min(width * 0.38, 8 + Math.max(...labels.map((l) => textW(prettyLabel(l), 11))));
+    const valueW = 8 + Math.max(...all.map((v) => textW(fmt(v), 10.5)));
+    const left = labelW + 6, right = width - (stack || k > 1 ? 12 : valueW), top = 6, bottom = height - (legend ? bottomPad - 6 : 6);
+    const lo = Math.min(0, ...all), hi = Math.max(0, ...all);
+    const X = (v) => left + ((v - lo) / (hi - lo || 1)) * (right - left);
+    const step = (bottom - top) / n, bh = Math.min(28, step * 0.72) / k;
+    let out = svgOpen(width, height, label) + '<line x1="' + X(0).toFixed(1) + '" x2="' + X(0).toFixed(1) + '" y1="' + top + '" y2="' + bottom + '" stroke="currentColor" stroke-opacity=".3"/>';
+    labels.forEach((l, i) => {
+      const y0 = top + step * i + (step - bh * k) / 2;
+      out += '<text x="' + (left - 8) + '" y="' + (y0 + bh * k / 2 + 4).toFixed(1) + '" font-size="11" text-anchor="end" fill="currentColor" fill-opacity=".75">' + esc(cut(prettyLabel(l), Math.max(4, Math.floor(labelW / 6.6)))) + '</text>';
+      let acc = 0, accNeg = 0;
+      r.series.forEach((s, j) => {
+        const v = s.values[i]; if (v === null) return;
+        let a, b;
+        if (stack) { if (v >= 0) { a = acc; b = acc + v; acc = b; } else { a = accNeg + v; b = accNeg; accNeg = a; } } else { a = Math.min(0, v); b = Math.max(0, v); }
+        const y = stack ? y0 : y0 + bh * j;
+        out += '<rect x="' + X(a).toFixed(1) + '" y="' + y.toFixed(1) + '" width="' + Math.max(1, X(b) - X(a)).toFixed(1) + '" height="' + Math.max(1, bh - 1.5).toFixed(1) + '" rx="2" fill="' + pal[j % pal.length] + '"' + tipAttr(tipOf(i)) + '/>';
+        if (!stack && k === 1) out += '<text x="' + (X(b) + 5).toFixed(1) + '" y="' + (y + bh / 2 + 3.5).toFixed(1) + '" font-size="10.5" fill="currentColor" fill-opacity=".75">' + esc(fmt(v)) + '</text>';
+      });
+    });
+    if (legend) out += legendSvg(r.series, pal, left, height, width, 'rect');
+    return out + '</svg>';
+  }
+  const yt = niceTicks(Math.min(0, ...all), Math.max(0, ...all), Math.max(2, Math.min(5, Math.floor(height / 45))));
+  const lo = yt[0], hi = yt.at(-1);
+  const left = 10 + Math.max(...yt.map((v) => textW(tick(v), 10))), right = width - 12, top = 12, bottom = height - bottomPad;
+  const Y = (v) => bottom - ((v - lo) / (hi - lo || 1)) * (bottom - top);
   const step = (right - left) / n;
-  let out = svgOpen(width, height, 'Chart');
-  out += yt.map((v) => '<line x1="' + left + '" x2="' + right + '" y1="' + Y(v).toFixed(1) + '" y2="' + Y(v).toFixed(1) + '" stroke="currentColor" stroke-opacity="' + (v === 0 ? '.3' : '.1') + '"/><text x="' + (left - 6) + '" y="' + (Y(v) + 4).toFixed(1) + '" font-size="10" text-anchor="end" fill="currentColor" fill-opacity=".6">' + esc(tick(v)) + '</text>').join('');
-  const room = Math.max(1, Math.floor((right - left) / 70));
-  const every = Math.ceil(n / room);
-  out += labels.map((l, i) => i % every ? '' : '<text x="' + (left + step * (i + 0.5)).toFixed(1) + '" y="' + (bottom + 14) + '" font-size="10" text-anchor="middle" fill="currentColor" fill-opacity=".65">' + esc(cut(l, Math.max(6, Math.floor(step * every / 6.5)))) + '</text>').join('');
+  let out = svgOpen(width, height, label);
+  out += yt.map((v) => '<line x1="' + left + '" x2="' + right + '" y1="' + Y(v).toFixed(1) + '" y2="' + Y(v).toFixed(1) + '" stroke="currentColor" stroke-opacity="' + (v === 0 ? '.3' : '.1') + '"/><text x="' + (left - 6) + '" y="' + (Y(v) + 4).toFixed(1) + '" font-size="10" text-anchor="end" fill="currentColor" fill-opacity=".62">' + esc(tick(v)) + '</text>').join('');
+  // X labels: as many as fit without touching, the first and last kept inside the chart.
+  const shortLabels = labels.map((l) => prettyLabel(l, true));
+  const widest = Math.min(90, Math.max(...shortLabels.map((l) => textW(l, 10))) + 10);
+  const every = Math.max(1, Math.ceil(widest / step));
+  out += shortLabels.map((l, i) => {
+    if (i % every) return '';
+    const x = left + step * (i + 0.5);
+    const anchor = x - widest / 2 < left - 8 ? 'start' : x + widest / 2 > width ? 'end' : 'middle';
+    return '<text x="' + (anchor === 'start' ? Math.max(2, x - step / 2) : anchor === 'end' ? Math.min(width - 2, x + step / 2) : x).toFixed(1) + '" y="' + (bottom + 14) + '" font-size="10" text-anchor="' + anchor + '" fill="currentColor" fill-opacity=".65">' + esc(cut(l, Math.max(4, Math.floor(step * every / 6.2)))) + '</text>';
+  }).join('');
   if (r.kind === 'bar') {
-    const k = r.series.length;
+    const k = stack ? 1 : r.series.length;
     const bw = (step * 0.74) / k;
-    r.series.forEach((s, j) => { s.values.forEach((v, i) => { if (v === null) return; const x = left + step * i + step * 0.13 + bw * j; const y0 = Y(Math.max(0, v)), y1 = Y(Math.min(0, v)); out += '<rect x="' + x.toFixed(1) + '" y="' + y0.toFixed(1) + '" width="' + Math.max(1, bw - 1.5).toFixed(1) + '" height="' + Math.max(0.5, y1 - y0).toFixed(1) + '" rx="2" fill="' + pal[j % pal.length] + '"><title>' + esc((k > 1 ? s.name + ', ' : '') + labels[i]) + ': ' + esc(formatNumber(v, r.format)) + '</title></rect>'; }); });
+    const printValues = !stack && k === 1 && n <= 16 && bw >= textW(fmt(Math.max(...all.map(Math.abs))), 9.5) + 2;
+    labels.forEach((_l, i) => {
+      let acc = 0, accNeg = 0;
+      r.series.forEach((s, j) => {
+        const v = s.values[i]; if (v === null) return;
+        let a, b;
+        if (stack) { if (v >= 0) { a = acc; b = acc + v; acc = b; } else { a = accNeg + v; b = accNeg; accNeg = a; } } else { a = Math.min(0, v); b = Math.max(0, v); }
+        const x = left + step * i + step * 0.13 + (stack ? 0 : bw * j);
+        out += '<rect x="' + x.toFixed(1) + '" y="' + Y(b).toFixed(1) + '" width="' + Math.max(1, bw - 1.5).toFixed(1) + '" height="' + Math.max(0.5, Y(a) - Y(b)).toFixed(1) + '" rx="2" fill="' + pal[j % pal.length] + '"' + tipAttr(tipOf(i)) + '/>';
+        if (printValues) out += '<text x="' + (x + bw / 2).toFixed(1) + '" y="' + (v >= 0 ? Y(b) - 4 : Y(a) + 11).toFixed(1) + '" font-size="9.5" text-anchor="middle" fill="currentColor" fill-opacity=".7">' + esc(fmt(v)) + '</text>';
+      });
+    });
   } else {
+    const accs = labels.map(() => 0);
     r.series.forEach((s, j) => {
       const c = pal[j % pal.length];
-      const pts = s.values.map((v, i) => v === null ? null : [left + step * (i + 0.5), Y(v)]).filter(Boolean);
+      const base = stack ? accs.slice() : null;
+      const pts = s.values.map((v, i) => { if (v === null) return null; const top2 = stack ? (accs[i] += Math.max(0, v)) : v; return [left + step * (i + 0.5), Y(top2), stack ? Y(base[i]) : Y(Math.max(lo, 0))]; }).filter(Boolean);
       if (!pts.length) return;
       const line = pts.map((q) => q[0].toFixed(1) + ',' + q[1].toFixed(1)).join(' ');
-      if (r.kind === 'area') out += '<polygon points="' + pts[0][0].toFixed(1) + ',' + Y(Math.max(lo, 0)).toFixed(1) + ' ' + line + ' ' + pts.at(-1)[0].toFixed(1) + ',' + Y(Math.max(lo, 0)).toFixed(1) + '" fill="' + c + '" fill-opacity=".16"/>';
+      if (r.kind === 'area') out += '<polygon points="' + line + ' ' + pts.slice().reverse().map((q) => q[0].toFixed(1) + ',' + q[2].toFixed(1)).join(' ') + '" fill="' + c + '" fill-opacity="' + (stack ? '.55' : '.16') + '"/>';
       out += '<polyline points="' + line + '" fill="none" stroke="' + c + '" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>';
-      if (n <= 60) out += s.values.map((v, i) => v === null ? '' : '<circle cx="' + (left + step * (i + 0.5)).toFixed(1) + '" cy="' + Y(v).toFixed(1) + '" r="' + (n <= 24 ? 3 : 2) + '" fill="' + c + '"><title>' + esc((r.series.length > 1 ? s.name + ', ' : '') + labels[i]) + ': ' + esc(formatNumber(v, r.format)) + '</title></circle>').join('');
+      if (n <= 40) out += pts.map((q) => '<circle cx="' + q[0].toFixed(1) + '" cy="' + q[1].toFixed(1) + '" r="' + (n <= 24 ? 3 : 2) + '" fill="' + c + '"/>').join('');
     });
+    // One hit column per x, so a pointer anywhere above a date reads every series there.
+    out += labels.map((_l, i) => '<rect class="vx-hit" x="' + (left + step * i).toFixed(1) + '" y="' + top + '" width="' + step.toFixed(1) + '" height="' + (bottom - top) + '" fill="transparent"' + tipAttr(tipOf(i)) + '/>').join('');
   }
-  if (legend) out += r.series.map((s, k) => '<g transform="translate(' + (left + k * 124) + ',' + (height - 10) + ')"><rect y="-9" width="10" height="10" rx="2" fill="' + pal[k % pal.length] + '"/><text x="15" font-size="11" fill="currentColor">' + esc(cut(s.name, 16)) + '</text></g>').join('');
+  if (legend) out += legendSvg(r.series, pal, left, height, width, 'rect');
   return out + '</svg>';
 }
 
-/** The SVG of each chart widget, sized by its grid cell. */
-export const svgsOf = (data, results, palette = paletteOf(data.theme)) => Object.fromEntries(data.widgets.filter((w) => CHART_KINDS.includes(w.kind)).map((w) => [w.id, widgetSvg(results[w.id], {width: 300 * w.w, height: Math.max(170, 150 * w.h + 10), palette})]));
+/** The series key under a chart, wrapped onto as many lines as it needs. */
+function legendSvg(series, pal, left, height, width, mark) {
+  const per = Math.max(1, Math.floor((width - left) / 124));
+  const rows = Math.ceil(series.length / per);
+  return series.map((s, k) => {
+    const x = left + (k % per) * 124, y = height - 8 - (rows - 1 - Math.floor(k / per)) * 18;
+    return '<g transform="translate(' + x + ',' + y + ')">' + (mark === 'circle' ? '<circle cx="5" cy="-4" r="4" fill="' + pal[k % pal.length] + '"/>' : '<rect y="-9" width="10" height="10" rx="2" fill="' + pal[k % pal.length] + '"/>') + '<text x="15" font-size="11" fill="currentColor">' + esc(cut(prettyLabel(s.name), 16)) + '</text></g>';
+  }).join('');
+}
+
+/** The size a chart is drawn at for a card w columns wide and h rows tall (the page and the first paint). */
+export const chartSize = (w) => ({width: 300 * w.w, height: Math.max(170, 150 * w.h + 10)});
+/** The SVG of each chart widget, sized by its grid cell (or by sizes: {widgetId: [width, height]}). */
+export const svgsOf = (data, results, palette = paletteOf(data.theme), sizes = null) => Object.fromEntries(data.widgets.filter((w) => CHART_KINDS.includes(w.kind)).map((w) => {
+  const want = sizes?.[w.id];
+  const size = Array.isArray(want) ? {width: clampInt(want[0], 160, 2400, 600), height: clampInt(want[1], 120, 1600, 280)} : chartSize(w);
+  return [w.id, widgetSvg(results[w.id], {...size, palette})];
+}));
 const CHART_KINDS = ['bar', 'line', 'area', 'pie', 'scatter'];
 
 /**
@@ -896,37 +1534,67 @@ export function paletteOf(theme) {
   return [...new Set([...mine, ...PALETTE])].slice(0, 8);
 }
 
-const PAGE_CSS = ':root{color-scheme:light dark}body{margin:0;padding:36px clamp(14px,4vw,48px) 60px;font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;color:#1f1f1f;background:#f6f5f2}'
-  + 'h1{font:500 28px/1.2 ui-serif,Georgia,serif;margin:0 0 6px}.meta{color:#6b6b6b;font-size:12.5px;margin-bottom:16px}.chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:16px}.chip{border:1px solid #dcdad3;border-radius:999px;padding:3px 10px;font-size:12px;background:#fff}'
-  + '.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}.card{background:#fff;border:1px solid #e4e2dc;border-radius:12px;padding:12px 14px;overflow:hidden;min-width:0}.card h2{font-size:13px;font-weight:600;margin:0 0 8px;color:#3a3a3a}'
-  + '.kpi{font:600 32px/1.1 -apple-system,sans-serif;letter-spacing:-.5px}.sub{font-size:12px;color:#6b6b6b;margin-top:4px}.up{color:#2f9e6e}.down{color:#c0392b}svg{width:100%;height:auto;display:block;color:#1f1f1f}.err{color:#c0392b;font-size:12.5px}'
-  + 'table{border-collapse:collapse;width:100%;font-size:12.5px}th,td{text-align:left;padding:5px 8px;border-bottom:1px solid #eceae4;white-space:nowrap}th{font-weight:600;color:#555}td.n{text-align:right;font-variant-numeric:tabular-nums}.tw{overflow:auto;max-height:420px}'
-  + '.text p{margin:.3em 0}.text h1,.text h2,.text h3{font-family:ui-serif,Georgia,serif;font-weight:500;margin:.4em 0}'
-  + '@media (max-width:820px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.card{grid-column:span 2!important}.card.k{grid-column:span 1!important}}'
-  + '@media (prefers-color-scheme:dark){body{background:#1a1a1a;color:#e6e6e6}.card,.chip{background:#232323;border-color:#363636}.card h2{color:#ccc}svg{color:#e6e6e6}th,td{border-color:#333}th{color:#bbb}}';
+const PAGE_CSS = ':root{color-scheme:light dark;--bg:#f6f5f2;--card:#fff;--fg:#1f1f1f;--muted:#6b6b6b;--line:#e4e2dc;--good:#1f7a4d;--bad:#b3261e;--tipbg:#1f1f1f;--tipfg:#fff}'
+  + '@media (prefers-color-scheme:dark){:root{--bg:#1a1a1a;--card:#232323;--fg:#e6e6e6;--muted:#a3a3a3;--line:#363636;--good:#5cc48c;--bad:#f07b72;--tipbg:#f2f2f2;--tipfg:#1a1a1a}}'
+  + 'body{margin:0;padding:36px clamp(14px,4vw,48px) 60px;font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;color:var(--fg);background:var(--bg)}'
+  + 'h1{font:500 28px/1.2 ui-serif,Georgia,serif;margin:0 0 6px}.meta{color:var(--muted);font-size:12.5px;margin-bottom:10px}.summary{font-size:15.5px;line-height:1.5;margin:0 0 16px;max-width:880px}.summary p{margin:0}'
+  + '.chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:16px}.chip{border:1px solid var(--line);border-radius:999px;padding:3px 10px;font-size:12px;background:var(--card)}'
+  + '.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;overflow:hidden;min-width:0;container-type:inline-size;display:flex;flex-direction:column}.card h2{font-size:13px;font-weight:600;margin:0 0 8px;opacity:.85}'
+  + '.kpi{font:600 32px/1.1 -apple-system,BlinkMacSystemFont,sans-serif;letter-spacing:-.5px;font-variant-numeric:tabular-nums}.sub{font-size:12px;color:var(--muted);margin-top:4px}.chg{font-size:12.5px;font-weight:600;margin-top:4px}.chg span{font-weight:400;color:var(--muted)}.good{color:var(--good)}.bad{color:var(--bad)}'
+  + '.spark{display:block;width:100%;height:30px;margin-top:6px}.bar{height:6px;border-radius:3px;background:var(--line);margin-top:6px;overflow:hidden}.bar i{display:block;height:100%;background:var(--accent,#3b6fd8)}'
+  + 'svg{width:100%;height:auto;display:block;color:var(--fg);--vx-card:var(--card)}.err{color:var(--bad);font-size:12.5px}.note{font-size:12px;color:var(--muted);margin-top:6px}'
+  + '.src{font-size:11.5px;color:var(--muted);margin-top:auto;padding-top:8px}.src a{color:inherit}'
+  + '.sv-n{display:none}@container (max-width:520px){.sv-w{display:none}.sv-n{display:block}}'
+  + 'table{border-collapse:collapse;width:100%;font-size:12.5px}th,td{text-align:left;padding:5px 8px;border-bottom:1px solid var(--line);white-space:nowrap}th{font-weight:600;opacity:.8}td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}.tw{overflow:auto;max-height:420px}'
+  + '.text p{margin:.3em 0}.text h1,.text h2,.text h3{font-family:ui-serif,Georgia,serif;font-weight:500;margin:.4em 0}.vx-live{font-weight:600;font-variant-numeric:tabular-nums;border-bottom:1px dotted currentColor}'
+  + '.sources{margin-top:28px;font-size:12.5px;color:var(--muted)}.sources summary{cursor:pointer;font-weight:600;color:var(--fg)}.sources ul{list-style:none;padding:0;margin:8px 0 0}.sources li{padding:8px 0;border-top:1px solid var(--line)}.sources b{color:var(--fg)}.sources .kind{display:inline-block;border:1px solid var(--line);border-radius:999px;padding:0 7px;margin-left:6px;font-size:11px}.sources .stale{color:var(--bad)}'
+  + '[data-tip]{cursor:default}rect[data-tip]:not(.vx-hit):hover,path[data-tip]:hover,circle[data-tip]:hover{opacity:.82}.vx-hit:hover{fill:currentColor;fill-opacity:.06}'
+  + '.vx-tip{position:fixed;z-index:9;pointer-events:none;max-width:260px;padding:6px 9px;border-radius:7px;background:var(--tipbg);color:var(--tipfg);font-size:12px;line-height:1.4;white-space:pre-line;box-shadow:0 4px 14px rgba(0,0,0,.2);opacity:0;transition:opacity .08s}'
+  + '@media (max-width:820px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.card{grid-column:span 2!important}.card.k{grid-column:span 1!important}}@media (max-width:440px){.card.k{grid-column:span 2!important}body{padding:20px 12px 40px}}'
+  + '@media print{:root{--bg:#fff;--card:#fff}body{padding:0}.card,figure,.box{break-inside:avoid}.vx-tip{display:none}.sv-n{display:none!important}.sv-w{display:block!important}.sources[open] summary{display:none}}';
 
-/** A widget's body as static HTML (page, share link). */
+// A KPI's small trend line, drawn as the page's own SVG.
+function sparkSvg(values, color) {
+  const v = (values || []).map((x) => (typeof x === 'number' ? x : 0));
+  if (v.length < 2) return '';
+  const lo = Math.min(...v), hi = Math.max(...v), span = hi - lo || 1;
+  const pts = v.map((x, i) => (i / (v.length - 1) * 100).toFixed(1) + ',' + (28 - (x - lo) / span * 24 - 2).toFixed(1)).join(' ');
+  return '<svg class="spark" viewBox="0 0 100 30" preserveAspectRatio="none" aria-hidden="true"><polyline points="' + pts + '" fill="none" stroke="' + esc(color) + '" stroke-width="1.6" vector-effect="non-scaling-stroke"/></svg>';
+}
+
+/** A KPI's change line: "+13.3% Mar 2024 vs Feb 2024", coloured by whether the change is good. */
+export function changeText(r) {
+  if (typeof r?.change !== 'number') return '';
+  return (r.change >= 0 ? '▲ +' : '▼ ') + Math.round(r.change * 1000) / 10 + '%';
+}
+const periodText = (r) => r.vs ? prettyLabel(r.period) + ' vs ' + prettyLabel(r.vs) : '';
+
+/** A widget's body as static HTML (page, share link). Charts come as a wide and a narrow SVG. */
 export function widgetHtml(w, r, {width, height, palette} = {}) {
   if (!r) return '';
   if (r.error) return '<div class="err">' + esc(r.error) + '</div>';
   if (r.kind === 'text') return '<div class="text">' + r.html + '</div>';
   if (r.kind === 'kpi') {
-    const ch = typeof r.change === 'number' ? ' <span class="' + (r.change >= 0 ? 'up' : 'down') + '">' + (r.change >= 0 ? '+' : '') + Math.round(r.change * 1000) / 10 + '%</span>' : '';
-    return '<div class="kpi">' + esc(r.display) + '</div><div class="sub">' + esc(r.label) + ch + '</div>';
+    const ch = changeText(r) ? '<div class="chg ' + (r.good ? 'good' : 'bad') + '">' + esc(changeText(r)) + ' <span>' + esc(periodText(r)) + '</span></div>' : '';
+    const tg = typeof r.target === 'number' ? '<div class="sub">Target ' + esc(r.targetDisplay) + (typeof r.progress === 'number' ? ' · ' + Math.round(r.progress * 100) + '%' : '') + '</div><div class="bar"><i style="width:' + Math.max(0, Math.min(100, Math.round((r.progress ?? 0) * 100))) + '%"></i></div>' : '';
+    return '<div class="kpi" data-source="' + esc(r.src ?? '') + '">' + esc(r.display) + '</div><div class="sub">' + esc(r.label) + (r.period && !r.vs ? ' · ' + esc(prettyLabel(r.period)) : '') + '</div>' + ch + tg + sparkSvg(r.spark, (palette ?? PALETTE)[0]);
   }
   if (r.kind === 'table') {
     const rows = r.rows.slice(0, 200);
-    return '<div class="tw"><table><thead><tr>' + r.columns.map((c) => '<th>' + esc(c.name) + '</th>').join('') + '</tr></thead><tbody>'
-      + rows.map((row) => '<tr>' + row.map((v, i) => r.columns[i].type === 'number' ? '<td class="n">' + esc(formatNumber(v, i === 0 ? 'auto' : r.format)) + '</td>' : '<td>' + esc(v ?? '') + '</td>').join('') + '</tr>').join('')
+    return '<div class="tw"><table data-source="' + esc(r.src ?? '') + '"><thead><tr>' + r.columns.map((c) => '<th' + (c.type === 'number' ? ' class="n"' : '') + '>' + esc(c.name) + '</th>').join('') + '</tr></thead><tbody>'
+      + rows.map((row) => '<tr>' + row.map((v, i) => r.columns[i].type === 'number' ? '<td class="n">' + esc(formatNumber(v, i === 0 ? 'auto' : r.format)) + '</td>' : '<td>' + esc(r.columns[i].type === 'date' ? prettyLabel(v ?? '') : v ?? '') + '</td>').join('') + '</tr>').join('')
       + '</tbody></table></div>' + (r.total > rows.length ? '<div class="sub">' + rows.length + ' of ' + r.total + ' rows</div>' : '');
   }
-  return widgetSvg(r, {width: width ?? 300 * w.w, height: height ?? Math.max(170, 150 * w.h + 10), palette});
+  const size = {width: width ?? chartSize(w).width, height: height ?? chartSize(w).height};
+  const wide = widgetSvg(r, {...size, palette});
+  if (width || size.width <= 420) return wide;
+  // The page narrows on a phone or beside a chat: a second drawing at that width keeps text legible.
+  return '<div class="sv-w">' + wide + '</div><div class="sv-n">' + widgetSvg(r, {width: 400, height: Math.max(220, Math.round(size.height * 0.85)), palette}) + '</div>';
 }
 
 const LAYOUT_CSS = {
   analysis: '.doc{max-width:760px;margin:0 auto}.doc>.text{font-size:16px;line-height:1.65}.sec{margin:34px 0}.sec h2{font:500 22px/1.25 ui-serif,Georgia,serif;margin:0 0 8px}.sec .text{font-size:15.5px;line-height:1.65}'
-    + '.fig{margin:18px 0;background:#fff;border:1px solid #e4e2dc;border-radius:12px;padding:12px 14px}.fig figcaption{font-size:13px;font-weight:600;color:#3a3a3a;margin-bottom:8px}'
-    + '@media (prefers-color-scheme:dark){.fig{background:#232323;border-color:#363636}.fig figcaption{color:#ccc}}',
+    + '.fig{margin:18px 0;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;container-type:inline-size}.fig figcaption{font-size:13px;font-weight:600;opacity:.85;margin-bottom:8px}',
   scrolly: 'body{padding:0}.hero{max-width:760px;margin:0 auto;padding:56px 20px 24px}.hero .text{font-size:16px;line-height:1.65}'
     + '.scrolly{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);gap:36px;max-width:1240px;margin:0 auto;padding:0 20px 30vh}'
     + '.step{min-height:85vh;display:flex;align-items:center}.box{flex:1;min-width:0;background:#fff;border:1px solid #e4e2dc;border-radius:12px;padding:18px 20px;opacity:.45;transition:opacity .3s;box-shadow:0 4px 18px rgba(0,0,0,.05)}.step.on .box{opacity:1}'
@@ -953,28 +1621,83 @@ function themeCss(theme) {
   return css;
 }
 const pageHead = (title, css) => '<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' + esc(title) + '</title><style>' + css + '</style></head><body>';
-const whenOf = (date) => date ? new Date(date).toLocaleDateString('en-GB', {day: 'numeric', month: 'short', year: 'numeric'}) : '';
-const metaLine = (data, date) => [whenOf(date), data.datasets.map((d) => d.name + ' (' + d.rows.length + ' rows)').join(', ')].filter(Boolean).map(esc).join(' \u00b7 ');
+const whenOf = (date) => date ? new Date(date).toLocaleDateString('en-GB', {day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC'}) : '';
+const whenAt = (date) => date ? new Date(date).toLocaleString('en-GB', {day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'UTC'}) + ' UTC' : '';
+const metaLine = (data, date) => [date ? 'Version of ' + whenOf(date) : '', data.datasets.length ? data.datasets.length + (data.datasets.length > 1 ? ' sources' : ' source') : ''].filter(Boolean).map(esc).join(' · ');
 
-/** A widget as a figure of a long-form page, with its title as the caption. */
-function figureHtml(w, r, palette, cls = 'fig', extra = '') {
-  if (!w || !r) return '';
-  return '<figure class="' + cls + '"' + extra + '>' + (r.title ? '<figcaption>' + esc(r.title) + '</figcaption>' : '') + widgetHtml(w, r, {width: 720, height: 340, palette}) + '</figure>';
+/** Where a dataset comes from, in a few words: "Live from github (list_issues)", "File sales.csv". */
+export function sourceWords(ds) {
+  const s = ds?.source;
+  if (!s) return 'Source not given';
+  if (s.kind === 'connector') return 'Live from ' + s.connector + ' (' + s.tool + ')';
+  if (s.kind === 'file') return 'File' + (s.file ? ' ' + s.file : '');
+  if (s.kind === 'paste') return 'Pasted';
+  if (s.kind === 'agent') return 'Gathered by ' + AGENT_NAME + (s.note ? ': ' + s.note : '');
+  return 'Sample data' + (s.note ? ': ' + s.note : '');
+}
+const updatedWords = (ds) => ds.updated ? 'updated ' + whenAt(ds.updated.at) + ' by ' + ({person: 'you', agent: AGENT_NAME, refresh: 'a refresh'}[ds.updated.by] ?? 'you') : '';
+
+/** The line under a card: its dataset and freshness, the computation in its title. */
+function srcLine(data, r) {
+  const ds = data.datasets.find((d) => d.id === r?.src);
+  if (!ds) return '';
+  return '<div class="src" title="' + esc(r.how || '') + '">' + esc(ds.name + (ds.source?.kind === 'sample' ? ' (sample)' : '') + (ds.updated ? ' · ' + whenOf(ds.updated.at) : '')) + (isStale(ds) ? ' · <span class="bad">stale</span>' : '') + '</div>';
 }
 
-/** The data as a page of its own, in its layout (dashboard when none was chosen). */
-export function dataPage(data, {title = 'Untitled dashboard', date = ''} = {}) {
+/** The Sources list at the foot of a page: every dataset, where it comes from, its freshness. */
+export function sourcesHtml(data) {
+  if (!data.datasets.length) return '';
+  const item = (ds) => '<li id="src-' + esc(ds.id) + '"><b>' + esc(ds.name) + '</b><span class="kind">' + esc(SOURCE_NAMES[ds.source?.kind] ?? 'Not given') + '</span>'
+    + '<div>' + esc([sourceWords(ds), ds.rows.length + ' rows', updatedWords(ds)].filter(Boolean).join(' · ')) + (isStale(ds) ? ' · <span class="stale">stale</span>' : '') + '</div>'
+    + (ds.description ? '<div>' + esc(ds.description) + '</div>' : '') + (ds.calcs?.length ? '<div>Calculated: ' + ds.calcs.map((c) => esc(c.name + ' = ' + c.expr)).join('; ') + '</div>' : '')
+    + (ds.link ? '<div><a href="' + esc(ds.link) + '" target="_blank" rel="noopener noreferrer">Open the source</a></div>' : '') + '</li>';
+  return '<details class="sources" id="sources"><summary>Sources (' + data.datasets.length + ')</summary><ul>' + data.datasets.map(item).join('') + '</ul></details>';
+}
+
+// The page's tooltips (every chart mark has data-tip), and #print opens the print dialog.
+const PAGE_SCRIPT = '<script>(function(){var t=document.createElement("div");t.className="vx-tip";t.setAttribute("role","tooltip");document.body.appendChild(t);'
+  + 'function show(e){var el=e.target&&e.target.closest?e.target.closest("[data-tip]"):null;if(!el){t.style.opacity=0;return;}t.textContent=el.getAttribute("data-tip");t.style.opacity=1;'
+  + 'var w=t.offsetWidth,h=t.offsetHeight,x=e.clientX+14,y=e.clientY+14;if(x+w>innerWidth-6)x=e.clientX-w-14;if(y+h>innerHeight-6)y=e.clientY-h-14;t.style.left=Math.max(6,x)+"px";t.style.top=Math.max(6,y)+"px";}'
+  + 'document.addEventListener("pointermove",show);document.addEventListener("pointerdown",show);document.addEventListener("scroll",function(){t.style.opacity=0},true);'
+  + 'addEventListener("beforeprint",function(){var s=document.getElementById("sources");if(s)s.open=true;});'
+  + 'if(location.hash==="#print")setTimeout(function(){print()},400);})();</script>';
+
+/** A widget as a figure of a long-form page, with its title as the caption. */
+function figureHtml(data, w, r, palette, cls = 'fig', extra = '') {
+  if (!w || !r) return '';
+  return '<figure class="' + cls + '" id="w-' + esc(w.id) + '"' + extra + '>' + (r.title ? '<figcaption>' + esc(r.title) + '</figcaption>' : '') + widgetHtml(w, r, {width: 720, height: 340, palette}) + (r.note ? '<div class="note">' + esc(r.note) + '</div>' : '') + srcLine(data, r) + '</figure>';
+}
+const live = (md, data, results) => liveText(textHtml(md), data, results);
+
+/** A dashboard card: title, body, note and source line, with an id so a link can name it (#w-<id>). */
+function cardHtml(data, w, r, palette, part = false) {
+  return '<section class="card' + (w.kind === 'kpi' ? ' k' : '') + '" id="w-' + esc(w.id) + '" style="grid-column:span ' + (part ? 4 : w.w) + '">' + (r?.title ? '<h2>' + esc(r.title) + '</h2>' : '') + widgetHtml(w, r, {palette}) + (r?.note ? '<div class="note">' + esc(r.note) + '</div>' : '') + (w.kind === 'text' ? '' : srcLine(data, r)) + '</section>';
+}
+
+/**
+ * The data as a page of its own, in its layout (dashboard when none was chosen). part: one
+ * widget's id, for a page of that widget alone (a link or an embed of one chart).
+ */
+export function dataPage(data, {title = 'Untitled dashboard', date = '', part = ''} = {}) {
   const results = computeAll(data);
   const palette = paletteOf(data.theme);
   const layout = data.layout || 'dashboard';
   const byId = new Map(data.widgets.map((w) => [w.id, w]));
+  if (part) {
+    const w = byId.get(part);
+    if (!w) return null;
+    return pageHead((results[w.id]?.title || title) + ' · ' + title, PAGE_CSS + themeCss(data.theme) + 'body{padding:12px}.grid{grid-template-columns:1fr}.card{grid-column:span 1!important}')
+      + '<div class="grid">' + cardHtml(data, w, results[w.id], palette, true) + '</div>' + PAGE_SCRIPT + '</body></html>';
+  }
   const css = PAGE_CSS + (LAYOUT_CSS[layout] ?? '') + themeCss(data.theme);
+  const summary = data.summary ? '<div class="summary">' + live(data.summary, data, results) + '</div>' : '';
+  const foot = sourcesHtml(data) + PAGE_SCRIPT;
   if (layout === 'analysis') {
     const sections = data.sections.length ? data.sections : [{heading: '', text: '', widgets: data.widgets.map((w) => w.id)}];
-    const body = sections.map((sec) => '<section class="sec">' + (sec.heading ? '<h2>' + esc(sec.heading) + '</h2>' : '') + (sec.text ? '<div class="text">' + textHtml(sec.text) + '</div>' : '')
-      + sec.widgets.map((id) => figureHtml(byId.get(id), results[id], palette)).join('') + '</section>').join('');
-    return pageHead(title, css) + '<article class="doc"><h1>' + esc(title) + '</h1><div class="meta">' + metaLine(data, date) + '</div>'
-      + (data.intro ? '<div class="text">' + textHtml(data.intro) + '</div>' : '') + body + '</article></body></html>';
+    const body = sections.map((sec) => '<section class="sec">' + (sec.heading ? '<h2>' + esc(sec.heading) + '</h2>' : '') + (sec.text ? '<div class="text">' + live(sec.text, data, results) + '</div>' : '')
+      + sec.widgets.map((id) => figureHtml(data, byId.get(id), results[id], palette)).join('') + '</section>').join('');
+    return pageHead(title, css) + '<article class="doc"><h1>' + esc(title) + '</h1><div class="meta">' + metaLine(data, date) + '</div>' + summary
+      + (data.intro ? '<div class="text">' + live(data.intro, data, results) + '</div>' : '') + body + foot + '</article></body></html>';
   }
   if (layout === 'scrolly') {
     // Each step shows its chart, or the last chart before it; the inline script switches the
@@ -983,30 +1706,32 @@ export function dataPage(data, {title = 'Untitled dashboard', date = ''} = {}) {
     const steps = data.steps.map((st) => { if (st.widget) current = st.widget; return {...st, shown: current}; });
     const shownIds = [...new Set(steps.map((st) => st.shown).filter(Boolean))];
     const first = shownIds[0] ?? '';
-    const figs = shownIds.map((id) => figureHtml(byId.get(id), results[id], palette, 'sfig' + (id === first ? ' on' : ''), ' data-w="' + esc(id) + '"')).join('');
-    const stepsHtml = steps.map((st, i) => '<section class="step' + (i === 0 ? ' on' : '') + '" data-w="' + esc(st.shown) + '"><div class="box">' + (st.heading ? '<h2>' + esc(st.heading) + '</h2>' : '') + (st.text ? '<div class="text">' + textHtml(st.text) + '</div>' : '')
-      + (st.widget ? '<div class="inline">' + figureHtml(byId.get(st.widget), results[st.widget], palette, 'fig') + '</div>' : '') + '</div></section>').join('');
+    const figs = shownIds.map((id) => figureHtml(data, byId.get(id), results[id], palette, 'sfig' + (id === first ? ' on' : ''), ' data-w="' + esc(id) + '"').replace(' id="w-', ' data-id="w-')).join('');
+    const stepsHtml = steps.map((st, i) => '<section class="step' + (i === 0 ? ' on' : '') + '" data-w="' + esc(st.shown) + '"><div class="box">' + (st.heading ? '<h2>' + esc(st.heading) + '</h2>' : '') + (st.text ? '<div class="text">' + live(st.text, data, results) + '</div>' : '')
+      + (st.widget ? '<div class="inline">' + figureHtml(data, byId.get(st.widget), results[st.widget], palette, 'fig') + '</div>' : '') + '</div></section>').join('');
     const script = '<script>(function(){var steps=document.querySelectorAll(".step"),figs=document.querySelectorAll(".sfig");'
       + 'function show(w){for(var i=0;i<figs.length;i++)figs[i].classList.toggle("on",figs[i].getAttribute("data-w")===w);}'
       + 'if(!("IntersectionObserver" in window))return;var io=new IntersectionObserver(function(es){es.forEach(function(e){if(!e.isIntersecting)return;'
       + 'for(var i=0;i<steps.length;i++)steps[i].classList.remove("on");e.target.classList.add("on");var w=e.target.getAttribute("data-w");if(w)show(w);});},{rootMargin:"-45% 0px -45% 0px"});'
       + 'for(var i=0;i<steps.length;i++)io.observe(steps[i]);})();</script>';
-    return pageHead(title, css).replace('</head>', '<script>document.documentElement.className+=" js"</script></head>')
-      + '<header class="hero"><h1>' + esc(title) + '</h1><div class="meta">' + metaLine(data, date) + '</div>' + (data.intro ? '<div class="text">' + textHtml(data.intro) + '</div>' : '') + '</header>'
-      + (steps.length ? '<div class="scrolly"><div class="steps">' + stepsHtml + '</div><div class="stick"><div class="figs">' + figs + '</div></div></div>' : '<p class="hero">No steps yet.</p>') + script + '</body></html>';
+    return pageHead(title, css + '@media print{.stick{display:none!important}.inline{display:block!important}.scrolly{grid-template-columns:1fr!important}.box{opacity:1!important}.step{min-height:0!important;break-before:page}}').replace('</head>', '<script>document.documentElement.className+=" js"</script></head>')
+      + '<header class="hero"><h1>' + esc(title) + '</h1><div class="meta">' + metaLine(data, date) + '</div>' + summary + (data.intro ? '<div class="text">' + live(data.intro, data, results) + '</div>' : '') + '</header>'
+      + (steps.length ? '<div class="scrolly"><div class="steps">' + stepsHtml + '</div><div class="stick"><div class="figs">' + figs + '</div></div></div>' : '<p class="hero">No steps yet.</p>') + '<div class="hero">' + sourcesHtml(data) + '</div>' + script + PAGE_SCRIPT + '</body></html>';
   }
   if (layout === 'short') {
     const sh = data.short ?? {};
     const w = byId.get(sh.widget) ?? data.widgets.find((x) => CHART_KINDS.includes(x.kind) || x.kind === 'kpi');
     const r = w ? results[w.id] : null;
+    const ds = data.datasets.find((d) => d.id === r?.src);
+    const source = sh.source || (ds ? ds.name + (ds.source ? ' (' + sourceWords(ds) + ')' : '') : '');
     return pageHead(title, css) + '<div class="short" role="img" aria-label="' + esc(sh.headline || title) + '"><h1>' + esc(sh.headline || title) + '</h1>'
       + '<div class="chart">' + (w && r ? widgetHtml(w, r, {width: 960, height: 760, palette}) : '<p class="sub">No chart yet.</p>') + '</div>'
-      + (sh.takeaway ? '<p class="take">' + esc(sh.takeaway) + '</p>' : '') + '<div class="src">' + [sh.source, whenOf(date)].filter(Boolean).map(esc).join(' \u00b7 ') + '</div></div></body></html>';
+      + (sh.takeaway ? '<p class="take">' + esc(sh.takeaway) + '</p>' : '') + '<div class="src">' + [source, whenOf(ds?.updated?.at || date)].filter(Boolean).map(esc).join(' · ') + '</div></div>' + PAGE_SCRIPT + '</body></html>';
   }
   const chips = data.filters.map((f) => '<span class="chip">' + esc(f.column) + ': ' + esc(f.values.length ? f.values.join(', ') : 'All') + '</span>').join('');
-  const cards = data.widgets.map((w) => '<section class="card' + (w.kind === 'kpi' ? ' k' : '') + '" style="grid-column:span ' + w.w + '">' + (results[w.id]?.title ? '<h2>' + esc(results[w.id].title) + '</h2>' : '') + widgetHtml(w, results[w.id], {palette}) + '</section>').join('');
-  return pageHead(title, css) + '<h1>' + esc(title) + '</h1><div class="meta">' + metaLine(data, date) + '</div>'
-    + (chips ? '<div class="chips">' + chips + '</div>' : '') + '<div class="grid">' + (cards || '<p>No widgets yet.</p>') + '</div></body></html>';
+  const cards = data.widgets.map((w) => cardHtml(data, w, results[w.id], palette)).join('');
+  return pageHead(title, css) + '<h1>' + esc(title) + '</h1><div class="meta">' + metaLine(data, date) + '</div>' + summary
+    + (chips ? '<div class="chips">' + chips + '</div>' : '') + '<div class="grid">' + (cards || '<p>No widgets yet.</p>') + '</div>' + foot + '</body></html>';
 }
 
 /** For the Artifacts page's card: the first three widgets' results, reduced. */
@@ -1029,6 +1754,81 @@ export function dataPreview(data) {
     }
   }
   return {widgets: out, datasets: data.datasets.length, count: data.widgets.length, ...(data.layout ? {layout: data.layout} : {})};
+}
+
+// ---------------------------------------------------------------- the check
+
+const READ_CALL = /^(?:get|list|search)_|_read$/;
+const MONEY = /revenue|sales|price|cost|amount|spend|arr\b|mrr|gmv|profit|income|budget|salary|fee/i;
+// A number written into prose: 1,234  12.5%  $3.2M  450k (not a year, not inside a {{token}}).
+const HARD_NUMBER = /(?:[$€£]\s?)?\b\d{1,3}(?:,\d{3})+(?:\.\d+)?\b%?|(?:[$€£]\s?)\d+(?:\.\d+)?\s?[kKmMbB]?\b|\b\d+(?:\.\d+)?\s?%|\b\d+(?:\.\d+)?\s?[kKmMbB]\b|\b\d{3,}(?:\.\d+)?\b/g;
+const isYear = (s) => /^(19|20)\d{2}$/.test(s.trim());
+
+/** The hours since a dataset's rows changed, or null. */
+export const ageHours = (ds, now = Date.now()) => ds.updated?.at ? (now - Date.parse(ds.updated.at)) / 3_600_000 : null;
+/** Whether a dataset is older than its staleAfterHours. */
+export const isStale = (ds, now = Date.now()) => Boolean(ds.staleAfterHours) && (ageHours(ds, now) ?? 0) > ds.staleAfterHours;
+
+/**
+ * What is wrong or worth fixing, for the agent after each change (as Claude's check):
+ * errors (a widget or a formula fails), warnings (a misleading chart, data without a source,
+ * stale data, a token that shows nothing) and notes (craft). passed: no errors and no warnings.
+ */
+export function checkData(data, results = computeAll(data), {now = Date.now()} = {}) {
+  const problems = [];
+  const add = (level, where, message) => { if (problems.length < 40) problems.push({level, where, message}); };
+  const ids = new Set(data.widgets.map((w) => w.id));
+  for (const ds of data.datasets) {
+    const view = viewOf(ds);
+    for (const [name, error] of Object.entries(view.calcErrors ?? {})) add('error', ds.id, 'Calculated column "' + name + '" of "' + ds.name + '" fails: ' + error);
+    if (!ds.source) add('warning', ds.id, 'Dataset "' + ds.name + '" does not say where its rows come from: set_source {kind: connector|file|paste|agent|sample, ...}.');
+    else if (ds.source.kind === 'sample') add('note', ds.id, 'Dataset "' + ds.name + '" is sample data: tell the person which numbers are made up.');
+    else if (ds.source.kind === 'connector' && !READ_CALL.test(ds.source.tool)) add('warning', ds.id, 'Dataset "' + ds.name + '" refreshes with ' + ds.source.tool + ', which is not a read tool (get_, list_, search_, *_read): Refresh will refuse it.');
+    if (isStale(ds, now)) add('warning', ds.id, 'Dataset "' + ds.name + '" was updated ' + Math.round(ageHours(ds, now)) + ' h ago, past its ' + ds.staleAfterHours + ' h: refresh it.');
+    if (!ds.rows.length) add('warning', ds.id, 'Dataset "' + ds.name + '" has no rows.');
+  }
+  for (const w of data.widgets) {
+    const r = results[w.id];
+    if (!r) continue;
+    if (r.error) { add('error', w.id, (r.title || w.kind) + ': ' + r.error); continue; }
+    const where = w.id, name = '"' + (r.title || w.kind) + '"';
+    if (['bar', 'line', 'area', 'pie'].includes(w.kind)) {
+      const values = (r.series ?? []).flatMap((s) => s.values).filter((v) => v !== null);
+      if (!r.labels?.length || !values.length) { add('warning', where, name + ' shows No data: its filters leave no rows, or the column is empty.'); continue; }
+      if (w.kind === 'pie') {
+        if (r.labels.length > 6) add('warning', where, name + ' is a donut with ' + r.labels.length + ' slices: past 5 or 6 they cannot be compared; use a bar (horizontal: true), or limit.');
+        if (w.measures?.length || (w.agg !== 'sum' && w.agg !== 'count')) add('warning', where, name + ' is a donut of ' + (w.measures?.length ? 'a measure' : w.agg + ' values') + ': slices must add up to a whole (sum or count).');
+        if ((r.series[0]?.values ?? []).some((v) => v < 0)) add('warning', where, name + ' has negative values, which a donut cannot show: use a bar.');
+      }
+      if ((w.kind === 'line' || w.kind === 'area') && r.xType === 'text') add('warning', where, name + ' draws a line across categories, which suggests an order they do not have: use a bar, or a date x.');
+      if ((w.kind === 'line' || w.kind === 'area') && r.xType === 'date' && !w.grain && r.labels.length > 90) add('note', where, name + ' has ' + r.labels.length + ' points: a grain (week, month) reads better.');
+      if (w.kind === 'bar' && !w.horizontal && r.labels.length > 8 && Math.max(...r.labels.map((l) => String(l).length)) > 10) add('note', where, name + ' has ' + r.labels.length + ' long category names: horizontal: true keeps them readable.');
+      if (r.more) add('note', where, name + ' shows ' + r.labels.length + ' of ' + (r.labels.length + r.more) + ' categories (limit); say so in its title or note if it matters.');
+      if ((r.series?.length ?? 0) > 6) add('note', where, name + ' has ' + r.series.length + ' series: more than 5 or 6 colours cannot be told apart; filter, or split into small charts.');
+    }
+    if (w.kind === 'kpi') {
+      if (r.value === null) add('warning', where, name + ' shows "-": no rows, or no numbers in its column.');
+      const col = w.measures?.[0]?.name ?? w.y?.[0] ?? '';
+      if (MONEY.test(col + ' ' + (w.title || '')) && (!w.format || w.format === 'auto')) add('note', where, name + ' looks like money: format currency (or currency:EUR).');
+    }
+    if (w.kind === 'table' && (r.columns?.length ?? 0) > 8 && w.w < 4) add('note', where, name + ' has ' + r.columns.length + ' columns in a ' + w.w + '-wide card: pick the columns that matter (y), or make it 4 wide.');
+  }
+  // Prose: tokens that show nothing, and numbers written by hand that will not follow the data.
+  const prose = [['summary', data.summary], ['intro', data.intro], ...data.widgets.filter((w) => w.kind === 'text').map((w) => [w.id, w.text]),
+    ...data.sections.map((x) => [x.id, x.text]), ...data.steps.map((x) => [x.id, x.text]), ...(data.short ? [['short', data.short.headline + ' ' + data.short.takeaway]] : [])];
+  let hard = 0;
+  for (const [where, text] of prose) {
+    if (!text) continue;
+    for (const m of String(text).matchAll(LIVE)) {
+      if (!ids.has(m[1])) add('warning', where, '{{' + m[1] + '}} names no widget: use a widget id (read gives them).');
+      else if (liveValue(results[m[1]], m[2] || 'value') === null) add('warning', where, m[0] + ' shows nothing: that widget has no ' + (m[2] || 'value') + '.');
+    }
+    const plain = String(text).replace(LIVE, ' ');
+    const found = [...plain.matchAll(HARD_NUMBER)].map((m) => m[0]).filter((x) => !isYear(x));
+    if (found.length && hard < 4) { hard++; add('note', where, 'Writes ' + found.slice(0, 3).join(', ') + ' by hand: a number that comes from the data is a live token ({{widgetId}}, {{widgetId.change}}), so it stays true.'); }
+  }
+  if ((data.layout || 'dashboard') === 'dashboard' && data.widgets.length >= 3 && !data.summary) add('note', 'summary', 'No summary: one sentence under the title that says what the numbers say now (set_summary, with live tokens).');
+  return {passed: !problems.some((p) => p.level !== 'note'), problems};
 }
 
 // ---------------------------------------------------------------- files

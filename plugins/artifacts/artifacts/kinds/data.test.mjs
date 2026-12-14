@@ -128,8 +128,10 @@ test('the page and the card preview', () => {
   assert.match(html, /Sales &amp; more/);
   assert.match(html, /Revenue &lt;b&gt;/);
   assert.match(html, /<svg[^>]*role="img"/);
-  assert.match(html, /<table>/);
-  assert.doesNotMatch(html, /<script/);
+  assert.match(html, /<table data-source="/);
+  // The only script is the page's own: tooltips and #print.
+  assert.equal(html.match(/<script/g).length, 1);
+  assert.match(html, /data-tip="North\n4,400"/);
   const p = dataPreview(d);
   assert.deepEqual(p.widgets.map((w) => w.kind), ['kpi', 'bar', 'table']);
   assert.ok(JSON.stringify(p).length < 4000);
@@ -286,14 +288,14 @@ test('the page in each format, and the design system colours', () => {
     {op: 'set_short', headline: 'North <leads>', takeaway: 'By far.', widget: 'wb', source: 'Log'}]);
   const dash = dataPage(d, {title: 'T'});
   assert.match(dash, /class="grid"/);
-  assert.doesNotMatch(dash, /<script/);
+  assert.equal(dash.match(/<script/g).length, 1);
   d.layout = 'analysis';
   const an = dataPage(d, {title: 'T'});
   assert.match(an, /<article class="doc">/);
   assert.match(an, /<h2>Regions &lt;now&gt;<\/h2>/);
   assert.match(an, /<b>leads<\/b>/);
-  assert.match(an, /<figure class="fig"><figcaption>By region/);
-  assert.doesNotMatch(an, /<script/);
+  assert.match(an, /<figure class="fig" id="w-wb"><figcaption>By region/);
+  assert.equal(an.match(/<script/g).length, 1);
   d.layout = 'scrolly';
   const sc = dataPage(d, {title: 'T'});
   assert.match(sc, /IntersectionObserver/);
@@ -306,7 +308,7 @@ test('the page in each format, and the design system colours', () => {
   assert.match(sh, /aspect-ratio:1080\/1350/);
   assert.match(sh, /<h1>North &lt;leads&gt;<\/h1>/);
   assert.match(sh, /By far\./);
-  assert.match(sh, /Log · 2 Jan 2026/);
+  assert.match(sh, /Log · \d{1,2} \w{3} \d{4}/);
   // A design system: its colours draw the charts and style the page.
   d.theme = cleanTheme({name: 'Brand', colors: {background: '#fffaf0', text: '#222222', primary: '#123456', secondary: '#abcdef', accent: '#fffaf1'}, fonts: {heading: '"Serif X", serif'}});
   assert.deepEqual(paletteOf(d.theme).slice(0, 3), ['#123456', '#abcdef', '#3b6fd8'], 'a colour too close to the background is skipped');
