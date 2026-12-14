@@ -27,6 +27,16 @@
         + '.vds-cm{padding:8px 10px}.vds-cm .vxd-card{position:static;margin-bottom:10px}.vds-note{padding:14px 12px;color:#8a8f98;font-size:12.5px;line-height:1.5}'
         + '.vds-mob{display:none}@media (max-width:760px){.vds-side{position:absolute;top:0;bottom:0;z-index:7;box-shadow:0 8px 30px rgba(0,0,0,.2)}.vds-side.l{left:0}.vds-side.r{right:0}.vds-side.hide{display:none}.vds-mob{display:inline-flex}}'
         + '@media (max-width:700px){.vxd-panel[data-testid=design-editor]{width:100vw}}@media (min-width:761px){.vds-side.hide{display:flex}}@media (prefers-color-scheme:dark){.vds-wrap{background:#202020}}'
+        + '.vds-live{position:absolute;left:0;top:0;width:0;height:0;transform-origin:0 0;pointer-events:none}.vds-lf{position:absolute;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.18)}.vds-lf iframe{display:block;border:0;background:#fff}'
+        + '.vds-lf.on{outline:calc(2px / var(--z, 1)) solid #6a4fd6}.vds-lf.live{outline:calc(3px / var(--z, 1)) solid #6a4fd6;box-shadow:0 0 0 calc(8px / var(--z, 1)) rgba(106,79,214,.18)}'
+        + '.vds-livechip{transform:translateX(-100%)}.vds-livechip button{font-weight:500}'
+        + '.vds-pop h6{margin:6px 9px 2px;font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:#8a8f98}'
+        + '.vds-slot{display:flex;align-items:center;gap:8px;padding:4px 0}.vds-slot b{flex:1;min-width:0;font-weight:500;overflow:hidden;text-overflow:ellipsis}.vds-slot .th{width:36px;height:28px;flex:none;border-radius:5px;border:1px dashed rgba(128,128,128,.5);background:rgba(128,128,128,.1) center/cover no-repeat}.vds-slot .vxa-btn{height:26px;font-size:12px;padding:0 8px}'
+        + '.vds-play{position:absolute;inset:0;z-index:20;display:flex;flex-direction:column;background:#1b1b1d;color:#f2f2f2;outline:none}.vds-play header{display:flex;align-items:center;gap:8px;padding:8px 12px;border-bottom:1px solid rgba(255,255,255,.12)}.vds-play header b{font-weight:600;font-size:14px}.vds-play .n{font-size:12px;color:#a8a8ad}'
+        + '.vds-play .vxa-btn{background:transparent;color:inherit;border-color:rgba(255,255,255,.25)}.vds-play .vxa-btn:disabled{opacity:.35}.vds-play .vxa-seg button{color:#f2f2f2}.vds-play .vxa-seg button[aria-pressed="true"]{background:rgba(255,255,255,.16)}'
+        + '.vds-play-stage{flex:1;min-height:0;display:grid;place-items:center;overflow:hidden}.vds-play-shot{position:relative;overflow:hidden;background:#fff;box-shadow:0 10px 40px rgba(0,0,0,.45)}.vds-play-shot iframe{display:block;border:0;background:#fff}.vds-play-shot svg{display:block}'
+        + '.vds-code{position:absolute;right:12px;top:12px;bottom:12px;width:min(640px,calc(100% - 24px));z-index:19;display:flex;flex-direction:column;border-radius:12px;border:1px solid rgba(128,128,128,.3);background:var(--dsw-alias-bg-base,#fff);box-shadow:0 12px 40px rgba(0,0,0,.2)}'
+        + '.vds-code header{display:flex;align-items:center;gap:8px;padding:8px 10px;border-bottom:1px solid rgba(128,128,128,.2)}.vds-code header b{flex:1;font-weight:600;font-size:13px}.vds-code textarea{flex:1;min-height:0;border:0;resize:none;padding:12px;font:12.5px/1.55 ui-monospace,SFMono-Regular,Menlo,monospace;background:transparent;color:inherit;outline:none;tab-size:2}'
         + '.vxa-pthumb .vds-th{position:absolute;inset:0;display:grid;place-items:center;background:#ecebf7}.vds-th img{max-width:84%;max-height:84%;box-shadow:0 1px 6px rgba(0,0,0,.14);background:#fff}.vds-th em{position:absolute;right:8px;bottom:6px;font:500 10px/1 sans-serif;font-style:normal;color:#6a4fd6;background:rgba(255,255,255,.8);border-radius:5px;padding:3px 5px}';
       function ensureDesignStyle() {
         ensureDocStyle();
@@ -185,6 +195,140 @@
         return {src, w: img.width, h: img.height};
       }
 
+      // ------------------------------------------------------------- live artboards (as design.js)
+      // A live artboard is real HTML in a sandboxed frame (no allow-same-origin). The runtime, the
+      // base CSS and the document are the server's (design.js artboardDoc); design.test.mjs checks
+      // that these copies match it.
+      const ARTBOARD_RUNTIME = "(function(){var C=window.__vxArtboard||{props:[],pictures:{},edit:false};var root=document.documentElement;function send(m){m.vx=\"design\";try{parent.postMessage(m,\"*\")}catch(e){}}function props(list){var vals={};(list||[]).forEach(function(p){vals[p.key]=p.value;if(p.type===\"color\")root.style.setProperty(\"--\"+p.key,p.value);else if(p.type===\"number\")root.style.setProperty(\"--\"+p.key,p.value+(p.unit||\"\"));else if(p.type===\"boolean\")root.setAttribute(\"data-\"+p.key,p.value?\"on\":\"off\");else if(p.type===\"select\")root.setAttribute(\"data-\"+p.key,p.value);else{root.style.setProperty(\"--\"+p.key,JSON.stringify(String(p.value)));document.querySelectorAll(\"[data-prop=\\\"\"+p.key+\"\\\"]\").forEach(function(el){el.textContent=p.value})}});window.vxProps=vals;try{window.dispatchEvent(new CustomEvent(\"vxprops\",{detail:vals}))}catch(e){}}function pics(map){document.querySelectorAll(\"[data-picture-slot]\").forEach(function(el){var s=(map||{})[el.getAttribute(\"data-picture-slot\")];if(s){el.style.backgroundImage=\"url(\\\"\"+s+\"\\\")\";el.setAttribute(\"data-vx-filled\",\"\")}else{el.style.backgroundImage=\"\";el.removeAttribute(\"data-vx-filled\")}})}function slotOf(e){return e.target&&e.target.closest?e.target.closest(\"[data-picture-slot]\"):null}document.addEventListener(\"click\",function(e){var a=e.target&&e.target.closest?e.target.closest(\"a[href^=\\\"#artboard-\\\"]\"):null;if(a){e.preventDefault();send({type:\"go\",to:decodeURIComponent(a.getAttribute(\"href\").slice(10))});return}var s=C.edit&&slotOf(e);if(s){e.preventDefault();send({type:\"pick\",slot:s.getAttribute(\"data-picture-slot\")})}},true);if(C.edit){document.addEventListener(\"dragover\",function(e){if(slotOf(e)){e.preventDefault();slotOf(e).setAttribute(\"data-vx-over\",\"\")}});document.addEventListener(\"dragleave\",function(e){var s=slotOf(e);if(s)s.removeAttribute(\"data-vx-over\")});document.addEventListener(\"drop\",function(e){var s=slotOf(e);if(!s)return;e.preventDefault();s.removeAttribute(\"data-vx-over\");var f=e.dataTransfer&&e.dataTransfer.files&&e.dataTransfer.files[0];if(!f||!/^image\\/(png|jpeg|gif|webp)$/.test(f.type))return;var r=new FileReader();r.onload=function(){send({type:\"picture\",slot:s.getAttribute(\"data-picture-slot\"),src:r.result})};r.readAsDataURL(f)})}window.addEventListener(\"message\",function(e){var d=e.data;if(!d||d.vx!==\"design\"||e.source!==parent)return;if(d.type===\"props\")props(d.props);if(d.type===\"pictures\")pics(d.pictures)});function size(){send({type:\"size\",h:Math.ceil(Math.max(document.documentElement.scrollHeight,document.body?document.body.scrollHeight:0))})}props(C.props);function start(){props(C.props);pics(C.pictures);size();if(window.ResizeObserver&&document.body)new ResizeObserver(size).observe(document.body)}if(document.readyState===\"loading\")document.addEventListener(\"DOMContentLoaded\",start);else start()})();";
+      const ARTBOARD_BASE = "[data-picture-slot]{background-size:cover;background-position:center;background-repeat:no-repeat}[data-picture-slot][data-fit=contain]{background-size:contain}[data-vx-filled]{color:transparent!important}[data-vx-filled]>*{visibility:hidden}";
+      const ARTBOARD_EDIT = "[data-picture-slot]{cursor:copy}[data-picture-slot]:not([data-vx-filled]){outline:1.5px dashed rgba(106,79,214,.55);outline-offset:-3px}[data-vx-over]{outline:2px solid #6a4fd6!important;outline-offset:-3px}";
+      const LIVE_SANDBOX = 'allow-scripts allow-forms allow-popups';
+      const safeStyle = (css) => String(css || '').replace(/<\/(style)/gi, '<\\/$1');
+      const systemCss = (sys) => {
+        if (!sys) return '';
+        const c = sys.colors || {}; const f = sys.fonts || {};
+        const v = Object.entries(c).map(([k, x]) => '--ds-' + k + ':' + x).concat(['--ds-radius:' + (sys.radius ?? 8) + 'px'], f.heading ? ['--ds-font-heading:' + f.heading + ',' + FONT_CSS.sans] : [], f.body ? ['--ds-font-body:' + f.body + ',' + FONT_CSS.sans] : []);
+        return ':root{' + v.join(';') + '}\n' + safeStyle(sys.css || '');
+      };
+      const jsonScript = (v) => JSON.stringify(v).replace(/</g, '\\u003c').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
+      function artboardDoc(frame, sys, edit) {
+        const config = {props: frame.props || [], pictures: frame.pictures || {}, edit: Boolean(edit)};
+        const head = '<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
+          + '<style data-vx-system>' + systemCss(sys) + '</style><style data-vx-base>' + ARTBOARD_BASE + (edit ? ARTBOARD_EDIT : '') + '</style>'
+          + '<script>window.__vxArtboard=' + jsonScript(config) + ';' + ARTBOARD_RUNTIME + '</scr' + 'ipt>';
+        const html = String(frame.html || '');
+        if (/<head[\s>]/i.test(html)) return html.replace(/<head(\s[^>]*)?>/i, (m) => m + head);
+        if (/<html[\s>]/i.test(html)) return html.replace(/<html(\s[^>]*)?>/i, (m) => m + '<head>' + head + '</head>');
+        return '<!DOCTYPE html><html lang="en"><head>' + head + '<style>body{margin:0}</style></head><body>' + html + '</body></html>';
+      }
+      const SLOT = /^[A-Za-z0-9_-]{1,40}$/;
+      // An artboard's label cut to the artboard's width on screen, so labels of neighbours do not overlap.
+      const fitLabel = (text, px) => { const n = Math.max(1, Math.floor(px / 6.6)); return text.length <= n ? text : n < 4 ? '' : text.slice(0, n - 1) + '\u2026'; };
+      const pictureSlots = (html) => { const out = []; for (const m of String(html || '').matchAll(/data-picture-slot\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/gi)) { const n = (m[1] ?? m[2] ?? m[3] ?? '').trim(); if (SLOT.test(n) && !out.includes(n)) out.push(n); } return out; };
+      // Messages from live artboards: each frame registers its window; one listener sends each message to it.
+      const LIVE = new Map();
+      let liveListening = false;
+      function listenLive() {
+        if (liveListening) return; liveListening = true;
+        window.addEventListener('message', (e) => {
+          const on = LIVE.get(e.source); const d = e.data;
+          if (!on || !d || d.vx !== 'design' || typeof d.type !== 'string') return;
+          on(d);
+        });
+      }
+      const sendLive = (win, msg) => { try { win?.postMessage({vx: 'design', ...msg}, '*'); } catch { /* the frame is gone */ } };
+      /**
+       * One live artboard's frame: its document is made again only when its HTML, the design system
+       * or the mode changes; tweaks and pictures go to it as messages, so a slider does not reload it.
+       */
+      function LiveFrame({frame, sys, edit, style, title, onMessage, testid}) {
+        const ref = useRef(null);
+        const doc = React.useMemo(() => artboardDoc({html: frame.html, props: frame.props, pictures: frame.pictures}, sys, edit), [frame.html, sys?.id, sys?.css, edit]);
+        const handler = useRef(onMessage); handler.current = onMessage;
+        const live = useRef({props: frame.props, pictures: frame.pictures}); live.current = {props: frame.props, pictures: frame.pictures};
+        useEffect(() => {
+          listenLive();
+          const el = ref.current; if (!el) return undefined;
+          let win = null;
+          const bind = () => {
+            if (win) LIVE.delete(win);
+            win = el.contentWindow; if (!win) return;
+            LIVE.set(win, (d) => handler.current?.(d));
+            sendLive(win, {type: 'props', props: live.current.props || []}); sendLive(win, {type: 'pictures', pictures: live.current.pictures || {}});
+          };
+          bind(); el.addEventListener('load', bind);
+          return () => { el.removeEventListener('load', bind); if (win) LIVE.delete(win); };
+        }, [doc]);
+        useEffect(() => { sendLive(ref.current?.contentWindow, {type: 'props', props: frame.props || []}); }, [JSON.stringify(frame.props || [])]);
+        useEffect(() => { sendLive(ref.current?.contentWindow, {type: 'pictures', pictures: frame.pictures || {}}); }, [JSON.stringify(Object.keys(frame.pictures || {})), Object.values(frame.pictures || {}).map((s) => s.length).join(',')]);
+        return h('iframe', {ref, title: title || frame.name, sandbox: LIVE_SANDBOX, srcDoc: doc, style, 'data-testid': testid, 'data-frame-live': frame.id});
+      }
+      const STARTER_PAGE = '<main class="page">\n  <header class="top">\n    <b>Brand</b>\n    <nav aria-label="Main"><a href="#">Product</a><a href="#">Pricing</a><a href="#">About</a></nav>\n  </header>\n'
+        + '  <section class="hero">\n    <h1>Heading</h1>\n    <p>A line of text that says what this page offers.</p>\n    <a class="cta" href="#">Get started</a>\n  </section>\n</main>\n'
+        + '<style>\n  body { margin: 0; font-family: var(--ds-font-body, system-ui, sans-serif); color: var(--ds-text, #1f1f1f); background: var(--ds-background, #fff); }\n'
+        + '  .page { max-width: 1120px; margin: 0 auto; padding: 0 clamp(16px, 4vw, 48px); }\n  .top { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; justify-content: space-between; padding: 24px 0; }\n'
+        + '  .top nav { display: flex; gap: 20px; }\n  .top a { color: inherit; text-decoration: none; }\n  .hero { padding: clamp(48px, 10vw, 120px) 0; display: grid; gap: 20px; max-width: 720px; }\n'
+        + '  h1 { margin: 0; font: 700 clamp(40px, 6vw, 72px)/1.05 var(--ds-font-heading, system-ui, sans-serif); text-wrap: balance; }\n  .hero p { margin: 0; font-size: 20px; line-height: 1.5; color: var(--ds-secondary, #555); }\n'
+        + '  .cta { justify-self: start; display: inline-flex; align-items: center; min-height: 44px; padding: 0 20px; border-radius: var(--ds-radius, 8px); background: var(--ds-primary, #1f1f1f); color: var(--ds-background, #fff); text-decoration: none; font-weight: 600; }\n</style>\n';
+      const STARTER_SCREEN = '<main class="screen">\n  <h1>Heading</h1>\n  <p>A line of text.</p>\n  <button type="button">Button</button>\n</main>\n'
+        + '<style>\n  body { margin: 0; font-family: var(--ds-font-body, system-ui, sans-serif); color: var(--ds-text, #1f1f1f); background: var(--ds-background, #fff); }\n'
+        + '  .screen { box-sizing: border-box; width: 390px; height: 844px; padding: 24px; display: flex; flex-direction: column; gap: 16px; }\n  h1 { margin: 48px 0 0; font: 700 34px/1.15 var(--ds-font-heading, system-ui, sans-serif); }\n'
+        + '  p { margin: 0; font-size: 17px; line-height: 1.5; color: var(--ds-secondary, #555); }\n  button { margin-top: auto; min-height: 50px; border: 0; border-radius: var(--ds-radius, 12px); background: var(--ds-primary, #1f1f1f); color: var(--ds-background, #fff); font: 600 17px/1 inherit; }\n</style>\n';
+      async function srcToImage(src) {
+        const img = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error('That picture could not be read.')); i.src = src; });
+        if (img.width <= 1600 && src.length <= 1_500_000) return src;
+        const s = Math.min(1, 1600 / img.width); const c = document.createElement('canvas'); c.width = Math.round(img.width * s); c.height = Math.round(img.height * s); c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+        return c.toDataURL('image/jpeg', 0.85);
+      }
+
+      // Play: one artboard on its own, as the person's visitors would see it. A page is shown at a
+      // desktop, tablet or phone width; a fixed artboard is scaled to fit. Prototype links
+      // (a href="#artboard-<name or id>") and the arrows go from one artboard of the page to the next.
+      const PLAY_WIDTHS = [['fit', 'Fit'], [1280, 'Desktop'], [834, 'Tablet'], [390, 'Phone']];
+      function DesignPlay({design, sys, start, page, onClose}) {
+        const frames = design.frames.filter((f) => f.page === (design.frames.find((x) => x.id === start)?.page ?? page));
+        const [cur, setCur] = useState(start || frames[0]?.id);
+        const [width, setWidth] = useState('fit');
+        const [box, setBox] = useState({w: 800, h: 600});
+        const stage = useRef(null);
+        const panel = useRef(null);
+        const f = frames.find((x) => x.id === cur) || frames[0];
+        const i = frames.indexOf(f);
+        useEffect(() => { panel.current?.focus(); }, []);
+        useEffect(() => {
+          const el = stage.current; if (!el) return undefined;
+          const measure = () => setBox({w: el.clientWidth, h: el.clientHeight});
+          measure(); const ro = new ResizeObserver(measure); ro.observe(el); return () => ro.disconnect();
+        }, []);
+        const go = (ref) => { const to = design.frames.find((x) => x.id === ref) || design.frames.find((x) => x.name === ref) || design.frames.find((x) => x.name.toLowerCase().replace(/[^a-z0-9]+/g, '-') === String(ref).toLowerCase()); if (to) setCur(to.id); };
+        const onKey = (e) => {
+          if (e.key === 'Escape') { e.stopPropagation(); onClose(); }
+          if (e.key === 'ArrowRight' && i < frames.length - 1) setCur(frames[i + 1].id);
+          if (e.key === 'ArrowLeft' && i > 0) setCur(frames[i - 1].id);
+        };
+        if (!f) return null;
+        const pad = 32;
+        let body;
+        if (f.html && f.responsive) {
+          const w = width === 'fit' ? box.w - pad * 2 : Math.min(width, box.w - pad * 2);
+          body = h('div', {className: 'vds-play-shot', style: {width: w, height: box.h - pad * 2}}, h(LiveFrame, {key: f.id, frame: f, sys, edit: false, onMessage: (d) => d.type === 'go' && go(String(d.to || '')), testid: 'design-play-frame-live', style: {width: '100%', height: '100%'}}));
+        } else {
+          const sc = Math.min(1, (box.w - pad * 2) / f.w, (box.h - pad * 2) / f.h);
+          body = h('div', {className: 'vds-play-shot', style: {width: f.w * sc, height: f.h * sc}},
+            f.html ? h(LiveFrame, {key: f.id, frame: f, sys, edit: false, onMessage: (d) => d.type === 'go' && go(String(d.to || '')), testid: 'design-play-frame-live', style: {width: f.w, height: f.h, transform: 'scale(' + sc + ')', transformOrigin: '0 0'}})
+              : h('div', {dangerouslySetInnerHTML: {__html: frameSvg(f, sc, sys)}}));
+        }
+        return h('div', {className: 'vds-play', role: 'dialog', 'aria-label': 'Play ' + f.name, 'data-testid': 'design-play', tabIndex: -1, ref: panel, onKeyDown: onKey},
+          h('header', null,
+            h('button', {type: 'button', className: 'vxa-btn icon', 'aria-label': 'Previous artboard', disabled: i <= 0, onClick: () => setCur(frames[i - 1].id)}, '\u2039'),
+            h('b', {'data-testid': 'design-play-name'}, f.name), h('span', {className: 'n'}, (i + 1) + ' of ' + frames.length),
+            h('button', {type: 'button', className: 'vxa-btn icon', 'aria-label': 'Next artboard', disabled: i >= frames.length - 1, onClick: () => setCur(frames[i + 1].id)}, '\u203a'),
+            h('span', {style: {flex: 1}}),
+            f.html && f.responsive ? h('div', {className: 'vxa-seg', role: 'group', 'aria-label': 'Width'}, PLAY_WIDTHS.map(([v, label]) => h('button', {key: label, type: 'button', 'aria-pressed': width === v, 'data-testid': 'design-play-width-' + label.toLowerCase(), onClick: () => setWidth(v)}, label))) : null,
+            h('button', {type: 'button', className: 'vxa-btn', onClick: onClose, 'data-testid': 'design-play-close'}, 'Close')),
+          h('div', {className: 'vds-play-stage', ref: stage}, body));
+      }
+
       // -------------------------------------------------------------------------- the editor
       const HANDLES = [['nw', 0, 0], ['n', 0.5, 0], ['ne', 1, 0], ['e', 1, 0.5], ['se', 1, 1], ['s', 0.5, 1], ['sw', 0, 1], ['w', 0, 0.5]];
       const DI = (d, size = 18) => h('svg', {width: size, height: size, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': 'true'}, h('path', {d}));
@@ -192,7 +336,8 @@
         select: 'M5 3l14 8-6 2-3 6z', hand: 'M8 13V5.5a1.5 1.5 0 0 1 3 0V12M11 11V4.5a1.5 1.5 0 0 1 3 0V12M14 11.5V6a1.5 1.5 0 0 1 3 0v8a6 6 0 0 1-6 6h-1a6 6 0 0 1-5-2.7L3 13.5a1.5 1.5 0 0 1 2.5-1.6L8 15',
         text: 'M5 6V4h14v2M12 4v16M9 20h6', frame: 'M7 3v18M17 3v18M3 7h18M3 17h18', sticky: 'M4 4h16v10l-6 6H4zM14 20v-6h6', pen: 'M4 20c3-1 4-4 6-7s4-6 7-8l2 2c-2 3-5 5-8 7s-6 3-7 6z',
         rect: 'M4 6h16v12H4z', ellipse: 'M12 5c5 0 8 3.1 8 7s-3 7-8 7-8-3.1-8-7 3-7 8-7z', line: 'M5 19L19 5', arrow: 'M5 19L19 5M10 5h9v9', image: 'M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4',
-        comment: 'M4 5h16v11H9l-5 4z', caret: 'M7 10l5 5 5-5',
+        comment: 'M4 5h16v11H9l-5 4z', caret: 'M7 10l5 5 5-5', play: 'M8 5v14l11-7z', print: 'M7 9V4h10v5M7 17H4v-7h16v7h-3M7 14h10v6H7z', code: 'M9 8l-4 4 4 4M15 8l4 4-4 4',
+        lock: 'M7 11V8a5 5 0 0 1 10 0v3M5 11h14v10H5z', unlock: 'M7 11V8a5 5 0 0 1 9.6-1.9M5 11h14v10H5z', eye: 'M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z', eyeOff: 'M3 3l18 18M10.6 5.1A10 10 0 0 1 12 5c6.4 0 10 7 10 7a17 17 0 0 1-3.2 4.2M6.6 6.6C3.9 8.4 2 12 2 12s3.6 7 10 7a9.6 9.6 0 0 0 5.4-1.6',
       };
       // The bar's tools [tool, key, title]; shapes share one button and its menu.
       const TOOLS = [['select', 'V', 'Select (V)'], ['hand', 'H', 'Hand (H)'], ['text', 'T', 'Text (T)'], ['frame', 'F', 'Artboard (F)'], ['sticky', 'S', 'Sticky note (S)'], ['pen', 'P', 'Pen (P)'], ['rect', 'R', 'Rectangle (R)'], ['ellipse', 'O', 'Ellipse (O)'], ['line', 'L', 'Line (L)'], ['arrow', 'A', 'Arrow (A)'], ['image', 'I', 'Image (I)']];
@@ -223,6 +368,10 @@
         const [sharing, setSharing] = useState(false);
         const [panels, setPanels] = useState({l: false, r: false});
         const [drawing, setDrawing] = useState(null);
+        const [interact, setInteract] = useState(null); // a live artboard's id: its frame takes the pointer
+        const [play, setPlay] = useState(null); // {id, width}: one artboard on its own, prototype links followed
+        const [code, setCode] = useState(null); // {id, text}: a live artboard's code being edited
+        const pictureRef = useRef(null);
         const [, force] = useState(0);
         const designRef = useRef(null);
         const pending = useRef(new Map());
@@ -280,7 +429,7 @@
           if (pending.current.size) schedule();
         };
         const schedule = () => { clearTimeout(timer.current); timer.current = setTimeout(flush, 600); };
-        const queue = (op) => { const key = op.op === 'set_layer' ? 's:' + op.layer.id : op.op === 'set_frame' ? 'f:' + op.frame.id : op.op === 'set_page' ? 'p:' + op.page.id : op.op === 'set_styles' ? 'styles' : op.op === 'sync_system' ? 'sys' : op.op + ':' + Math.random(); pending.current.set(key, op); setSaving('Editing\u2026'); schedule(); };
+        const queue = (op) => { const key = op.op === 'set_layer' ? 's:' + op.layer.id : op.op === 'set_frame' ? 'f:' + op.frame.id : op.op === 'set_page' ? 'p:' + op.page.id : op.op === 'set_styles' ? 'styles' : op.op === 'sync_system' ? 'sys' : op.op === 'set_html' ? 'fh:' + op.id : op.op === 'set_props' ? 'fp:' + op.id : op.op === 'set_picture' ? 'pic:' + op.id + ':' + op.slot : op.op + ':' + Math.random(); pending.current.set(key, op); setSaving('Editing\u2026'); schedule(); };
         useEffect(() => () => { if (pending.current.size) { const ops = [...pending.current.values()]; pending.current.clear(); post('/design/ops', {id, ops}).catch(() => {}); } }, [id]);
         useEffect(() => {
           const away = () => { if (pending.current.size) void flush(); };
@@ -293,7 +442,37 @@
         const readOnly = Boolean(preview);
         const setLayer = (l) => { const at = locate(D(), l.id); if (!at) return; at.list[at.index] = l; queue({op: 'set_layer', layer: l}); commit(); };
         const patchLayer = (lidv, patch) => { const at = locate(D(), lidv); if (!at) return; const l = {...at.layer, ...patch}; if (patch.font) l.font = {...at.layer.font, ...patch.font}; setLayer(l); };
-        const setFrame = (fid, patch) => { const f = D().frames.find((x) => x.id === fid); if (!f) return; Object.assign(f, patch); queue({op: 'set_frame', frame: {id: f.id, name: f.name, w: f.w, h: f.h, fill: f.fill, ...(Number.isFinite(f.x) ? {x: f.x, y: f.y} : {})}}); commit(); };
+        const setFrame = (fid, patch) => { const f = D().frames.find((x) => x.id === fid); if (!f) return; Object.assign(f, patch); queue({op: 'set_frame', frame: {id: f.id, name: f.name, w: f.w, h: f.h, fill: f.fill, ...(Number.isFinite(f.x) ? {x: f.x, y: f.y} : {}), ...(f.html ? {responsive: Boolean(f.responsive)} : {})}}); commit(); };
+        // A live artboard: its code, its tweak values, the picture in one of its slots.
+        const setHtml = (fid, html) => { const f = D().frames.find((x) => x.id === fid); if (!f?.html || !html.trim()) return; f.html = html; queue({op: 'set_html', id: fid, html}); commit(); };
+        const setProp = (fid, key, value) => {
+          const f = D().frames.find((x) => x.id === fid); if (!f?.props) return;
+          f.props = f.props.map((p) => (p.key === key ? {...p, value} : p));
+          queue({op: 'set_props', id: fid, values: Object.fromEntries(f.props.map((p) => [p.key, p.value]))}); commit();
+        };
+        const setPicture = (fid, slot, src) => {
+          const f = D().frames.find((x) => x.id === fid); if (!f?.html || !SLOT.test(slot)) return;
+          const pictures = {...(f.pictures || {})}; if (src) pictures[slot] = src; else delete pictures[slot];
+          f.pictures = pictures; queue({op: 'set_picture', id: fid, slot, src: src || ''}); commit();
+        };
+        const pictureFor = useRef(null);
+        const pickPicture = (fid, slot) => { pictureFor.current = {fid, slot}; pictureRef.current?.click(); };
+        const dropPicture = async (fid, slot, file) => {
+          try {
+            if (!/^image\/(?:png|jpeg|gif|webp)$/.test(file?.type || '')) throw new Error('Pick a PNG, JPEG, GIF or WebP image.');
+            const img = await readImage(file); setPicture(fid, slot, img.src);
+          } catch (e) { setError(e.message || 'Could not read the picture.'); }
+        };
+        // What a live artboard says: a prototype link, a picture dropped or clicked on a slot.
+        const onLive = (fid) => async (d) => {
+          if (d.type === 'go') { const to = findArtboard(String(d.to || '')); if (to) { setSel({kind: 'frame', id: to.id}); if (to.page !== page) goPage(to.page); const i = D().frames.indexOf(to); setTimeout(() => { const at = layout(D())[i]; focusOn(at.x, at.y, to.w, to.h); }, 0); } return; }
+          if (readOnly) return;
+          if (d.type === 'pick' && SLOT.test(String(d.slot || ''))) { setSel({kind: 'frame', id: fid}); pickPicture(fid, d.slot); return; }
+          if (d.type === 'picture' && SLOT.test(String(d.slot || '')) && /^data:image\/(?:png|jpeg|gif|webp);base64,/.test(String(d.src || ''))) {
+            try { setPicture(fid, d.slot, await srcToImage(d.src)); } catch (e) { setError(e.message); }
+          }
+        };
+        const findArtboard = (ref) => D().frames.find((f) => f.id === ref) || D().frames.find((f) => f.name === ref) || D().frames.find((f) => f.name.toLowerCase().replace(/[^a-z0-9]+/g, '-') === ref.toLowerCase()) || null;
         const addLayer = (frame, l, parent = null) => {
           const list = parent ? parent.children : frame.layers;
           const after = list.length ? list[list.length - 1].id : null;
@@ -321,8 +500,10 @@
         };
         // A new artboard on the page: of a preset size, or drawn (at, w, h); placed after the page's others.
         const addFrame = (preset, drawn = null) => {
-          const [, name, w, h] = drawn ? [null, 'Artboard', drawn.w, drawn.h] : PRESETS.find((p) => p[0] === preset) || PRESETS[0];
+          const live = preset === 'live-page' || preset === 'live-screen';
+          const [, name, w, h] = drawn ? [null, 'Artboard', drawn.w, drawn.h] : live ? [null, preset === 'live-page' ? 'Web page' : 'App screen', preset === 'live-page' ? 1440 : 390, preset === 'live-page' ? 1024 : 844] : PRESETS.find((p) => p[0] === preset) || PRESETS[0];
           const f = {id: lid('f'), name, w, h, fill: '#ffffff', layers: [], page};
+          if (live) { f.html = preset === 'live-page' ? STARTER_PAGE : STARTER_SCREEN; if (preset === 'live-page') f.responsive = true; }
           if (drawn) { f.x = drawn.x; f.y = drawn.y; }
           const after = D().frames.at(-1)?.id || null;
           D().frames.push(f);
@@ -397,6 +578,7 @@
         const snap1 = (vals, targets, tol) => { let best = null; for (const v of vals) for (const t of targets) { const d = t - v; if (Math.abs(d) <= tol && (!best || Math.abs(d) < Math.abs(best.d))) best = {d, t}; } return best; };
         const onDown = (e) => {
           if (!D() || e.button === 2) return;
+          if (interact) setInteract(null);
           canvasRef.current.focus();
           const p = toCanvas(e);
           setPop(null);
@@ -551,6 +733,8 @@
           if ((g.kind === 'move' && g.moved) || g.kind === 'resize') { const at = locate(D(), g.id); if (at) queue({op: 'set_layer', layer: at.layer}); }
         };
         const onDouble = (e) => {
+          const hitLive = frameAt(toCanvas(e));
+          if (hitLive?.frame.html && !readOnly) { setSel({kind: 'frame', id: hitLive.frame.id}); setInteract(hitLive.frame.id); return; }
           // The pointer capture of the press retargets the double click: find what is under it.
           const node = (document.elementFromPoint(e.clientX, e.clientY) || e.target).closest?.('[data-layer]'); if (!node || readOnly) return;
           const path = pathTo(node.getAttribute('data-layer'));
@@ -600,7 +784,7 @@
             const d = {ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step]}[k];
             if (d && !at.layer.locked) { e.preventDefault(); patchLayer(sel.id, {x: at.layer.x + d[0], y: at.layer.y + d[1]}); return; }
           }
-          if (k === 'Escape') { setSel(null); setTool('select'); setPop(null); return; }
+          if (k === 'Escape') { setSel(null); setTool('select'); setPop(null); setInteract(null); return; }
           if (!e.metaKey && !e.ctrlKey && !e.altKey) { const t = TOOLS.find((x) => x[1] === k.toUpperCase()); if (t) pickTool(t[0]); }
         };
 
@@ -629,6 +813,12 @@
           if (!number || number === state.artifact.version) { setPreview(null); setHistory(false); return; }
           try { const r = await fetch(API + '/raw?id=' + encodeURIComponent(id) + '&version=' + number, {credentials: 'same-origin', cache: 'no-store'}); const d = JSON.parse(await r.text()); setPreview({number, design: flatten(d)}); setHistory(false); setSel(null); } catch (e) { setError(e.message); }
         };
+        // Print or save as PDF: the page's artboards (or one), each a sheet of its own size, in a new tab.
+        const printDesign = async ({frame} = {}) => {
+          await flush();
+          const q = 'id=' + encodeURIComponent(id) + (frame ? '&frame=' + encodeURIComponent(frame) : '&page=' + encodeURIComponent(page || '')) + (preview ? '&version=' + preview.number : '');
+          window.open(API + '/design/print?' + q, '_blank', 'noopener');
+        };
         const restore = async () => {
           if (!preview) return;
           try { await flush(); await post('/design/restore', {id, version: preview.number}); setPreview(null); stampRef.current = null; const d = await get('/design?id=' + encodeURIComponent(id)); adopt(d); } catch (e) { setError(e.message); }
@@ -652,13 +842,24 @@
         // ------------------------------------------------------------------------ canvas
         const z = view.z;
         const frameEls = design.frames.map((f, i) => !onPage(f) ? null : h('g', {key: f.id, transform: 'translate(' + pos[i].x + ' ' + pos[i].y + ')'},
-          h('text', {'data-frame': f.id, x: 0, y: -8 / z, fontSize: 12 / z, fill: sel?.id === f.id ? '#6a4fd6' : '#77756f', style: {cursor: readOnly ? 'default' : 'move', fontFamily: FONT_CSS.sans}}, f.name + '  ' + f.w + ' \u00d7 ' + f.h),
+          h('text', {'data-frame': f.id, x: 0, y: -8 / z, fontSize: 12 / z, fill: sel?.id === f.id ? '#6a4fd6' : '#77756f', style: {cursor: readOnly ? 'default' : 'move', fontFamily: FONT_CSS.sans}}, fitLabel(f.name + '  ' + (f.html ? (f.responsive ? 'Page \u00b7 ' : 'Live \u00b7 ') : '') + f.w + ' \u00d7 ' + f.h, f.w * z)),
           h('clipPath', {id: 'vds-clip-' + f.id}, h('rect', {width: f.w, height: f.h})),
           h('rect', {width: f.w, height: f.h, fill: f.fill === 'none' ? '#fff' : f.fill, style: {filter: 'drop-shadow(0 1px 3px rgba(0,0,0,.18))'}}),
           h('g', {clipPath: 'url(#vds-clip-' + f.id + ')', dangerouslySetInnerHTML: {__html: layersSvg(f, true, sys)}}),
           drawing && drawing.kind === 'pen' && drag.current?.hit?.frame.id === f.id ? h('polyline', {points: drawing.pts.map((q) => q[0] + ',' + q[1]).join(' '), fill: 'none', stroke: '#1f1f1f', strokeWidth: 3, strokeLinecap: 'round', strokeLinejoin: 'round'})
             : drawing && drawing.kind !== 'frame' && drag.current?.hit?.frame.id === f.id ? h('g', {dangerouslySetInnerHTML: {__html: layerSvg({...drawing, w: drawing.kind === 'line' ? drawing.w : Math.max(1, drawing.w), h: drawing.kind === 'line' ? drawing.h : Math.max(1, drawing.h), fill: drawing.kind === 'text' ? '#6a4fd61a' : drawing.fill}, [], false, true, sys)}}) : null,
           sel?.id === f.id ? h('rect', {width: f.w, height: f.h, fill: 'none', stroke: '#6a4fd6', strokeWidth: 1.5 / z, pointerEvents: 'none'}) : null));
+        // Live artboards: their sandboxed frames over the canvas, at the canvas's pan and zoom. They let
+        // the pointer through (select, move, pan) until the person interacts with one.
+        const liveEls = design.frames.map((f, i) => !onPage(f) || !f.html ? null : h('div', {key: f.id, className: 'vds-lf' + (sel?.id === f.id ? ' on' : '') + (interact === f.id ? ' live' : ''), style: {left: pos[i].x, top: pos[i].y, width: f.w, height: f.h, '--z': z}},
+          h(LiveFrame, {frame: f, sys, edit: !readOnly, onMessage: onLive(f.id), testid: 'design-live-frame', style: {width: f.w, height: f.h, pointerEvents: interact === f.id ? 'auto' : 'none'}})));
+        const selLive = selFrame && selFrame.html && !preview ? selFrame : null;
+        const liveChip = selLive && onPage(selLive) ? (() => {
+          const i = design.frames.indexOf(selLive);
+          return h('div', {className: 'vds-float vds-livechip', style: {left: Math.max(160, view.x + (pos[i].x + selLive.w) * z - 2), top: Math.max(8, view.y + pos[i].y * z - 44)}, onPointerDown: (e) => e.stopPropagation()},
+            h('button', {type: 'button', 'aria-pressed': interact === selLive.id, 'data-testid': 'design-interact', title: interact === selLive.id ? 'Back to the canvas (Esc)' : 'Click, type and scroll in this artboard', onClick: () => setInteract((v) => (v === selLive.id ? null : selLive.id))}, interact === selLive.id ? 'Done' : 'Interact'),
+            h('button', {type: 'button', 'data-testid': 'design-play-frame', title: 'Play this artboard on its own', onClick: () => setPlay({id: selLive.id})}, DI(DICONS.play, 16), 'Play'));
+        })() : null;
         const frameDraft = drawing?.kind === 'frame' ? h('g', {pointerEvents: 'none'}, h('rect', {x: drawing.x, y: drawing.y, width: drawing.w, height: drawing.h, fill: '#ffffff', stroke: '#6a4fd6', strokeWidth: 1.5 / z}),
           h('text', {x: drawing.x, y: drawing.y - 8 / z, fontSize: 12 / z, fill: '#6a4fd6', style: {fontFamily: FONT_CSS.sans}}, drawing.w + ' \u00d7 ' + drawing.h)) : null;
         let selection = null;
@@ -717,7 +918,11 @@
         let popEl = null;
         const popStyle = pop ? (pop.up ? {left: pop.kind === 'zoom' ? undefined : pop.x, right: pop.kind === 'zoom' ? 10 : undefined, bottom: pop.y} : {left: pop.x, top: pop.y}) : null;
         const sizeItems = (onPick) => PRESETS.map(([key, name, w, hh]) => h('button', {key, type: 'button', role: 'menuitem', 'data-testid': 'design-preset-' + key, onClick: () => onPick(key)}, name, h('span', null, w + ' \u00d7 ' + hh)));
-        if (pop?.kind === 'frame') popEl = h('div', {className: 'vds-pop', style: popStyle, role: 'menu', onPointerDown: (e) => e.stopPropagation()}, sizeItems((key) => addFrame(key)));
+        if (pop?.kind === 'frame') popEl = h('div', {className: 'vds-pop', style: popStyle, role: 'menu', onPointerDown: (e) => e.stopPropagation()},
+          h('h6', null, 'Live HTML'),
+          h('button', {type: 'button', role: 'menuitem', 'data-testid': 'design-preset-live-page', onClick: () => addFrame('live-page')}, 'Web page', h('span', null, 'responsive')),
+          h('button', {type: 'button', role: 'menuitem', 'data-testid': 'design-preset-live-screen', onClick: () => addFrame('live-screen')}, 'App screen', h('span', null, '390 \u00d7 844')),
+          h('hr'), h('h6', null, 'Drawn'), sizeItems((key) => addFrame(key)));
         if (pop?.kind === 'shape') popEl = h('div', {className: 'vds-pop', style: popStyle, role: 'menu', onPointerDown: (e) => e.stopPropagation()},
           SHAPES.map((k2) => h('button', {key: k2, type: 'button', role: 'menuitemradio', 'aria-checked': shapeTool === k2, onClick: () => pickTool(k2)}, h('span', {style: {display: 'inline-flex', gap: 8, alignItems: 'center', color: 'inherit'}}, DI(DICONS[k2], 16), k2 === 'arrow' ? 'Arrow' : LABEL[k2]), h('span', null, TOOLS.find((t) => t[0] === k2)[1]))),
           h('hr'), h('button', {type: 'button', role: 'menuitem', onClick: () => pickTool('image')}, h('span', {style: {display: 'inline-flex', gap: 8, alignItems: 'center', color: 'inherit'}}, DI(DICONS.image, 16), 'Image\u2026'), h('span', null, 'I')));
@@ -752,8 +957,8 @@
           const row = h('div', {key: l.id, className: 'vds-row' + (on ? ' on' : '') + (l.hidden ? ' off' : ''), style: {paddingLeft: 8 + depth * 14}, onClick: () => { setSel({kind: 'layer', id: l.id}); setTab('inspect'); }, onDoubleClick: () => !readOnly && setRenaming(l.id), 'data-testid': 'design-layer-row'},
             h('span', {style: {width: 14, opacity: .6, textAlign: 'center'}}, {rect: '\u25ad', ellipse: '\u25ef', text: 'T', image: '\u25a3', line: '\u2571', group: '\u25a4'}[l.kind]),
             renaming === l.id ? h('input', {autoFocus: true, defaultValue: l.name, onClick: (e) => e.stopPropagation(), onBlur: (e) => { patchLayer(l.id, {name: e.target.value.trim() || l.name}); setRenaming(null); }, onKeyDown: (e) => { if (e.key === 'Enter') e.target.blur(); if (e.key === 'Escape') setRenaming(null); }}) : h('b', null, l.name),
-            readOnly ? null : h('button', {type: 'button', title: l.locked ? 'Unlock' : 'Lock', 'aria-pressed': Boolean(l.locked), onClick: (e) => { e.stopPropagation(); patchLayer(l.id, {locked: !l.locked || undefined}); }}, l.locked ? '\ud83d\udd12' : '\ud83d\udd13'),
-            readOnly ? null : h('button', {type: 'button', title: l.hidden ? 'Show' : 'Hide', 'aria-pressed': Boolean(l.hidden), onClick: (e) => { e.stopPropagation(); patchLayer(l.id, {hidden: !l.hidden || undefined}); }}, l.hidden ? '\u25cc' : '\u25c9'));
+            readOnly ? null : h('button', {type: 'button', title: l.locked ? 'Unlock' : 'Lock', 'aria-pressed': Boolean(l.locked), onClick: (e) => { e.stopPropagation(); patchLayer(l.id, {locked: !l.locked || undefined}); }}, DI(l.locked ? DICONS.lock : DICONS.unlock, 13)),
+            readOnly ? null : h('button', {type: 'button', title: l.hidden ? 'Show' : 'Hide', 'aria-pressed': Boolean(l.hidden), onClick: (e) => { e.stopPropagation(); patchLayer(l.id, {hidden: !l.hidden || undefined}); }}, DI(l.hidden ? DICONS.eyeOff : DICONS.eye, 13)));
           return [row, ...(l.children ? layerRows(l.children, depth + 1, frame) : [])];
         });
         const layersPanel = h('div', {className: 'vds-side l' + (panels.l ? '' : ' hide'), 'aria-label': 'Layers'},
@@ -835,6 +1040,46 @@
                 h('button', {type: 'button', className: 'vxa-btn', onClick: () => { setDraft({anchor: l.id}); setTab('comments'); }}, 'Comment'),
                 h('button', {type: 'button', className: 'vxa-btn', onClick: () => setAskOpen(true)}, '\u2726 Ask'),
                 h('button', {type: 'button', className: 'vxa-btn', style: {color: '#c0392b'}, onClick: () => removeLayer(l.id)}, 'Delete'))));
+        } else if (selFrame && selFrame.html) {
+          // A live artboard: its size and kind, its tweaks, its picture slots, its code.
+          const f = selFrame; const set = (patch) => setFrame(f.id, patch);
+          const slots = pictureSlots(f.html);
+          const control = (p) => {
+            const label = h('label', {htmlFor: 'vds-p-' + p.key, style: {width: 'auto', minWidth: 70, maxWidth: 96, color: 'inherit', fontSize: 12, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap'}, title: p.label}, p.label);
+            const ctl = p.type === 'color' ? h('div', {className: 'vds-col', style: {flex: 1}}, h('input', {id: 'vds-p-' + p.key, type: 'color', value: hex6(p.value), disabled: readOnly, onChange: (e) => setProp(f.id, p.key, e.target.value)}), h('code', {style: {fontSize: 11}}, p.value))
+              : p.type === 'number' ? h('div', {className: 'vds-col', style: {flex: 1}}, h('input', {id: 'vds-p-' + p.key, type: 'range', min: p.min, max: p.max, step: p.step, value: p.value, disabled: readOnly, style: {flex: 1, minWidth: 0}, onChange: (e) => setProp(f.id, p.key, Number(e.target.value))}), h('span', {style: {width: 44, textAlign: 'right', fontSize: 11}}, p.value + (p.unit || '')))
+              : p.type === 'boolean' ? h('input', {id: 'vds-p-' + p.key, type: 'checkbox', checked: Boolean(p.value), disabled: readOnly, onChange: (e) => setProp(f.id, p.key, e.target.checked)})
+              : p.type === 'select' ? h('select', {id: 'vds-p-' + p.key, className: 'vds-in', value: p.value, disabled: readOnly, onChange: (e) => setProp(f.id, p.key, e.target.value)}, p.options.map((o) => h('option', {key: o, value: o}, o)))
+              : h('input', {id: 'vds-p-' + p.key, className: 'vds-in', value: p.value, disabled: readOnly, onChange: (e) => setProp(f.id, p.key, e.target.value)});
+            return h('div', {key: p.key, className: 'vds-f w', style: {marginBottom: 6, gap: 8}, 'data-testid': 'design-prop'}, label, ctl);
+          };
+          inspector = h('div', {'data-testid': 'design-live-inspector'},
+            h('div', {className: 'vds-sec'}, h('h4', {style: {padding: '6px 0'}}, f.responsive ? 'Page' : 'Live artboard'), h('input', {className: 'vds-in', value: f.name, disabled: readOnly, 'aria-label': 'Frame name', onChange: (e) => set({name: e.target.value})})),
+            h('div', {className: 'vds-sec'}, h('h4', {style: {padding: '6px 0'}}, 'Size on the canvas'),
+              h('div', {className: 'vds-grid'}, num('W', f.w, (v) => set({w: Math.max(40, Math.min(8000, v))})), num('H', f.h, (v) => set({h: Math.max(40, Math.min(8000, v))}))),
+              h('label', {className: 'vds-f w', style: {marginTop: 8, gap: 6}}, h('input', {type: 'checkbox', checked: Boolean(f.responsive), disabled: readOnly, 'data-testid': 'design-responsive', onChange: (e) => set({responsive: e.target.checked || undefined})}), 'Page: lays out at any width'),
+              h('div', {className: 'vds-note', style: {padding: '4px 0 0'}}, f.responsive ? 'Shown at this width on the canvas; Play shows it at desktop, tablet and phone widths.' : 'A fixed format: a device screen, a poster, a post.')),
+            f.props?.length ? h('div', {className: 'vds-sec', 'data-testid': 'design-tweaks'}, h('h4', {style: {padding: '6px 0'}}, 'Tweaks'), f.props.map(control)) : null,
+            slots.length ? h('div', {className: 'vds-sec', 'data-testid': 'design-slots'}, h('h4', {style: {padding: '6px 0'}}, 'Pictures'),
+              slots.map((slot) => h('div', {key: slot, className: 'vds-slot', 'data-testid': 'design-slot', onDragOver: (e) => { if (!readOnly) e.preventDefault(); }, onDrop: (e) => { e.preventDefault(); const file = e.dataTransfer?.files?.[0]; if (file && !readOnly) dropPicture(f.id, slot, file); }},
+                h('span', {className: 'th', style: f.pictures?.[slot] ? {backgroundImage: 'url("' + f.pictures[slot] + '")'} : null}),
+                h('b', null, slot),
+                readOnly ? null : h('button', {type: 'button', className: 'vxa-btn', onClick: () => pickPicture(f.id, slot)}, f.pictures?.[slot] ? 'Replace' : 'Choose'),
+                !readOnly && f.pictures?.[slot] ? h('button', {type: 'button', className: 'vxa-btn icon', title: 'Remove the picture', 'aria-label': 'Remove the picture of ' + slot, onClick: () => setPicture(f.id, slot, '')}, h(Close)) : null)),
+              h('div', {className: 'vds-note', style: {padding: '2px 0 0'}}, 'Drop a picture on a slot here, or in the artboard while you interact with it.')) : null,
+            h('div', {className: 'vds-sec'}, h('h4', {style: {padding: '6px 0'}}, 'Artboard'),
+              h('div', {className: 'vds-btns'},
+                h('button', {type: 'button', className: 'vxa-btn primary', 'data-testid': 'design-play-inspector', onClick: () => setPlay({id: f.id})}, 'Play'),
+                readOnly ? null : h('button', {type: 'button', className: 'vxa-btn', 'aria-pressed': interact === f.id, onClick: () => setInteract((v) => (v === f.id ? null : f.id))}, interact === f.id ? 'Done' : 'Interact'),
+                h('button', {type: 'button', className: 'vxa-btn', 'data-testid': 'design-code', onClick: () => setCode({id: f.id, text: f.html})}, readOnly ? 'Code' : 'Edit code'))),
+            h('div', {className: 'vds-sec'}, h('h4', {style: {padding: '6px 0'}}, 'Export'),
+              h('div', {className: 'vds-btns'},
+                h('button', {type: 'button', className: 'vxa-btn', 'data-testid': 'design-export-html', onClick: () => saveBlob(new Blob([artboardDoc(f, sys, false)], {type: 'text/html'}), fileName(f.name) + '.html')}, 'HTML'),
+                h('button', {type: 'button', className: 'vxa-btn', 'data-testid': 'design-export-pdf', onClick: () => printDesign({frame: f.id})}, 'PDF'))),
+            readOnly ? null : h('div', {className: 'vds-sec'}, h('div', {className: 'vds-btns'},
+              h('button', {type: 'button', className: 'vxa-btn', onClick: () => { setDraft({anchor: f.id}); setTab('comments'); }}, 'Comment'),
+              h('button', {type: 'button', className: 'vxa-btn', onClick: () => setAskOpen(true)}, '\u2726 Ask'),
+              h('button', {type: 'button', className: 'vxa-btn', style: {color: '#c0392b'}, onClick: () => removeFrame(f.id)}, 'Delete artboard'))));
         } else if (selFrame) {
           const f = selFrame; const set = (patch) => setFrame(f.id, patch);
           inspector = h('div', null,
@@ -847,7 +1092,9 @@
             h('div', {className: 'vds-sec'}, h('h4', {style: {padding: '6px 0'}}, 'Export'),
               h('div', {className: 'vds-btns'},
                 h('button', {type: 'button', className: 'vxa-btn', 'data-testid': 'design-export-png', onClick: () => exportFrame(f, 'png', sys).catch((e) => setError(e.message))}, 'PNG'),
-                h('button', {type: 'button', className: 'vxa-btn', onClick: () => exportFrame(f, 'svg', sys).catch((e) => setError(e.message))}, 'SVG'))),
+                h('button', {type: 'button', className: 'vxa-btn', onClick: () => exportFrame(f, 'svg', sys).catch((e) => setError(e.message))}, 'SVG'),
+                h('button', {type: 'button', className: 'vxa-btn', onClick: () => printDesign({frame: f.id})}, 'PDF'),
+                h('button', {type: 'button', className: 'vxa-btn', onClick: () => setPlay({id: f.id})}, 'Play'))),
             readOnly ? null : h('div', {className: 'vds-sec'}, h('div', {className: 'vds-btns'},
               h('button', {type: 'button', className: 'vxa-btn', onClick: () => { setDraft({anchor: f.id}); setTab('comments'); }}, 'Comment'),
               h('button', {type: 'button', className: 'vxa-btn', onClick: () => setAskOpen(true)}, '\u2726 Ask'),
@@ -896,6 +1143,8 @@
           right: [
             h('span', {key: 'st', className: 'vxd-status vxa-wide', 'aria-live': 'polite'}, waiting && !waiting.commentId ? 'Vertex is editing\u2026' : saving),
             state.sessionId && openChat ? h('button', {key: 'chat', type: 'button', className: 'vxa-btn vxa-wide', title: 'Open the chat that works on this design', onClick: () => openChat(state.sessionId)}, 'Chat') : null,
+            h('button', {key: 'play', type: 'button', className: 'vxa-btn', title: 'Play: the artboards on their own, links followed', 'data-testid': 'design-play-top', disabled: !design.frames.some(onPage), onClick: () => setPlay({id: (selFrame && onPage(selFrame) ? selFrame : design.frames.find(onPage))?.id})}, DI(DICONS.play, 15), 'Play'),
+            h('button', {key: 'pdf', type: 'button', className: 'vxa-btn vxa-wide', title: 'Print or save this page as a PDF, one sheet per artboard', 'data-testid': 'design-print', disabled: !design.frames.some(onPage), onClick: () => printDesign()}, DI(DICONS.print, 15), 'PDF'),
             h('button', {key: 'ren', type: 'button', className: 'vxa-btn vxa-wide', title: 'Rename', onClick: async () => { const t = window.prompt('Design title', a.title); if (!t?.trim()) return; try { await flush(); const d = await post('/design/ops', {id, title: t.trim()}); setState((s) => ({...s, artifact: d.artifact})); } catch (e) { setError(e.message); } }}, 'Rename'),
             h('button', {key: 'hist', type: 'button', className: 'vxa-btn', 'aria-expanded': history, title: 'Version history', 'data-testid': 'design-history', onClick: () => setHistory((v) => !v)}, '\u21ba ' + a.version),
             h('button', {key: 'share', type: 'button', className: 'vxa-btn', 'aria-expanded': sharing, onClick: () => setSharing((v) => !v)}, 'Share'),
@@ -914,12 +1163,23 @@
             h('div', {className: 'vds-canvas', ref: canvasRef, tabIndex: 0, onKeyDown: onKey, 'data-testid': 'design-canvas', onClick: () => pop && setPop(null), style: {cursor: tool === 'select' ? 'default' : tool === 'hand' ? 'grab' : 'crosshair'}},
               h('svg', {className: 'vds-svg', onPointerDown: onDown, onPointerMove: onMove, onPointerUp: onUp, onPointerCancel: onUp, onDoubleClick: onDouble},
                 h('g', {transform: 'translate(' + view.x + ' ' + view.y + ') scale(' + z + ')'}, frameEls, frameDraft, guideEls, selection, pins)),
-              emptyEl, pagePicker, zoomBox, toolbar,
+              h('div', {className: 'vds-live', style: {transform: 'translate(' + view.x + 'px,' + view.y + 'px) scale(' + z + ')'}}, liveEls),
+              liveChip, emptyEl, pagePicker, zoomBox, toolbar,
               !askOpen && !readOnly ? h('div', {className: 'vds-pill'}, h(WorkingPill, {id})) : null,
               askOpen && !readOnly ? h('div', {onPointerDown: (e) => e.stopPropagation(), onKeyDown: (e) => e.stopPropagation()},
                 h(AskBar, {id, onAsk: askAgent, onClose: () => setAskOpen(false), placeholder: sel ? 'Describe a change to the selected ' + (sel.kind === 'frame' ? 'artboard' : 'layer') : 'Describe what to design or change'})) : null,
               popEl),
-            rightPanel),
+            rightPanel,
+            play ? h(DesignPlay, {design, sys, start: play.id, page: pageOf?.id, onClose: () => setPlay(null)}) : null,
+            code ? h('div', {className: 'vds-code', role: 'dialog', 'aria-label': 'Artboard code', 'data-testid': 'design-code-dialog', onKeyDown: (e) => { e.stopPropagation(); if (e.key === 'Escape') setCode(null); }},
+              h('header', null, h('b', null, (design.frames.find((f) => f.id === code.id)?.name || 'Artboard') + ' \u00b7 HTML'),
+                readOnly ? null : h('button', {type: 'button', className: 'vxa-btn primary', 'data-testid': 'design-code-save', onClick: () => { setHtml(code.id, code.text); setCode(null); }}, 'Save'),
+                h('button', {type: 'button', className: 'vxa-btn', onClick: () => setCode(null)}, readOnly ? 'Close' : 'Cancel')),
+              h('textarea', {value: code.text, readOnly, spellCheck: false, 'aria-label': 'HTML', onChange: (e) => setCode({...code, text: e.target.value})})) : null),
+          h('input', {ref: pictureRef, type: 'file', accept: 'image/png,image/jpeg,image/gif,image/webp', hidden: true, 'data-testid': 'design-picture-input', onChange: async (e) => {
+            const file = e.target.files?.[0]; e.target.value = ''; const at = pictureFor.current; pictureFor.current = null;
+            if (file && at) await dropPicture(at.fid, at.slot, file);
+          }}),
           h('input', {ref: fileRef, type: 'file', accept: 'image/png,image/jpeg,image/gif,image/webp', hidden: true, onChange: async (e) => {
             const file = e.target.files?.[0]; e.target.value = '';
             if (!file) return;
