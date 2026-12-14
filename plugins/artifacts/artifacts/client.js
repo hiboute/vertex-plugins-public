@@ -2103,7 +2103,7 @@ window.__ModuleLoader__.load({
       const style = document.createElement('style'); style.id = 'vxk-style'; style.textContent = DATA_CSS; document.head.appendChild(style);
     }
     const CHART_KINDS = new Set(['bar', 'line', 'area', 'pie', 'scatter']);
-    const DATA_PALETTE = ['#3b6fd8', '#e07a2e', '#2f9e6e', '#c2417a', '#7a5af5', '#c9a227', '#3aa6b9', '#8a8f98'];
+    const DATA_PALETTE = ['#3b6fd8', '#e07a2e', '#2f9e6e', '#7a5af5', '#c2417a', '#a8861a', '#2a8aa0', '#8a8f98'];
     const DATA_KINDS = [['kpi', 'KPI'], ['bar', 'Bar'], ['line', 'Line'], ['area', 'Area'], ['pie', 'Pie'], ['scatter', 'Scatter'], ['table', 'Table'], ['text', 'Text']];
     const DATA_AGGS = [['sum', 'Sum'], ['avg', 'Average'], ['count', 'Count'], ['min', 'Min'], ['max', 'Max'], ['none', 'None (each row)']];
     const DATA_FORMATS = [['auto', 'Auto'], ['integer', 'Integer'], ['decimal', 'Decimal'], ['compact', 'Compact (1.2K)'], ['percent', 'Percent (ratio)'], ['currency', 'Currency $'], ['currency:EUR', 'Currency \u20ac'], ['currency:GBP', 'Currency \u00a3']];

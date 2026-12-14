@@ -1306,7 +1306,9 @@ export function query(data, {dataset, groupBy, agg = 'sum', y, filter, sort, lim
 
 // ---------------------------------------------------------------- drawing
 
-const PALETTE = ['#3b6fd8', '#e07a2e', '#2f9e6e', '#c2417a', '#7a5af5', '#c9a227', '#3aa6b9', '#8a8f98'];
+// Checked for colour-blind separation in light and dark (legends and labels carry identity too);
+// the grey comes last, for Other.
+const PALETTE = ['#3b6fd8', '#e07a2e', '#2f9e6e', '#7a5af5', '#c2417a', '#a8861a', '#2a8aa0', '#8a8f98'];
 export const COLORS = PALETTE;
 const tick = (v) => formatNumber(v, 'compact');
 const cut = (s, n) => { const t = String(s); return t.length > n ? t.slice(0, n - 1) + '\u2026' : t; };
