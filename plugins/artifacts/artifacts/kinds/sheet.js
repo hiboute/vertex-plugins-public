@@ -2070,7 +2070,7 @@ export function applyAgentOps(sheet, ops) {
         if (!updateChart(tab, op.chart, {range: op.range, type: op.chart_type ?? op.type, title: op.title, at: op.anchor, w: op.width, h: op.height})) throw bad('no chart "' + (op.chart ?? '') + '" on this tab.');
         touched.push(where('chart ' + op.chart));
       } else if (kind === 'freeze') {
-        setFreeze(tab, op.rows ?? 0, op.cols ?? 0);
+        setFreeze(tab, op.frozen_rows ?? (typeof op.rows === 'number' ? op.rows : 0), op.frozen_cols ?? (typeof op.cols === 'number' ? op.cols : 0));
         touched.push(where('frozen ' + (tab.freeze?.rows ?? 0) + ' rows, ' + (tab.freeze?.cols ?? 0) + ' columns'));
       } else if (kind === 'gridlines') {
         if (op.show === false) tab.grid = false; else delete tab.grid;
@@ -2176,7 +2176,7 @@ export function cellLabel(tab, c, r, values) {
   let row = '', col = '';
   for (let k = c - 1; k >= Math.max(0, c - 12) && !row; k--) row = text(k, r);
   for (let k = r - 1; k >= Math.max(0, r - 200) && !col; k--) col = text(c, k);
-  return [row, col].filter(Boolean).map((s) => oneLine(s, 40)).join(' / ');
+  return [row, col].filter((s, i, all) => s && (i === 0 || s.toLowerCase() !== all[0].toLowerCase())).map((s) => oneLine(s, 40)).join(' / ');
 }
 /**
  * How a cell's figure comes about, for the walkthrough: its raw input, what it shows, the words
@@ -2430,12 +2430,16 @@ const PAGE_STYLE = ':root{color-scheme:light dark}body{margin:0;padding:36px cla
   + '.cb{display:inline-block;width:13px;height:13px;border:1.5px solid #8a8f98;border-radius:3px;vertical-align:middle;text-align:center;font-size:11px;line-height:13px;color:#fff}.cb.on{background:#1e8449;border-color:#1e8449}'
   + '.chip{display:inline-flex;align-items:center;gap:5px;padding:1px 8px 1px 2px;border-radius:999px;background:#eef1f5}.chip i{width:16px;height:16px;border-radius:50%;background:#2a62d1;color:#fff;font:600 10px/16px sans-serif;text-align:center;font-style:normal}'
   + '.dd{display:inline-block;padding:0 8px;border-radius:999px;background:#e6eefc}.chart{margin:14px 0 0}.chart svg{max-width:100%;height:auto;border:1px solid #e2e0da;border-radius:8px}'
-  + '@media (prefers-color-scheme:dark){body{color:#e6e6e6;background:#1e1e1e}th{background:#2a2a2a;color:#aaa}th,td,.wrap,.meta span{border-color:#3a3a3a}}';
+  + 'table.nogrid td{border-color:transparent}'
+  + '@media (prefers-color-scheme:dark){body{color:#e6e6e6;background:#1e1e1e}th{background:#2a2a2a;color:#aaa}th,td,.wrap,.meta span{border-color:#3a3a3a}table.nogrid td{border-color:transparent}td[style*="background"]{color:#1f1f1f}}';
 
 const SIDES = {t: 'top', r: 'right', b: 'bottom', l: 'left'};
 /** A cell's inline style and content on the page: styles, borders, and its type drawn. */
 export function cellHtml(cell, shown) {
-  const style = [cell.b ? 'font-weight:600' : '', cell.i ? 'font-style:italic' : '', cell.u ? 'text-decoration:underline' : '', cell.c ? 'color:' + cell.c : '', cell.f ? 'background:' + cell.f : '', cell.a ? 'text-align:' + cell.a : '',
+  const x = shown.x ?? {};
+  const deco = [cell.u ? 'underline' : '', cell.s || x.s ? 'line-through' : ''].filter(Boolean).join(' ');
+  const color = x.c ?? cell.c ?? shown.c, fill = x.f ?? cell.f;
+  const style = [cell.b || x.b ? 'font-weight:600' : '', cell.i || x.i ? 'font-style:italic' : '', deco ? 'text-decoration:' + deco : '', color ? 'color:' + color : '', fill ? 'background:' + fill : '', cell.a ? 'text-align:' + cell.a : '', cell.w ? 'white-space:normal;word-break:break-word' : '',
     ...[...(cell.bd ?? '')].map((k) => 'border-' + SIDES[k] + ':1px solid #1f1f1f')].filter(Boolean).join(';');
   let inner = esc(shown.t);
   if (cell.ty === 'checkbox') inner = '<span class="cb' + (shown.t === 'TRUE' ? ' on' : '') + '" role="img" aria-label="' + (shown.t === 'TRUE' ? 'Checked' : 'Not checked') + '">' + (shown.t === 'TRUE' ? '&#10003;' : '') + '</span>';
@@ -2446,8 +2450,9 @@ export function cellHtml(cell, shown) {
 /** A sheet as a page of its own: the title, the date, then a table per tab with computed values. */
 export function sheetPage(sheet, {title = 'Untitled spreadsheet', date = ''} = {}) {
   const when = date ? new Date(date).toLocaleDateString('en-GB', {day: 'numeric', month: 'short', year: 'numeric'}) : '';
-  const {values} = computeSheet(sheet);
-  const computed = computedView(sheet);
+  const all = computeSheet(sheet);
+  const {values} = all;
+  const computed = computedView(sheet, all);
   const tables = sheet.tabs.map((tab) => {
     const used = usedRange(tab);
     const c2 = Math.min(used?.c2 ?? 2, 60), r2 = Math.min(used?.r2 ?? 4, 2000);
@@ -2466,7 +2471,7 @@ export function sheetPage(sheet, {title = 'Untitled spreadsheet', date = ''} = {
       html += '</tr>';
     }
     const charts = (tab.charts ?? []).map((ch) => '<figure class="chart">' + chartSvg(chartData(sheet, tab, ch, values), ch) + '</figure>').join('');
-    return (sheet.tabs.length > 1 ? '<h2>' + esc(tab.name) + '</h2>' : '') + '<div class="wrap"><table>' + html + '</table></div>' + charts;
+    return (sheet.tabs.length > 1 ? '<h2>' + esc(tab.name) + '</h2>' : '') + '<div class="wrap"><table' + (tab.grid === false ? ' class="nogrid"' : '') + '>' + html + '</table></div>' + charts;
   }).join('\n');
   return '<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' + esc(title) + '</title><style>' + PAGE_STYLE + '</style></head><body>'
     + '<h1 class="title">' + esc(title) + '</h1>' + (when ? '<div class="meta"><span>' + esc(when) + '</span></div>' : '') + tables + '</body></html>';
@@ -2768,16 +2773,17 @@ export function importIntoSheet(sheet, tabs, mode = 'new-tab') {
 
 // ------------------------------------------------------------------ the kind
 
-export const SHEET_DESCRIPTION = 'Sheets, as Claude\'s Sheets: a live spreadsheet the person edits with you, with tabs, formulas computed by Vertex, cell formats and comments. Use it for tables of numbers, budgets, trackers, lists people keep updating. '
-  + 'create {title, tabs: [{name, rows}]}: rows is a list of rows of raw inputs (text, numbers, or formulas starting with =), from A1. '
-  + 'read {id} gives each tab as lines of cells: address, raw input, => the computed value of a formula, {format}; and the open comment threads with their cell. Read before you edit: the person may have changed it. '
-  + 'edit {id, ops, label}, ops in order (tab is a tab name): {op: set_cells, tab, cells: {"A1": "Total", "B1": "=SUM(B2:B9)"}}, {op: set_range, tab, start: "A2", rows: [[...], [...]]}, {op: clear, tab, range}, '
-  + '{op: insert_rows|delete_rows, tab, at (row number), count}, {op: insert_cols|delete_cols, tab, at (column letter), count}, {op: add_tab, name, rows?}, {op: rename_tab, tab, name}, {op: delete_tab, tab}, '
-  + '{op: format, tab, range: "A1:D1", bold, italic, underline, color: "#rrggbb", fill: "#rrggbb", align: left|center|right, borders: all|outer|bottom|none, number: general|number|percent|currency|date|text, decimals, currency: "$", width (column width in px)}, '
-  + '{op: set_type, tab, range, type: checkbox|date|person|dropdown|none, options: ["To do", "Done"] (dropdown)}: checkbox cells hold TRUE or FALSE (formulas read them as booleans), date cells hold YYYY-MM-DD (formulas read serial numbers), person cells hold a name shown as a chip, dropdown cells offer the options; '
-  + '{op: add_chart, tab, range: "A1:C7", chart_type: bar|line|pie, title, anchor: "E2" (the top-left cell it sits on)}: the first row names the series when it is text, the first column names the categories; {op: delete_chart, tab, chart (its id, from read)}. '
-  + 'Formulas: + - * / ^ & (join text), = <> < > <= >=, A1, A1:B5, A:A, \'Tab name\'!A1, and SUM, AVERAGE, MIN, MAX, COUNT, COUNTA, IF, AND, OR, NOT, ROUND, ABS, CONCAT, LEN, UPPER, LOWER, TODAY, IFERROR, SUMIF, COUNTIF, SUMIFS, COUNTIFS, AVERAGEIF, AVERAGEIFS, MINIFS, MAXIFS, SUMPRODUCT (also with conditions: SUMPRODUCT((A2:A9="x")*(B2:B9>5)*C2:C9)), COUNTBLANK, MEDIAN, INDEX, MATCH, IFS, LEFT, RIGHT, MID, TRIM, INT, MOD, ROUNDUP, ROUNDDOWN, VLOOKUP. Errors: #REF!, #DIV/0!, #NAME?, #VALUE!, #CYCLE!, #N/A, #NUM!. Inserting or deleting rows and columns moves the references that point past them. Write 12% or $5 or 2026-01-31 to enter a percent, an amount or a date. '
-  + 'reply {id, comment, text, resolve} answers a comment thread (the person @mentions you in a comment on a cell); resolve true when it is done. Every edit is a version the person can go back to.';
+export const SHEET_DESCRIPTION = 'Sheets, as Claude\'s Sheets: a live spreadsheet the person edits with you (tabs, formulas computed by Vertex, formats, conditional formats, charts, comments; it downloads as .xlsx). Use it for tables of numbers, budgets, trackers, models and lists people keep updating. Before you make or substantially change one, load the skill artifact-sheet. '
+  + 'create {title, tabs: [{name, rows}]}: rows of raw inputs (text, numbers, or formulas starting with =) from A1. '
+  + 'read {id} gives each tab as lines of cells (address, raw input, => what a formula comes to, {format}), its frozen panes, charts and rules with their ids, and the open comment threads. Read before you edit: the person may have changed it. '
+  + 'edit {id, ops, label}, ops in order, tab by name: set_cells {cells: {"B9": "=SUM(B2:B8)"}}, set_range {start, rows}, clear {range}, copy {from: "D2", to: "D3:D40"} (fills formulas down, references follow), sort {range, by: [{column, desc}], header}, '
+  + 'insert_rows|delete_rows {at (row number), count}, insert_cols|delete_cols {at (letter), count}, add_tab {name, rows?}, rename_tab, delete_tab, '
+  + 'format {range, bold, italic, underline, strike, color, fill (#rrggbb), align, wrap, borders: all|outer|bottom|none, number: general|number|percent|currency|date|text, decimals, currency, pattern ("#,##0.0", "0%", "d mmm yyyy", "#,##0;[Red](#,##0)"), width (px)}, '
+  + 'set_type {range, type: checkbox|date|person|dropdown|none, options}, add_chart {range, chart_type: bar|hbar|stacked|line|area|scatter|pie|donut, title, anchor}, update_chart {chart, ...}, delete_chart {chart}, '
+  + 'add_rule {range, rule: gt|gte|lt|lte|eq|ne|between|not_between|contains|not_contains|empty|not_empty|error|formula|top|bottom|duplicate|scale, value, value2, formula ("=$D2>100", relative to the range\'s first cell), count, colors (scale), fill, color, bold}, delete_rule {rule}, freeze {frozen_rows, frozen_cols}, gridlines {show}. '
+  + 'The edit result lists any formula errors with why: fix them. Functions: ' + FUNCTION_NAMES.join(', ') + '. '
+  + 'guide {id, stops: [{range: "\'Tab\'!B2:B9", say}]} shows the person a walkthrough on the open sheet when they ask how a figure comes about or where something is. '
+  + 'reply {id, comment, text, resolve} answers a comment thread. Every edit is a version the person can go back to.';
 
 function sheetResult(view, extra = {}) {
   return {artifact: {id: view.id, title: view.title, type: TYPE, version: view.version, versions: view.versions.length, projectName: view.projectName || null, label: view.versions.at(-1)?.label || ''},
@@ -2788,7 +2794,31 @@ const cellLine = (blockId, quote) => {
   return ' at cell ' + blockId + (quote ? ' (which shows "' + oneLine(quote, 300) + '")' : '');
 };
 
+/** "'Tab'!B2:B9", "Tab!B2" or "B2" (the default tab) -> {tab, range: {c1, r1, c2, r2}}; null when it is not one. */
+export function qualifiedRange(sheet, text, fallback = sheet.tabs[0]) {
+  const t = String(text ?? '').trim();
+  const m = /^(?:'((?:[^']|'')+)'|([^!']+))!(.+)$/.exec(t);
+  const tab = m ? findTab(sheet, (m[1] ?? m[2]).replace(/''/g, "'")) : fallback;
+  const range = parseRange((m ? m[3] : t).replace(/\$/g, ''));
+  return tab && range ? {tab, range} : null;
+}
+/** A walkthrough's stops, cleaned: [{tab (id), range ("B2:B9"), say}], at most 30, each said in at most 600 characters. */
+export function cleanStops(sheet, stops) {
+  if (!Array.isArray(stops) || !stops.length) throw bad('A guide needs stops: [{range, say}].');
+  return stops.slice(0, 30).map((x, i) => {
+    const at = qualifiedRange(sheet, x?.range);
+    if (!at) throw bad('Stop ' + (i + 1) + ': range is a cell or a range, as \'Tab\'!B2:B9 (the tabs: ' + sheet.tabs.map((t) => t.name).join(', ') + ').');
+    const say = oneLine(x?.say, 600);
+    if (!say) throw bad('Stop ' + (i + 1) + ': say what to look at, in a sentence.');
+    return {tab: at.tab.id, range: addr(at.range.c1, at.range.r1) + (at.range.c1 === at.range.c2 && at.range.r1 === at.range.r2 ? '' : ':' + addr(at.range.c2, at.range.r2)), say};
+  });
+}
+const FIX_NOTE = 'Find the cause: a cell may show an error only because it reads one that does, so fix the formula where the error begins and leave the cells that only pass it on. Check every reference of a formula you fix (a wrong range can show no error). '
+  + 'Do not hide an error behind IFERROR or overwrite a formula with a typed value. If the cause is a typed value, an empty input cell, or you cannot tell what a formula was meant to do, write nothing: say what you found in the chat and ask. Leave a #N/A of a lookup whose value is not there when that is meant, and say so.';
+
 export function createKind({service, where, ask, comments, fetch: fetchImpl} = {}) {
+  // Walkthroughs the agent shows, by artifact id: the open editors show the newest once.
+  const guides = new Map();
   const store = () => {
     const s = service?.();
     if (!s?.artifacts) throw bad('Artifacts are not available on this server.', 503);
@@ -2799,7 +2829,7 @@ export function createKind({service, where, ask, comments, fetch: fetchImpl} = {
     if (out.artifact.type !== TYPE) throw bad('This artifact is not a spreadsheet.', 409);
     return {view: out.artifact, sheet: parseSheet(out.bytes.toString('utf8'))};
   }
-  const stampOf = async (view) => view.revision + '.' + (comments ? await comments.stamp(view.id) : '0');
+  const stampOf = async (view) => view.revision + '.' + (comments ? await comments.stamp(view.id) : '0') + '.' + (guides.get(view.id)?.seq ?? 0);
   async function create({title, tabs, projectId = '', sessionId, author, label}) {
     const sheet = tabs ? sheetFromTabs(tabs) : parseSheet(null);
     const view = await store().publish({title: oneLine(title, 160) || 'Untitled spreadsheet', type: TYPE, content: sheetText(sheet), projectId, sessionId, author, label});
@@ -2818,7 +2848,7 @@ export function createKind({service, where, ask, comments, fetch: fetchImpl} = {
       name: TOOL,
       description: SHEET_DESCRIPTION,
       parameters: {
-        action: {type: 'string', enum: ['create', 'read', 'edit', 'reply'], required: true},
+        action: {type: 'string', enum: ['create', 'read', 'edit', 'guide', 'reply'], required: true},
         id: {type: 'string', description: 'read, edit, reply: the spreadsheet id.'},
         title: {type: 'string', description: 'create: the title (edit: a new title, optional).'},
         tabs: {type: 'array', description: 'create: the tabs, each a name and rows of raw inputs from A1.', items: {type: 'object', additionalProperties: false, properties: {
@@ -2826,7 +2856,7 @@ export function createKind({service, where, ask, comments, fetch: fetchImpl} = {
           rows: {type: 'array', items: {type: 'array', items: {type: 'json'}}},
         }}},
         ops: {type: 'array', description: 'edit: the changes, in order.', items: {type: 'object', additionalProperties: false, properties: {
-          op: {type: 'string', required: true, enum: ['set_cells', 'set_range', 'clear', 'insert_rows', 'delete_rows', 'insert_cols', 'delete_cols', 'add_tab', 'rename_tab', 'delete_tab', 'format', 'set_type', 'add_chart', 'delete_chart']},
+          op: {type: 'string', required: true, enum: ['set_cells', 'set_range', 'clear', 'copy', 'sort', 'insert_rows', 'delete_rows', 'insert_cols', 'delete_cols', 'add_tab', 'rename_tab', 'delete_tab', 'format', 'set_type', 'add_chart', 'update_chart', 'delete_chart', 'add_rule', 'delete_rule', 'freeze', 'gridlines']},
           tab: {type: 'string', description: 'The tab name (may be left out when there is one tab).'},
           cells: {type: 'object', additionalProperties: true, description: 'set_cells: {"A1": value}.'},
           start: {type: 'string', description: 'set_range: the top-left cell.'},
@@ -2844,7 +2874,21 @@ export function createKind({service, where, ask, comments, fetch: fetchImpl} = {
           color: {type: 'string'}, fill: {type: 'string'},
           align: {type: 'string', enum: ['left', 'center', 'right']},
           number: {type: 'string', enum: NUMBER_FORMATS},
-          decimals: {type: 'number'}, currency: {type: 'string'}, width: {type: 'number'},
+          decimals: {type: 'number'}, currency: {type: 'string'}, width: {type: 'number', description: 'format: column width in px; update_chart: chart width.'}, height: {type: 'number', description: 'update_chart: chart height in px.'},
+          strike: {type: 'boolean'}, wrap: {type: 'boolean', description: 'format: wrap long text in the cell.'}, pattern: {type: 'string', description: 'format: a number pattern, as "#,##0.00", "0.0%", "d mmm yyyy", "#,##0,\\"K\\"".'},
+          from: {type: 'string', description: 'copy: the cells to copy, as D2 or A2:C2.'}, to: {type: 'string', description: 'copy: where they go, as D3:D40 (the source repeats over it).'},
+          by: {type: 'array', description: 'sort: the columns to sort by, in order.', items: {type: 'object', additionalProperties: false, properties: {column: {type: 'string', required: true}, desc: {type: 'boolean'}}}},
+          header: {type: 'boolean', description: 'sort: the range\'s first row is a header and stays.'},
+          rule: {type: 'string', description: 'add_rule: the test (gt, between, contains, formula, top, scale...); delete_rule: the rule id.'},
+          value: {type: 'json', description: 'add_rule: the value to compare with (a number, a text, or a formula as "=$B$1").'}, value2: {type: 'json', description: 'add_rule between: the second value.'},
+          formula: {type: 'string', description: 'add_rule formula: a test written for the range\'s first cell, as "=$D2>100".'},
+          colors: {type: 'array', items: {type: 'string'}, description: 'add_rule scale: 2 or 3 colours, low to high.'},
+          frozen_rows: {type: 'number', description: 'freeze: rows kept in view at the top (0 for none).'}, frozen_cols: {type: 'number', description: 'freeze: columns kept in view at the left.'},
+          show: {type: 'boolean', description: 'gridlines: false hides them (dashboards).'},
+        }}},
+        stops: {type: 'array', description: 'guide: the walkthrough, in order: each the cells it lights and one short sentence.', items: {type: 'object', additionalProperties: false, properties: {
+          range: {type: 'string', required: true, description: "Cells, as 'Tab'!B2:B9 or B2 (the first tab)."},
+          say: {type: 'string', required: true, description: 'One idea in at most 25 words, its point first, naming things by their labels.'},
         }}},
         label: {type: 'string', description: 'create, edit: what this version is or changed, a few words.'},
         comment: {type: 'string', description: 'reply: the comment thread id.'},
@@ -2884,13 +2928,20 @@ export function createKind({service, where, ask, comments, fetch: fetchImpl} = {
           if (computed) for (const tab of computed.sheet.tabs) for (const [key, shown] of Object.entries(computed.values[tab.id])) if (shown.k === 'e' && errors.length < 20) errors.push(quoteName(tab.name) + key + ' ' + tab.cells[key]?.v + ' => ' + shown.t + (shown.why ? ': ' + shown.why : ''));
           return sheetResult(view, {changed: touched.slice(0, 50), ...(errors.length ? {errors} : {})});
         }
+        if (args.action === 'guide') {
+          const {view, sheet} = await load(id);
+          const stops = cleanStops(sheet, args.stops);
+          const seq = (guides.get(id)?.seq ?? 0) + 1;
+          guides.set(id, {seq, at: new Date().toISOString(), stops});
+          return {sheet: {id, title: view.title}, shown: true, stops: stops.length, note: 'The walkthrough is on the sheet, for the person to step through. Say so in a line; do not repeat its stops in the chat.'};
+        }
         if (args.action === 'reply') {
           if (!comments) throw new Error('Comments are not available.');
           const {view} = await load(id);
           const c = await comments.reply(id, String(args.comment ?? ''), {text: args.text ?? '', author: 'agent', name: AGENT_NAME, resolve: args.resolve === true ? true : undefined});
           return {sheet: {id, title: view.title}, comment: {id: c.id, resolved: c.resolved, messages: c.messages.length}};
         }
-        throw new Error('Use create, read, edit or reply.');
+        throw new Error('Use create, read, edit, guide or reply.');
       },
     };
   }
@@ -2909,8 +2960,38 @@ export function createKind({service, where, ask, comments, fetch: fetchImpl} = {
       const {view, sheet} = await load(id);
       const stamp = await stampOf(view);
       if (url.searchParams.get('stamp') === stamp) return {same: true, stamp};
-      return {...await full(view, sheet), comments: comments ? await comments.list(id) : [], sessionId: (comments ? await comments.sessionOf(id) : null) ?? view.sessionId ?? null};
+      return {...await full(view, sheet), comments: comments ? await comments.list(id) : [], sessionId: (comments ? await comments.sessionOf(id) : null) ?? view.sessionId ?? null, ...(guides.has(id) ? {guide: guides.get(id)} : {})};
     });
+    // Download: the whole workbook as .xlsx, or one tab as .csv (what the cells show).
+    route('/api/artifacts/sheet/export', ['GET'], async (_r, url) => {
+      const id = url.searchParams.get('id') ?? '';
+      const version = url.searchParams.get('version');
+      let sheet, view;
+      if (version) {
+        const old = await store().bytes(id, Number(version));
+        if (old.artifact.type !== TYPE) throw bad('This artifact is not a spreadsheet.', 409);
+        sheet = parseSheet(old.bytes.toString('utf8')); view = old.artifact;
+      } else ({sheet, view} = await load(id));
+      const base = (oneLine(view.title, 120) || 'Spreadsheet').replace(/[\\/:*?"<>|\u0000-\u001f]/g, ' ').trim() || 'Spreadsheet';
+      const format = url.searchParams.get('format') === 'csv' ? 'csv' : 'xlsx';
+      let bytes, type, name;
+      if (format === 'csv') {
+        const tab = findTab(sheet, url.searchParams.get('tab')) ?? sheet.tabs[0];
+        bytes = Buffer.from('\ufeff' + sheetCsv(sheet, tab.id), 'utf8'); type = 'text/csv; charset=utf-8'; name = base + (sheet.tabs.length > 1 ? ' - ' + tab.name.replace(/[\\/:*?"<>|]/g, ' ') : '') + '.csv';
+      } else { bytes = sheetXlsx(sheet, {title: view.title}); type = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'; name = base + '.xlsx'; }
+      const ascii = name.replace(/[^\x20-\x7e]/g, '_').replace(/"/g, '');
+      return new Response(bytes, {headers: {'content-type': type, 'content-disposition': 'attachment; filename="' + ascii + '"; filename*=UTF-8\'\'' + encodeURIComponent(name), 'cache-control': 'private, no-store', 'x-content-type-options': 'nosniff'}});
+    });
+    // How a cell's figure comes about: its formula's parts, named and computed, and its error explained.
+    route('/api/artifacts/sheet/explain', ['GET'], async (_r, url) => {
+      const id = url.searchParams.get('id') ?? '';
+      const version = url.searchParams.get('version');
+      const sheet = version ? parseSheet((await store().bytes(id, Number(version))).bytes.toString('utf8')) : (await load(id)).sheet;
+      const out = explainCell(sheet, url.searchParams.get('tab'), url.searchParams.get('cell'));
+      if (!out) throw bad('There is no such cell.', 404);
+      return out;
+    });
+    route('/api/artifacts/sheet/functions', ['GET'], async () => ({functions: FUNCTION_NAMES.map((name) => ({name, help: FUNCTION_HELP[name]}))}));
     route('/api/artifacts/sheet/create', ['POST'], async (request) => {
       const input = await body(request);
       const view = await create({title: input.title, tabs: Array.isArray(input.tabs) && input.tabs.length ? input.tabs : null, projectId: typeof input.projectId === 'string' ? input.projectId : '', author: 'person'});
@@ -3014,10 +3095,23 @@ export function createKind({service, where, ask, comments, fetch: fetchImpl} = {
       const input = await body(request);
       const id = String(input.id ?? '');
       const {view, sheet} = await load(id);
-      const text = String(input.text ?? '').trim().slice(0, 8000);
-      if (!text) throw bad('Say what to do.');
+      let text = String(input.text ?? '').trim().slice(0, 8000);
       const tab = findTab(sheet, input.tab);
-      const range = tab && typeof input.range === 'string' && parseRange(input.range) ? quoteName(tab.name) + input.range.trim().toUpperCase() : '';
+      const box = tab && typeof input.range === 'string' ? parseRange(input.range) : null;
+      const range = box ? quoteName(tab.name) + input.range.trim().toUpperCase() : '';
+      if (input.fix === true) {
+        // "Ask Vertex to fix": the errors of the selected cells, with why each shows, and how to go about it.
+        if (!box) throw bad('Select the cells to fix.');
+        const view2 = computedView(sheet)[tab.id] ?? {};
+        const errs = [];
+        for (let r = box.r1; r <= box.r2 && errs.length < 8; r++) for (let c = box.c1; c <= box.c2 && errs.length < 8; c++) {
+          const k = addr(c, r), shown = view2[k];
+          if (shown?.k === 'e') errs.push(quoteName(tab.name) + k + ' ' + (tab.cells[k]?.v ?? '') + ' shows ' + shown.t + (shown.why ? ': ' + shown.why : ''));
+        }
+        if (!errs.length) throw bad('These cells show no error any more.');
+        text = 'Fix the errors in these cells.' + (text ? ' ' + text : '') + '\n\n' + errs.join('\n') + '\n\n' + FIX_NOTE;
+      }
+      if (!text) throw bad('Say what to do.');
       const asked = await ask(view, '[Sheet request] About the spreadsheet "' + view.title + '" (sheet id ' + id + ')' + (range ? ', with ' + range + ' selected' : '') + ':\n\n' + text
         + '\n\nRead the spreadsheet (sheet tool, action read) and make the change with action edit. In the chat, say in one or two lines what you changed.');
       return {asked: true, sessionId: asked.sessionId};

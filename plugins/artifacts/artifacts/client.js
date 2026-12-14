@@ -3687,12 +3687,31 @@ window.__ModuleLoader__.load({
       + '.vxsh-drop{position:absolute;inset:0;z-index:25;border:2px dashed #1e8449;background:rgba(30,132,73,.06);display:grid;place-items:center;font-weight:600;color:#1e8449;pointer-events:none}'
       + '.vxsh-dlg{position:absolute;top:22%;left:50%;transform:translateX(-50%);z-index:30;width:min(420px,calc(100% - 32px));box-sizing:border-box;padding:16px;border-radius:14px;border:1px solid rgba(128,128,128,.28);background:var(--dsw-alias-bg-base,#fff);box-shadow:0 12px 36px rgba(0,0,0,.18)}.vxsh-dlg h3{margin:0 0 6px;font-size:15px;font-weight:600}.vxsh-dlg p{margin:0 0 10px;font-size:12.5px;color:#6b6b6b}'
       + '.vxsh-dlg input,.vxsh-pop input{width:100%;box-sizing:border-box;height:32px;border:1px solid rgba(128,128,128,.35);border-radius:8px;background:transparent;color:inherit;font:inherit;padding:0 9px}.vxsh-dlg .row,.vxsh-pop .row{display:flex;justify-content:flex-end;gap:6px;margin-top:10px}.vxsh-pop .row button{width:auto}'
-      + '@media (prefers-color-scheme:dark){.vxsh-t thead th.on,.vxsh-t tbody th.on{background:#1f3b2a;color:#bfe8cb}}';
+      + '.vxsh-t.nogrid td{border-color:transparent}.vxsh-t td.wr{white-space:normal;word-break:break-word;line-height:1.3;vertical-align:top;padding-top:3px}.vxsh-t td.fz{position:sticky;z-index:2}.vxsh-t tr.fzr td,.vxsh-t tr.fzr th{position:sticky;z-index:2}.vxsh-t tr.fzr td.fz{z-index:3}.vxsh-t tr.fzr th{z-index:3}'
+      + '.vxsh-t .fzb{box-shadow:inset 0 -2px 0 rgba(128,128,128,.45)}.vxsh-t .fzrt{box-shadow:inset -2px 0 0 rgba(128,128,128,.45)}.vxsh-t td.lit{background-image:linear-gradient(rgba(42,98,209,.16),rgba(42,98,209,.16));box-shadow:inset 0 0 0 1px rgba(42,98,209,.55)}.vxsh-t td.ref{box-shadow:inset 0 0 0 2px var(--ref)}'
+      + '.vxsh-t td.e{cursor:help}.vxsh-err{display:flex;align-items:center;gap:8px;padding:6px 10px;border-bottom:1px solid rgba(128,128,128,.2);background:rgba(192,57,43,.07);font-size:12.5px;flex:none}.vxsh-err b{color:#c0392b;font:600 12px ui-monospace,Menlo,monospace}.vxsh-err span{flex:1;min-width:0}.vxsh-err button{flex:none}'
+      + '.vxsh-hint{display:flex;flex-wrap:wrap;align-items:center;gap:4px;padding:4px 10px 5px 112px;border-bottom:1px solid rgba(128,128,128,.2);font-size:12px;color:#6b6b6b;flex:none}.vxsh-hint code{font:12px ui-monospace,Menlo,monospace;color:inherit}.vxsh-hint button{border:1px solid rgba(128,128,128,.3);background:transparent;color:inherit;border-radius:6px;font:11.5px ui-monospace,Menlo,monospace;padding:1px 6px;cursor:pointer}.vxsh-hint button:hover{background:rgba(128,128,128,.12)}'
+      + '.vxsh-filt{display:flex;align-items:center;gap:8px;padding:5px 10px;border-bottom:1px solid rgba(128,128,128,.2);font-size:12.5px;background:rgba(42,98,209,.06);flex:none}'
+      + '.vxsh-ex{display:flex;flex-direction:column;gap:8px;font-size:12.5px}.vxsh-ex .big{font:600 18px/1.2 -apple-system,sans-serif}.vxsh-ex code{font:12px/1.4 ui-monospace,Menlo,monospace;word-break:break-all;background:rgba(128,128,128,.1);border-radius:6px;padding:4px 6px;display:block}'
+      + '.vxsh-ex .ref{display:flex;flex-direction:column;gap:2px;border:1px solid rgba(128,128,128,.25);border-left:4px solid var(--ref);border-radius:8px;padding:6px 8px;cursor:pointer;background:none;color:inherit;font:inherit;text-align:left}.vxsh-ex .ref:hover{background:rgba(128,128,128,.08)}.vxsh-ex .ref small{color:#6b6b6b}.vxsh-ex .fn{color:#6b6b6b}.vxsh-ex .fn b{color:inherit;font-family:ui-monospace,Menlo,monospace}'
+      + '.vxsh-guide{position:absolute;right:14px;top:12px;z-index:20;width:min(320px,calc(100% - 28px));box-sizing:border-box;padding:12px 14px;border-radius:12px;border:1px solid rgba(42,98,209,.45);background:var(--dsw-alias-bg-base,#fff);box-shadow:0 10px 30px rgba(0,0,0,.16);font-size:13px}.vxsh-guide .n{font-size:11.5px;color:#2a62d1;font-weight:600;margin-bottom:4px}.vxsh-guide p{margin:0 0 10px;line-height:1.4}.vxsh-guide .row{display:flex;gap:6px;justify-content:flex-end}'
+      + '.vxsh-cf{position:absolute;top:10%;left:50%;transform:translateX(-50%);z-index:30;width:min(400px,calc(100% - 32px));max-height:80%;overflow:auto;box-sizing:border-box;padding:14px 16px;border-radius:14px;border:1px solid rgba(128,128,128,.28);background:var(--dsw-alias-bg-base,#fff);box-shadow:0 12px 36px rgba(0,0,0,.18);font-size:13px;display:flex;flex-direction:column;gap:8px}.vxsh-cf h3{margin:0;font-size:15px}'
+      + '.vxsh-cf label{display:flex;flex-direction:column;gap:3px;font-size:12px;color:#6b6b6b}.vxsh-cf input,.vxsh-cf select{height:30px;border:1px solid rgba(128,128,128,.35);border-radius:8px;background:transparent;color:var(--dsw-alias-label-primary,#1f1f1f);font:13px -apple-system,sans-serif;padding:0 8px}.vxsh-cf .row{display:flex;gap:6px;align-items:center;flex-wrap:wrap}.vxsh-cf .rule{display:flex;align-items:center;gap:8px;padding:6px 8px;border:1px solid rgba(128,128,128,.25);border-radius:8px}.vxsh-cf .rule i{width:16px;height:16px;border-radius:4px;flex:none;border:1px solid rgba(0,0,0,.1)}.vxsh-cf .rule span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}'
+      + '.vxsh-pop .vxsh-check{display:flex;align-items:center;gap:6px;height:26px;padding:0 6px;font-size:12.5px;cursor:pointer;white-space:nowrap}.vxsh-pop .vxsh-list{max-height:220px;overflow:auto}'
+      + '.vxsh-pop a.vxsh-dl{display:flex;align-items:center;height:30px;padding:0 8px;border-radius:6px;color:inherit;text-decoration:none;font:13px -apple-system,sans-serif;white-space:nowrap}.vxsh-pop a.vxsh-dl:hover{background:rgba(128,128,128,.12)}.vxsh-pop button:disabled{opacity:.45;cursor:default}.vxsh-pop button:disabled:hover{background:none}'
+      + '@media (prefers-color-scheme:dark){.vxsh-t td.e,.vxsh-err b{color:#ff8a7a}.vxsh-chart{background:#fff}.vxsh-t thead th.on,.vxsh-t tbody th.on{background:#1f3b2a;color:#bfe8cb}}';
     const SHEET_SWATCHES = ['', '#1f1f1f', '#8a8f98', '#c0392b', '#d35400', '#b7950b', '#1e8449', '#2a62d1', '#7d3c98', '#c2417a', '#ffffff', '#000000'];
     const SHEET_FILLS = ['', '#fde2e1', '#fdebd3', '#fff3a3', '#d9f2df', '#d6eaff', '#e9e2ff', '#f2f1ee', '#d8d6cf', '#c0392b', '#1e8449', '#2a62d1'];
     const SHEET_NUMBERS = [['general', 'Automatic'], ['number', 'Number 1,000.12'], ['percent', 'Percent 10.12%'], ['currency', 'Currency $1,000.12'], ['date', 'Date 2026-12-31'], ['text', 'Text']];
+    // Patterns offered under the presets (a custom number format, as Excel writes them).
+    const SHEET_PATTERNS = [['#,##0', 'Whole number 1,235'], ['#,##0.0', 'One decimal 1,234.6'], ['0.0%', 'Percent 10.1%'], ['#,##0;(#,##0)', 'Accounting (1,235)'], ['#,##0.0,"K"', 'Thousands 1.2K'], ['#,##0.0,,"M"', 'Millions 1.2M'], ['#,##0.00 "\u20ac"', 'Euro 1,234.56 \u20ac'], ['d mmm yyyy', 'Date 31 Dec 2026'], ['mmm yyyy', 'Month Dec 2026'], ['yyyy-mm-dd hh:mm', 'Date and time']];
+    const SHEET_RULES = [['gt', 'Greater than'], ['gte', 'Greater than or equal to'], ['lt', 'Less than'], ['lte', 'Less than or equal to'], ['eq', 'Equal to'], ['ne', 'Not equal to'], ['between', 'Between'], ['not_between', 'Not between'], ['contains', 'Text contains'], ['not_contains', 'Text does not contain'], ['empty', 'Is empty'], ['not_empty', 'Is not empty'], ['error', 'Shows an error'], ['top', 'Top values'], ['bottom', 'Bottom values'], ['duplicate', 'Duplicate values'], ['formula', 'Custom formula is'], ['scale', 'Colour scale']];
+    const SHEET_LOOKS = [['#fde2e1', '#9b1c1c', 'Red'], ['#fff3a3', '#7a5c00', 'Yellow'], ['#d9f2df', '#1e5631', 'Green'], ['#d6eaff', '#1d4e89', 'Blue'], ['#e9e2ff', '#4b2a8a', 'Purple'], ['#f2f1ee', '#1f1f1f', 'Grey']];
+    // A dropdown's options each get a pill colour, by their place in the list.
+    const SHEET_PILLS = ['rgba(42,98,209,.14)', 'rgba(30,132,73,.16)', 'rgba(211,84,0,.16)', 'rgba(125,60,152,.15)', 'rgba(183,149,11,.2)', 'rgba(192,57,43,.14)', 'rgba(22,160,133,.16)', 'rgba(128,128,128,.18)'];
+    const SHEET_REFS = ['#2a62d1', '#d35400', '#1e8449', '#7d3c98', '#c2417a', '#16a085', '#b7950b', '#c0392b'];
     const SHEET_BORDERS = [['all', 'All borders'], ['outer', 'Outer border'], ['bottom', 'Bottom border'], ['none', 'No borders']];
-    const SHEET_CHARTS = [['bar', 'Bar chart'], ['line', 'Line chart'], ['pie', 'Pie chart']];
+    const SHEET_CHARTS = [['bar', 'Column chart'], ['hbar', 'Bar chart'], ['stacked', 'Stacked columns'], ['line', 'Line chart'], ['area', 'Area chart'], ['scatter', 'Scatter chart'], ['pie', 'Pie chart'], ['donut', 'Donut chart']];
     const SHEET_MAX_IMPORT = 20 * 1024 * 1024;
     const sToday = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
     // A filled cell with no text colour of its own: dark text on a light fill, white on a dark one,
@@ -3765,6 +3784,13 @@ window.__ModuleLoader__.load({
       const [view, setView] = useState({top: 0, height: 600});
       const [title, setTitle] = useState(null);
       const [nameBox, setNameBox] = useState(null);
+      const [filter, setFilter] = useState(null); // {tab, c, head, hide: [shown texts]}: this person's view only
+      const [explain, setExplain] = useState(null); // {tid, cell, data, error}
+      const [guideAt, setGuideAt] = useState(null); // {seq, i}: the walkthrough's stop on show
+      const [fnList, setFnList] = useState(null);
+      const [cfDlg, setCfDlg] = useState(null); // the conditional formatting dialog's form
+      const layoutRef = useRef(null);
+      const seenGuide = useRef(null);
       const pending = useRef([]);
       const inflight = useRef(false);
       const timer = useRef(null);
@@ -3887,15 +3913,54 @@ window.__ModuleLoader__.load({
       });
       // Keeps the active cell in view.
       useEffect(() => {
-        const g = gridRef.current; if (!g || !tab) return;
+        const g = gridRef.current, L = layoutRef.current; if (!g || !tab || !L) return;
         const c = sel.c2, r = sel.r2;
         let x = HEAD_W; for (let k = 0; k < c; k++) x += tab.widths[sColName(k)] || 100;
-        const w = tab.widths[sColName(c)] || 100, y = ROW_H + r * ROW_H;
-        if (y < g.scrollTop + ROW_H) g.scrollTop = y - ROW_H;
-        else if (y + ROW_H > g.scrollTop + g.clientHeight) g.scrollTop = y + ROW_H - g.clientHeight;
-        if (x < g.scrollLeft + HEAD_W) g.scrollLeft = x - HEAD_W;
-        else if (x + w > g.scrollLeft + g.clientWidth) g.scrollLeft = x + w - g.clientWidth;
+        const w = tab.widths[sColName(c)] || 100, y = ROW_H + L.posOf(r) * ROW_H;
+        // Frozen rows and columns stay put: a cell scrolls in below and right of them.
+        const top = ROW_H * (1 + L.FR), left = HEAD_W + L.FCW;
+        if (r >= L.FR) {
+          if (y < g.scrollTop + top) g.scrollTop = y - top;
+          // 64 px: the floating toolbar covers the bottom of the grid.
+          else if (y + ROW_H > g.scrollTop + g.clientHeight - 64) g.scrollTop = y + ROW_H - g.clientHeight + 64;
+        }
+        if (c >= L.FC) {
+          if (x < g.scrollLeft + left) g.scrollLeft = x - left;
+          else if (x + w > g.scrollLeft + g.clientWidth) g.scrollLeft = x + w - g.clientWidth;
+        }
       }, [sel.c2, sel.r2, tab?.id]);
+      // A walkthrough the agent sends shows once, from its first stop; each stop selects its cells.
+      useEffect(() => {
+        const gd = state?.guide; if (!gd?.seq) return;
+        if (seenGuide.current === null && Date.now() - Date.parse(gd.at) > 10 * 60_000) { seenGuide.current = gd.seq; return; }
+        if (seenGuide.current === gd.seq) return;
+        seenGuide.current = gd.seq; setGuideAt({seq: gd.seq, i: 0});
+      }, [state?.guide?.seq]);
+      const guideStop = guideAt && state?.guide?.seq === guideAt.seq ? state.guide.stops[guideAt.i] || null : null;
+      useEffect(() => {
+        if (!guideStop) return;
+        const [p, q] = guideStop.range.split(':').map(sParse); if (!p) return;
+        setTabId(guideStop.tab); setSel({c: p.c, r: p.r, c2: (q || p).c, r2: (q || p).r});
+        // The stop's first row in view, under the frozen rows (keeping the active cell in view shows its last).
+        const t = setTimeout(() => {
+          const g = gridRef.current, L = layoutRef.current; if (!g || !L || p.r < L.FR) return;
+          const y = ROW_H * (1 + L.posOf(p.r)), top = ROW_H * (1 + L.FR);
+          if (y < g.scrollTop + top || y > g.scrollTop + g.clientHeight - 64) g.scrollTop = Math.max(0, y - top - ROW_H);
+        }, 60);
+        return () => clearTimeout(t);
+      }, [guideAt?.seq, guideAt?.i]);
+      // The explain panel follows the sheet: it is read again when the sheet changes.
+      useEffect(() => {
+        if (!explain) return undefined;
+        let live = true;
+        get('/sheet/explain?id=' + encodeURIComponent(id) + '&tab=' + encodeURIComponent(explain.tid) + '&cell=' + encodeURIComponent(explain.cell) + (preview ? '&version=' + preview.number : ''))
+          .then((data) => { if (live) setExplain((x) => x && x.tid === explain.tid && x.cell === explain.cell ? {...x, data, error: ''} : x); }, (e) => { if (live) setExplain((x) => x ? {...x, error: e.message} : x); });
+        return () => { live = false; };
+      }, [explain?.tid, explain?.cell, state?.stamp, preview?.number]);
+      useEffect(() => {
+        if (fnList || !edit || !String(edit.text).startsWith('=')) return;
+        get('/sheet/functions').then((d) => setFnList(d.functions || []), () => setFnList([]));
+      }, [edit?.text?.[0]]);
       useEffect(() => {
         const g = gridRef.current; if (!g) return undefined;
         const on = () => setView({top: g.scrollTop, height: g.clientHeight});
@@ -3910,6 +3975,8 @@ window.__ModuleLoader__.load({
         if (mod && (k === 'b' || k === 'B')) { e.preventDefault(); setStyle({b: cellOf(sel.c, sel.r)?.b ? null : true}); return; }
         if (mod && (k === 'i' || k === 'I')) { e.preventDefault(); setStyle({i: cellOf(sel.c, sel.r)?.i ? null : true}); return; }
         if (mod && (k === 'a' || k === 'A')) { e.preventDefault(); setSel({c: 0, r: 0, c2: maxC() - 1, r2: maxR() - 1}); return; }
+        if (mod && (k === 'd' || k === 'D')) { e.preventDefault(); fill('down'); return; }
+        if (mod && (k === 'r' || k === 'R') && !e.shiftKey) { e.preventDefault(); fill('right'); return; }
         if (mod) return;
         const arrows = {ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0]};
         if (arrows[k]) { e.preventDefault(); move(arrows[k][0], arrows[k][1], e.shiftKey); return; }
@@ -3920,7 +3987,7 @@ window.__ModuleLoader__.load({
         if (ty === 'date' && (k === 'Enter' || (k.length === 1 && !e.altKey))) { e.preventDefault(); startEdit(null, 'edit'); return; }
         if (k === 'Enter') { e.preventDefault(); if (e.shiftKey) move(0, -1, false); else startEdit(null, 'edit'); return; }
         if (k === 'F2') { e.preventDefault(); startEdit(null, 'edit'); return; }
-        if (k === 'Escape') { if (pop || chartSel) { e.stopPropagation(); setPop(null); setChartSel(null); return; } setSel((s) => ({...s, c2: s.c, r2: s.r})); return; }
+        if (k === 'Escape') { if (pop || chartSel || cfDlg) { e.stopPropagation(); setPop(null); setChartSel(null); setCfDlg(null); return; } setSel((s) => ({...s, c2: s.c, r2: s.r})); return; }
         if (k === 'Delete' || k === 'Backspace') {
           e.preventDefault(); if (!canEdit) return;
           const b = sBox(sel); const cells = {};
@@ -3934,7 +4001,7 @@ window.__ModuleLoader__.load({
         const k = e.key;
         if (k === 'Enter') { e.preventDefault(); commit(0, e.shiftKey ? -1 : 1); return; }
         if (k === 'Tab') { e.preventDefault(); commit(e.shiftKey ? -1 : 1, 0); return; }
-        if (k === 'Escape') { e.preventDefault(); cancel(); return; }
+        if (k === 'Escape') { e.preventDefault(); e.stopPropagation(); cancel(); return; }
         if (edit?.mode === 'enter' && !edit.bar) {
           const arrows = {ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0]};
           if (arrows[k]) { e.preventDefault(); commit(arrows[k][0], arrows[k][1]); }
@@ -3989,21 +4056,30 @@ window.__ModuleLoader__.load({
             shown.push(sr.join('\t')); raw.push(rr);
           }
           e.clipboardData.setData('text/plain', shown.join('\n'));
-          try { e.clipboardData.setData('web application/x-vx-sheet', JSON.stringify(raw)); } catch { /* text only */ }
-          try { e.clipboardData.setData('application/x-vx-sheet', JSON.stringify(raw)); } catch { /* text only */ }
+          const own = JSON.stringify({from: sAddr(b.c1, b.r1), rows: raw});
+          try { e.clipboardData.setData('web application/x-vx-sheet', own); } catch { /* text only */ }
+          try { e.clipboardData.setData('application/x-vx-sheet', own); } catch { /* text only */ }
           e.preventDefault();
           if (cut && canEdit) { const cells = {}; for (let r = b.r1; r <= b.r2; r++) for (let c = b.c1; c <= b.c2; c++) if (rawOf(c, r)) cells[sAddr(c, r)] = ''; if (Object.keys(cells).length) setCells(cells); }
         };
         const paste = (e) => {
           if (document.activeElement !== g || !tab || !canEdit || edit) return;
-          let rows = null;
-          try { const own = e.clipboardData.getData('application/x-vx-sheet') || e.clipboardData.getData('web application/x-vx-sheet'); if (own) rows = JSON.parse(own); } catch { rows = null; }
+          let rows = null, from = null;
+          try {
+            const own = e.clipboardData.getData('application/x-vx-sheet') || e.clipboardData.getData('web application/x-vx-sheet');
+            const data = own ? JSON.parse(own) : null;
+            if (Array.isArray(data)) rows = data;
+            else if (data && Array.isArray(data.rows) && sParse(data.from)) { rows = data.rows; from = data.from; }
+          } catch { rows = null; }
           if (!Array.isArray(rows)) rows = parseTsv(e.clipboardData.getData('text/plain'));
           if (!rows.length) return;
           e.preventDefault();
           const b = sBox(sel); const cells = {};
-          rows.slice(0, 2000).forEach((row, i) => row.slice(0, 200).forEach((v, j) => { cells[sAddr(b.c1 + j, b.r1 + i)] = String(v ?? ''); }));
-          setCells(cells);
+          rows = rows.slice(0, 2000).map((row) => (Array.isArray(row) ? row : []).slice(0, 200).map((v) => String(v ?? '')));
+          rows.forEach((row, i) => row.forEach((v, j) => { cells[sAddr(b.c1 + j, b.r1 + i)] = v; }));
+          // Cells copied from a sheet keep their formulas, whose references move with them (the server offsets them).
+          if (from) { localSet(cells); queue({op: 'paste', tab: tab.id, at: sAddr(b.c1, b.r1), from, rows}, true); }
+          else setCells(cells);
           setSel({c: b.c1, r: b.r1, c2: b.c1 + Math.max(...rows.map((r) => r.length)) - 1, r2: b.r1 + rows.length - 1});
         };
         const onCopy = (e) => copy(e, false), onCut = (e) => copy(e, true);
@@ -4061,7 +4137,7 @@ window.__ModuleLoader__.load({
         setGdlg(null);
         await importNow({url}, 'Importing the Google Sheet\u2026');
       };
-      const newComment = () => { if (!tab) return; setSide(true); setDraft({tab: tab.id, cell: sAddr(sel.c, sel.r), quote: computed?.[tab.id]?.[sAddr(sel.c, sel.r)]?.t || ''}); };
+      const newComment = () => { if (!tab) return; setExplain(null); setSide(true); setDraft({tab: tab.id, cell: sAddr(sel.c, sel.r), quote: computed?.[tab.id]?.[sAddr(sel.c, sel.r)]?.t || ''}); };
 
       // -------------------------------------------------------------- versions, restore
       const showVersion = async (number) => {
@@ -4088,6 +4164,61 @@ window.__ModuleLoader__.load({
       const marked = new Set((state.comments || []).filter((c) => !c.resolved && c.blockId.startsWith(tab.id + '!')).map((c) => c.blockId.slice(tab.id.length + 1)));
       const anchorText = (blockId) => { const [tid, cell] = String(blockId).split('!'); const t = sheet.tabs.find((x) => x.id === tid); return (t && sheet.tabs.length > 1 ? t.name + '!' : '') + (cell || ''); };
       const goTo = (blockId) => { const [tid, cell] = String(blockId).split('!'); const p = sParse(cell); if (sheet.tabs.some((x) => x.id === tid)) setTabId(tid); if (p) setSel({c: p.c, r: p.r, c2: p.c, r2: p.r}); };
+      const actShown = comp[sAddr(sel.c, sel.r)];
+      // A reference as an error names it ('Tab'!B2 or B2): its tab shown and its cell selected.
+      const goToRef = (text) => {
+        const m = /^(?:'((?:[^']|'')+)'!|([^!']+)!)?([A-Z]{1,3}\d+)$/.exec(String(text || '')); if (!m) return;
+        const name = m[1] ? m[1].replace(/''/g, "'") : m[2];
+        const t = name ? sheet.tabs.find((x) => x.name.toLowerCase() === name.toLowerCase()) : tab;
+        const p = sParse(m[3]); if (!t || !p) return;
+        setTabId(t.id); setSel({c: p.c, r: p.r, c2: p.c, r2: p.r});
+      };
+
+      // A filter hides, for this person only, the rows under the header whose value in a column is unticked.
+      const activeFilter = filter && filter.tab === tab.id ? filter : null;
+      let hiddenRows = null;
+      if (activeFilter && activeFilter.hide.length) {
+        const hide = new Set(activeFilter.hide);
+        hiddenRows = new Set();
+        for (let r = Math.max(activeFilter.head + 1, tab.freeze?.rows || 0); r < tab.rows; r++) if (hide.has(comp[sAddr(activeFilter.c, r)]?.t ?? '')) hiddenRows.add(r);
+      }
+      const filterValues = (c, head) => {
+        const seen = new Map();
+        for (let r = head + 1; r < tab.rows && seen.size < 300; r++) { const t = comp[sAddr(c, r)]?.t ?? ''; seen.set(t, (seen.get(t) || 0) + 1); }
+        return [...seen.entries()].sort((x, y) => (x[0] === '' ? 1 : y[0] === '' ? -1 : x[0].localeCompare(y[0], undefined, {numeric: true})));
+      };
+      const filterHead = () => Math.max(0, (tab.freeze?.rows || 0) - 1);
+
+      // Fill down (Ctrl+D) or right (Ctrl+R): the first row or column of the selection over the rest.
+      const fill = (way) => {
+        if (!canEdit) return;
+        const b = sBox(sel);
+        if (way === 'down' && b.r2 > b.r1) structural({op: 'copy', from: sAddr(b.c1, b.r1) + ':' + sAddr(b.c2, b.r1), to: sAddr(b.c1, b.r1 + 1) + ':' + sAddr(b.c2, b.r2)});
+        if (way === 'right' && b.c2 > b.c1) structural({op: 'copy', from: sAddr(b.c1, b.r1) + ':' + sAddr(b.c1, b.r2), to: sAddr(b.c1 + 1, b.r1) + ':' + sAddr(b.c2, b.r2)});
+      };
+      // Sorting the selection, or the whole table when one cell is selected; a text first row stays as the header.
+      const sortBy = (desc) => {
+        if (!canEdit) return;
+        const b = sBox(sel);
+        let range = b;
+        if (b.r1 === b.r2) {
+          let lastC = 0, lastR = 0;
+          for (const k of Object.keys(tab.cells)) { const p = sParse(k); if (p && tab.cells[k].v) { lastC = Math.max(lastC, p.c); lastR = Math.max(lastR, p.r); } }
+          range = {c1: 0, r1: 0, c2: Math.max(lastC, b.c1), r2: lastR};
+        }
+        let header = (tab.freeze?.rows || 0) > range.r1;
+        if (!header && range.r2 > range.r1) {
+          const first = []; for (let c = range.c1; c <= range.c2; c++) first.push(comp[sAddr(c, range.r1)]);
+          header = first.some((x) => x?.t) && first.every((x) => !x?.t || x.k === 's') && comp[sAddr(sel.c, range.r1 + 1)]?.k === 'n';
+        }
+        structural({op: 'sort', range: sAddr(range.c1, range.r1) + ':' + sAddr(range.c2, range.r2), by: [{column: sColName(sel.c), desc}], header});
+      };
+      const explainCell = (tid, cell) => { setSide(false); setExplain({tid, cell, data: null, error: ''}); };
+      const fixErrors = async () => {
+        try { await flush(); const d = await post('/sheet/ask', {id, fix: true, tab: tab.id, range: sRangeText(sel)}); setState((s) => ({...s, sessionId: d.sessionId})); setSaving('Vertex is looking at the error'); }
+        catch (e) { setError(e.message); }
+      };
+      const download = (format) => API + '/sheet/export?id=' + encodeURIComponent(id) + '&format=' + format + (format === 'csv' ? '&tab=' + encodeURIComponent(tab.id) : '') + (preview ? '&version=' + preview.number : '');
 
       // A cell drawn by its type: a checkbox, a person chip, a dropdown with its caret, or its text.
       const toggleCheck = (c, r) => { if (!canEdit) return; const on = comp[sAddr(c, r)]?.t === 'TRUE'; setCells({[sAddr(c, r)]: on ? 'FALSE' : 'TRUE'}); };
@@ -4103,7 +4234,7 @@ window.__ModuleLoader__.load({
             onMouseDown: (e) => e.stopPropagation(), onClick: (e) => { e.stopPropagation(); setSel({c, r, c2: c, r2: r}); toggleCheck(c, r); }});
         }
         if (cell?.ty === 'person' && t) return h('span', {className: 'vxsh-chip', 'data-testid': 'sheet-person'}, h('i', null, t.trim().charAt(0).toUpperCase()), t);
-        if (cell?.ty === 'dropdown') return h('span', {className: 'vxsh-dd'}, t ? h('b', null, t) : null,
+        if (cell?.ty === 'dropdown') return h('span', {className: 'vxsh-dd'}, t ? h('b', {style: {background: SHEET_PILLS[Math.max(0, (cell.opts || []).indexOf(t)) % SHEET_PILLS.length]}}, t) : null,
           canEdit ? h('button', {type: 'button', 'aria-label': 'Choose a value', tabIndex: -1, onMouseDown: (e) => e.stopPropagation(), onClick: (e) => { e.stopPropagation(); openPick(c, r, e.currentTarget); }}, '\u25be') : null);
         return t;
       };
@@ -4111,35 +4242,58 @@ window.__ModuleLoader__.load({
       // ----------------------------------------------------------------------- the grid
       const cols = tab.cols, rows = tab.rows;
       const widths = Array.from({length: cols}, (_x, c) => tab.widths[sColName(c)] || 100);
-      const first = Math.max(0, Math.floor(view.top / ROW_H) - 15);
-      const last = Math.min(rows - 1, Math.ceil((view.top + view.height) / ROW_H) + 15);
+      const FR = Math.min(tab.freeze?.rows || 0, rows), FC = Math.min(tab.freeze?.cols || 0, cols);
+      const vis = hiddenRows ? Array.from({length: rows}, (_x, r) => r).filter((r) => !hiddenRows.has(r)) : null;
+      const visAt = vis ? new Map(vis.map((r, i) => [r, i])) : null;
+      const posOf = (r) => { if (!visAt) return r; if (visAt.has(r)) return visAt.get(r); let i = 0; while (i < vis.length && vis[i] < r) i++; return i; };
+      const rowAtPos = (i) => vis ? vis[Math.max(0, Math.min(vis.length - 1, i))] ?? 0 : i;
+      const count = vis ? vis.length : rows;
+      const firstPos = Math.max(FR, Math.floor(view.top / ROW_H) - 15);
+      const lastPos = Math.min(count - 1, Math.ceil((view.top + view.height) / ROW_H) + 15);
+      const leftOf = (c) => { let x = HEAD_W; for (let k = 0; k < c && k < widths.length; k++) x += widths[k]; return x; };
+      layoutRef.current = {posOf, FR, FC, FCW: leftOf(FC) - HEAD_W};
+      // Cells lit by the walkthrough or the explain panel, and the coloured outlines of a formula's references.
+      const lit = new Set(), refs = new Map();
+      const light = (set, tid, range, value) => {
+        if (tid !== tab.id) return;
+        const [a1, b1] = String(range || '').split(':'); const p = sParse(a1), q = sParse(b1 || a1); if (!p || !q) return;
+        for (let r = Math.min(p.r, q.r); r <= Math.min(Math.max(p.r, q.r), Math.min(p.r, q.r) + 500); r++) for (let c = Math.min(p.c, q.c); c <= Math.max(p.c, q.c); c++) { if (set === lit) lit.add(sAddr(c, r)); else if (!refs.has(sAddr(c, r))) refs.set(sAddr(c, r), value); }
+      };
+      if (guideStop) light(lit, guideStop.tab, guideStop.range);
+      if (explain?.data) explain.data.refs.forEach((x, k) => { if (!x.missing) light(refs, x.tab, x.range || x.cell, SHEET_REFS[k % SHEET_REFS.length]); });
       const body = [];
-      if (first > 0) body.push(h('tr', {key: 'top', style: {height: first * ROW_H}}, h('td', {colSpan: cols + 1, style: {padding: 0, border: 0}})));
-      for (let r = first; r <= last; r++) {
-        const tds = [h('th', {key: 'h', 'data-row': r, className: r >= box.r1 && r <= box.r2 ? 'on' : ''}, r + 1)];
+      const drawRow = (r, frozenAt) => {
+        const tds = [h('th', {key: 'h', 'data-row': r, className: (r >= box.r1 && r <= box.r2 ? 'on' : '') + (frozenAt !== null && r === FR - 1 ? ' fzb' : ''), style: frozenAt !== null ? {top: ROW_H * (1 + frozenAt)} : undefined}, r + 1)];
         for (let c = 0; c < cols; c++) {
           const key = sAddr(c, r);
           const cell = tab.cells[key];
           const shown = comp[key];
+          const look = shown?.x;
           const inBox = r >= box.r1 && r <= box.r2 && c >= box.c1 && c <= box.c2;
           const isAct = r === sel.r && c === sel.c;
-          const cls = [shown && shown.k !== 's' && !cell?.a ? shown.k : '', inBox && (box.r1 !== box.r2 || box.c1 !== box.c2) ? 'in' : '', isAct ? 'act' : '', marked.has(key) ? 'cm' : ''].filter(Boolean).join(' ');
-          const style = cell ? {fontWeight: cell.b ? 600 : undefined, fontStyle: cell.i ? 'italic' : undefined, textDecoration: cell.u ? 'underline' : undefined, color: cell.c || inkOn(cell.f), background: cell.f, textAlign: cell.a} : null;
+          const cls = [shown && shown.k !== 's' && !cell?.a ? shown.k : '', inBox && (box.r1 !== box.r2 || box.c1 !== box.c2) ? 'in' : '', isAct ? 'act' : '', marked.has(key) ? 'cm' : '', cell?.w ? 'wr' : '', c < FC ? 'fz' : '', c === FC - 1 ? 'fzrt' : '', frozenAt !== null && r === FR - 1 ? 'fzb' : '', lit.has(key) ? 'lit' : '', refs.has(key) ? 'ref' : ''].filter(Boolean).join(' ');
+          const fill = look?.f || cell?.f;
+          const deco = [cell?.u ? 'underline' : '', cell?.s || look?.s ? 'line-through' : ''].filter(Boolean).join(' ');
+          const style = cell || look || shown?.c || c < FC || frozenAt !== null || refs.has(key) ? {fontWeight: cell?.b || look?.b ? 600 : undefined, fontStyle: cell?.i || look?.i ? 'italic' : undefined, textDecoration: deco || undefined,
+            color: look?.c || cell?.c || shown?.c || inkOn(fill), background: fill, textAlign: cell?.a, left: c < FC ? leftOf(c) : undefined, top: frozenAt !== null ? ROW_H * (1 + frozenAt) : undefined, '--ref': refs.get(key)} : null;
           if (cell?.bd) for (const k of cell.bd) style[SIDE_CSS[k]] = '1px solid #1f1f1f';
           const editing = edit && !edit.bar && edit.c === c && edit.r === r;
           const isDate = cell?.ty === 'date';
           const input = editing ? h('input', {className: 'vxsh-in', autoFocus: true, type: isDate ? 'date' : 'text', value: edit.text, 'aria-label': 'Cell ' + key, 'data-testid': 'sheet-cell-input',
             onFocus: (e) => { if (isDate) { try { e.target.showPicker?.(); } catch { /* typed instead */ } return; } const n = e.target.value.length; e.target.setSelectionRange(n, n); },
             onChange: (e) => setEdit({...edit, text: e.target.value}), onKeyDown: onEditKey, onBlur: () => commit()}) : null;
-          tds.push(h('td', {key, 'data-c': c, 'data-r': r, className: (cell?.ty ? cls.replace(/\b[nbe]\b/g, '').trim() : cls) || undefined, style, title: shown?.k === 'e' ? cell?.v : undefined,
+          tds.push(h('td', {key, 'data-c': c, 'data-r': r, className: (cell?.ty ? cls.replace(/\b[nbe]\b/g, '').trim() : cls) || undefined, style, title: shown?.k === 'e' ? shown.t + ': ' + (shown.why || 'an error') : undefined,
             onDoubleClick: canEdit && cell?.ty !== 'checkbox' ? () => { setSel({c, r, c2: c, r2: r}); setEdit({c, r, text: rawOf(c, r), mode: 'edit', bar: false, orig: rawOf(c, r)}); } : undefined},
             input || cellContent(c, r, cell, shown)));
         }
-        body.push(h('tr', {key: r, style: {height: ROW_H}}, tds));
-      }
-      if (last < rows - 1) body.push(h('tr', {key: 'bottom', style: {height: (rows - 1 - last) * ROW_H}}, h('td', {colSpan: cols + 1, style: {padding: 0, border: 0}})));
+        return h('tr', {key: r, className: frozenAt !== null ? 'fzr' : undefined, style: {height: ROW_H}}, tds);
+      };
+      for (let r = 0; r < FR; r++) body.push(drawRow(r, r));
+      if (firstPos > FR) body.push(h('tr', {key: 'top', style: {height: (firstPos - FR) * ROW_H}}, h('td', {colSpan: cols + 1, style: {padding: 0, border: 0}})));
+      for (let i = firstPos; i <= lastPos; i++) body.push(drawRow(rowAtPos(i), null));
+      if (lastPos < count - 1) body.push(h('tr', {key: 'bottom', style: {height: (count - 1 - lastPos) * ROW_H}}, h('td', {colSpan: cols + 1, style: {padding: 0, border: 0}})));
       const total = HEAD_W + widths.reduce((s, w) => s + w, 0);
-      const colLeft = (c) => { let x = HEAD_W; for (let k = 0; k < c && k < widths.length; k++) x += widths[k]; return x; };
+      const colLeft = leftOf;
 
       // --------------------------------------------------------- charts on the grid
       const liveTab = () => sheetRef.current?.tabs.find((x) => x.id === tab.id);
@@ -4166,13 +4320,13 @@ window.__ModuleLoader__.load({
         if (!canEdit) return;
         const live = (liveTab()?.charts || []).find((x) => x.id === ch.id); if (!live) return;
         const p0 = sParse(live.at) || {c: 0, r: 0};
-        const x0 = colLeft(p0.c), y0 = ROW_H * (p0.r + 1), sx = e.clientX, sy = e.clientY;
+        const x0 = colLeft(p0.c), y0 = ROW_H * (posOf(p0.r) + 1), sx = e.clientX, sy = e.clientY;
         let moved = false;
         const mv = (ev) => {
           const x = Math.max(HEAD_W, x0 + ev.clientX - sx), y = Math.max(ROW_H, y0 + ev.clientY - sy);
           let c = 0, acc = HEAD_W;
           while (c < widths.length - 1 && acc + widths[c] <= x) { acc += widths[c]; c++; }
-          const r = Math.max(0, Math.min(rows - 1, Math.floor(y / ROW_H) - 1));
+          const r = rowAtPos(Math.max(0, Math.min(count - 1, Math.floor(y / ROW_H) - 1)));
           const next = sAddr(c, r);
           if (next !== live.at) { live.at = next; moved = true; rerender(); }
         };
@@ -4183,17 +4337,17 @@ window.__ModuleLoader__.load({
         const p = sParse(ch.at) || {c: 0, r: 0};
         const src = API + '/sheet/chart?id=' + encodeURIComponent(id) + '&tab=' + encodeURIComponent(tab.id) + '&chart=' + encodeURIComponent(ch.id)
           + (preview ? '&version=' + preview.number : '&s=' + encodeURIComponent(String(state.stamp || '') + ch.range + ch.type + ch.w + ch.h));
-        return h('div', {key: ch.id, className: 'vxsh-chart' + (chartSel === ch.id ? ' on' : ''), style: {left: colLeft(p.c), top: ROW_H * (p.r + 1), width: ch.w, height: ch.h}, 'data-testid': 'sheet-chart', onMouseDown: startChartDrag(ch)},
+        return h('div', {key: ch.id, className: 'vxsh-chart' + (chartSel === ch.id ? ' on' : ''), style: {left: colLeft(p.c), top: ROW_H * (posOf(p.r) + 1), width: ch.w, height: ch.h}, 'data-testid': 'sheet-chart', onMouseDown: startChartDrag(ch)},
           h('img', {src, alt: (ch.title || ch.type + ' chart') + ' of ' + ch.range, draggable: false}),
           canEdit ? h('button', {type: 'button', className: 'x', 'aria-label': 'Delete chart', title: 'Delete chart', onMouseDown: (e) => e.stopPropagation(), onClick: () => removeChart(ch.id)}, h(Close)) : null);
       });
 
       const grid = h('div', {className: 'vxsh-grid', ref: gridRef, tabIndex: 0, role: 'grid', 'aria-label': tab.name, 'aria-rowcount': rows, 'aria-colcount': cols, 'data-testid': 'sheet-grid',
         onKeyDown: onGridKey, onMouseDown: (e) => { if (chartSel) setChartSel(null); onMouseDown(e); }, onMouseOver, onScroll: (e) => { const g = e.currentTarget; if (Math.abs(g.scrollTop - view.top) > ROW_H * 5 || g.clientHeight !== view.height) setView({top: g.scrollTop, height: g.clientHeight}); }},
-        h('table', {className: 'vxsh-t', style: {width: total}},
+        h('table', {className: 'vxsh-t' + (tab.grid === false ? ' nogrid' : ''), style: {width: total}, 'data-testid': 'sheet-table'},
           h('colgroup', null, h('col', {style: {width: HEAD_W}}), widths.map((w, c) => h('col', {key: c, style: {width: w}}))),
           h('thead', null, h('tr', {style: {height: ROW_H}}, h('th', {className: 'vxsh-corner', onClick: () => setSel({c: 0, r: 0, c2: cols - 1, r2: rows - 1})}),
-            widths.map((_w, c) => h('th', {key: c, 'data-col': c, className: c >= box.c1 && c <= box.c2 ? 'on' : ''}, sColName(c), canEdit ? h('span', {className: 'vxsh-rz', onMouseDown: startResize(c), 'aria-hidden': 'true'}) : null)))),
+            widths.map((_w, c) => h('th', {key: c, 'data-col': c, className: (c >= box.c1 && c <= box.c2 ? 'on' : '') + (c === FC - 1 ? ' fzrt' : ''), style: c < FC ? {left: leftOf(c), zIndex: 5} : undefined}, sColName(c), filter && filter.c === c ? ' \u25bf' : '', canEdit ? h('span', {className: 'vxsh-rz', onMouseDown: startResize(c), 'aria-hidden': 'true'}) : null)))),
           h('tbody', null, body)),
         canEdit ? h('div', {className: 'vxsh-more', style: {width: 'max-content'}},
           h('button', {type: 'button', className: 'vxa-btn', onClick: () => structural({op: 'extent', rows: rows + 100})}, '+ 100 rows'), ' ',
@@ -4201,11 +4355,13 @@ window.__ModuleLoader__.load({
         chartEls);
 
       // ----------------------------------------------------------- the top bar
+      const below = (e) => { const host = e.currentTarget.closest('.vxsh-wrap').getBoundingClientRect(); const r = e.currentTarget.getBoundingClientRect(); return {x: Math.max(4, Math.min(r.left - host.left, host.width - 240)), y: r.bottom - host.top + 4}; };
       const above = (e) => { const host = e.currentTarget.closest('.vxsh-wrap').getBoundingClientRect(); const r = e.currentTarget.getBoundingClientRect(); return {x: Math.max(4, Math.min(r.left - host.left, host.width - 240)), bottom: host.bottom - r.top + 6}; };
       const tools = h('div', {className: 'vxsh-tools', role: 'toolbar', 'aria-label': 'Sheet', onMouseDown: (e) => { if (!/^(INPUT|SELECT)$/.test(e.target.tagName)) e.preventDefault(); }},
         h('input', {key: 'title', className: 'vxsh-title', value: title ?? a.title, disabled: !canEdit, 'aria-label': 'Title', 'data-testid': 'sheet-title', onChange: (e) => setTitle(e.target.value), onBlur: saveTitle, onKeyDown: (e) => { if (e.key === 'Enter') e.currentTarget.blur(); if (e.key === 'Escape') { setTitle(null); e.currentTarget.blur(); } }}),
         h('span', {key: 'sp', style: {flex: 1}}),
-        h('button', {key: 'side', type: 'button', title: 'Comments', 'aria-pressed': side, onClick: () => setSide((v) => !v)}, 'Comments' + (marked.size ? ' (' + (state.comments || []).filter((c) => !c.resolved).length + ')' : '')));
+        h('button', {key: 'dl', type: 'button', title: 'Download', 'aria-haspopup': 'menu', 'data-testid': 'sheet-download', onClick: (e) => setPop({kind: 'download', ...below(e)})}, sIcon('M12 4v11M7 10l5 5 5-5M5 20h14'), 'Download'),
+        h('button', {key: 'side', type: 'button', title: 'Comments', 'aria-pressed': side, onClick: () => { setExplain(null); setSide((v) => !v); }}, 'Comments' + (marked.size ? ' (' + (state.comments || []).filter((c) => !c.resolved).length + ')' : '')));
 
       // ------------------------------------------ the floating toolbar at the bottom
       const setType = (ty) => {
@@ -4225,6 +4381,7 @@ window.__ModuleLoader__.load({
         pb('b', h('b', null, 'B'), 'Bold', () => setStyle({b: act.b ? null : true}), {pressed: act.b}),
         pb('i', h('i', {style: {fontFamily: 'serif'}}, 'I'), 'Italic', () => setStyle({i: act.i ? null : true}), {pressed: act.i}),
         pb('u', h('span', {style: {textDecoration: 'underline'}}, 'U'), 'Underline', () => setStyle({u: act.u ? null : true}), {pressed: act.u}),
+        pb('s', h('span', {style: {textDecoration: 'line-through'}}, 'S'), 'Strikethrough', () => setStyle({s: act.s ? null : true}), {pressed: act.s}),
         pb('al', sIcon(alignIcon[act.a || 'left']), 'Align', (e) => setPop({kind: 'align', ...above(e)}), {menu: true}),
         pb('c', h('span', {style: {borderBottom: '3px solid ' + (act.c || '#c0392b'), lineHeight: '14px', fontWeight: 600}}, 'A'), 'Text colour', (e) => setPop({kind: 'color', ...above(e)}), {menu: true}),
         pb('f', h('span', {style: {display: 'inline-block', width: 14, height: 14, borderRadius: 3, border: '1px solid rgba(128,128,128,.5)', background: act.f || 'linear-gradient(135deg,#fff 45%,#c0392b 50%,#fff 55%)'}}), 'Fill colour', (e) => setPop({kind: 'fill', ...above(e)}), {menu: true}),
@@ -4232,6 +4389,9 @@ window.__ModuleLoader__.load({
         pb('ch', sIcon('M4 20V10M10 20V4M16 20v-8M3 20h18'), 'Insert a chart from the selection', (e) => setPop({kind: 'chart', ...above(e)}), {menu: true, testid: 'sheet-chart-button'}),
         pb('n', h('span', {style: {fontSize: 11.5, fontWeight: 600, letterSpacing: '-.02em'}}, '123'), 'Number format', (e) => setPop({kind: 'number', ...above(e)}), {menu: true}),
         h('span', {key: 's1', className: 'vxsh-sep'}),
+        pb('cfm', sIcon('M4 4h16v16H4zM4 12h16M12 4v16', h('path', {d: 'M15 15h3v3h-3z', fill: 'currentColor'})), 'Conditional formatting', () => openCf(), {pressed: Boolean(cfDlg), testid: 'sheet-cf-button'}),
+        pb('flt', sIcon('M4 5h16l-6 8v6l-4-2v-4z'), 'Filter by this column', (e) => setPop({kind: 'filter', c: sel.c, ...above(e)}), {menu: true, pressed: Boolean(activeFilter), testid: 'sheet-filter-button'}),
+        h('span', {key: 's0', className: 'vxsh-sep'}),
         pb('dd', sIcon('M4 6h16v12H4zM14 11l2 2 2-2'), 'Dropdown', (e) => setPop({kind: 'dd', text: (act.opts || []).join(', '), ...above(e)}), {pressed: act.ty === 'dropdown', menu: true}),
         pb('pe', sIcon('M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 20c1.5-4 4.5-6 8-6s6.5 2 8 6'), 'Person', () => setType('person'), {pressed: act.ty === 'person'}),
         pb('da', sIcon('M4 6h16v14H4zM4 10h16M8 3v4M16 3v4'), 'Date', () => setType('date'), {pressed: act.ty === 'date'}),
@@ -4242,17 +4402,50 @@ window.__ModuleLoader__.load({
         canEdit ? h(AskButton, {key: 'ask', onClick: () => setAsking((v) => !v)}) : null);
 
       let popEl = null;
-      if (pop && canEdit) {
+      if (pop && (canEdit || pop.kind === 'download' || pop.kind === 'filter')) {
         const close = () => setPop(null);
         const style = pop.bottom !== undefined ? {left: pop.x, bottom: pop.bottom} : {left: pop.x, top: pop.y};
         const n = box.r2 - box.r1 + 1, m = box.c2 - box.c1 + 1;
-        const item = (key, label, onClick, opts = {}) => h('button', {key, type: 'button', role: 'menuitem', 'aria-checked': opts.on === undefined ? undefined : Boolean(opts.on), style: opts.danger ? {color: '#c0392b'} : undefined, onClick: () => { onClick(); close(); }}, (opts.on ? '\u2713 ' : opts.on === false ? '\u2003 ' : '') + label);
+        const item = (key, label, onClick, opts = {}) => h('button', {key, type: 'button', role: 'menuitem', disabled: opts.disabled, 'aria-checked': opts.on === undefined ? undefined : Boolean(opts.on), style: opts.danger ? {color: '#c0392b'} : undefined, onClick: () => { onClick(); close(); }}, (opts.on ? '\u2713 ' : opts.on === false ? '\u2003 ' : '') + label);
         const menu = (items, label) => h('div', {className: 'vxsh-pop', style, role: 'menu', 'aria-label': label, onMouseDown: (e) => e.preventDefault()}, items);
         if (pop.kind === 'color' || pop.kind === 'fill') popEl = h('div', {className: 'vxsh-pop', style, onMouseDown: (e) => e.preventDefault()}, h('div', {className: 'vxsh-sw'}, (pop.kind === 'color' ? SHEET_SWATCHES : SHEET_FILLS).map((c) => h('button', {key: c || 'none', type: 'button', title: c || 'None', style: {background: c || 'linear-gradient(135deg,#fff 45%,#c0392b 50%,#fff 55%)'}, onClick: () => { setStyle({[pop.kind === 'color' ? 'c' : 'f']: c || null}); close(); }}))));
         else if (pop.kind === 'align') popEl = menu([['left', 'Left'], ['center', 'Centre'], ['right', 'Right']].map(([v, l]) => item(v, l, () => setStyle({a: act.a === v ? null : v}), {on: act.a === v})), 'Align');
         else if (pop.kind === 'borders') popEl = menu(SHEET_BORDERS.map(([v, l]) => item(v, l, () => queue({op: 'borders', tab: tab.id, range: sRangeText(sel), mode: v}, true))), 'Borders');
         else if (pop.kind === 'chart') popEl = menu(SHEET_CHARTS.map(([v, l]) => item(v, l + ' of ' + sRangeText(sel), () => addChart(v))), 'Chart');
-        else if (pop.kind === 'number') popEl = menu(SHEET_NUMBERS.map(([v, l]) => item(v, l, () => setStyle({n: v === 'general' ? null : v}), {on: (act.n || 'general') === v})), 'Number format');
+        else if (pop.kind === 'number') popEl = menu([
+          ...SHEET_NUMBERS.map(([v, l]) => item(v, l, () => setStyle({n: v === 'general' ? null : v, p: null}), {on: (act.n || 'general') === v})),
+          h('div', {key: 'sep', className: 'vxsh-sep', style: {width: 'auto', height: 1, margin: '4px 2px'}}),
+          ...SHEET_PATTERNS.map(([v, l]) => item('p' + v, l, () => setStyle({n: 'custom', p: v}), {on: act.n === 'custom' && act.p === v})),
+          h('button', {key: 'custom', type: 'button', role: 'menuitem', onClick: () => setPop({...pop, kind: 'pattern', text: act.p || '#,##0.00'})}, '\u2003 Custom format\u2026'),
+        ], 'Number format');
+        else if (pop.kind === 'pattern') {
+          const apply = () => { const v = String(pop.text || '').trim(); if (!v) return; setStyle({n: 'custom', p: v.slice(0, 80)}); close(); };
+          popEl = h('div', {className: 'vxsh-pop', style: {...style, width: 280}, role: 'dialog', 'aria-label': 'Custom number format'},
+            h('div', {style: {fontSize: 12.5, fontWeight: 600, margin: '2px 2px 6px'}}, 'Custom number format'),
+            h('input', {autoFocus: true, value: pop.text || '', 'aria-label': 'Format', 'data-testid': 'sheet-pattern', style: {fontFamily: 'ui-monospace,Menlo,monospace'},
+              onChange: (e) => setPop({...pop, text: e.target.value}), onKeyDown: (e) => { if (e.key === 'Enter') apply(); if (e.key === 'Escape') { e.stopPropagation(); close(); } }}),
+            h('div', {style: {fontSize: 11.5, color: '#6b6b6b', margin: '6px 2px 0', lineHeight: 1.4}}, 'As in Excel: 0 and # for digits, a comma for thousands, % for percent, [Red] for a colour, ";" between positive, negative and zero.'),
+            h('div', {className: 'row'}, h('button', {type: 'button', className: 'vxa-btn primary', onClick: apply}, 'Apply')));
+        } else if (pop.kind === 'download') popEl = h('div', {className: 'vxsh-pop', style, role: 'menu', 'aria-label': 'Download'},
+          h('a', {role: 'menuitem', href: download('xlsx'), download: '', className: 'vxsh-dl', 'data-testid': 'sheet-download-xlsx', onClick: close}, 'Excel workbook (.xlsx)'),
+          h('a', {role: 'menuitem', href: download('csv'), download: '', className: 'vxsh-dl', 'data-testid': 'sheet-download-csv', onClick: close}, 'This tab as CSV (.csv)'));
+        else if (pop.kind === 'filter') {
+          const head = activeFilter ? activeFilter.head : filterHead();
+          const c = activeFilter ? activeFilter.c : pop.c;
+          const hide = new Set(activeFilter?.hide || []);
+          const vals = filterValues(c, head);
+          const setHide = (next) => setFilter(next.size ? {tab: tab.id, c, head, hide: [...next]} : null);
+          popEl = h('div', {className: 'vxsh-pop', style: {...style, width: 240}, role: 'dialog', 'aria-label': 'Filter', 'data-testid': 'sheet-filter'},
+            h('div', {style: {fontSize: 12.5, fontWeight: 600, margin: '2px 2px 2px'}}, 'Filter by column ' + sColName(c)),
+            h('div', {style: {fontSize: 11.5, color: '#6b6b6b', margin: '0 2px 6px'}}, 'Rows under row ' + (head + 1) + '. Only you see the filter.'),
+            h('div', {className: 'vxsh-list'}, vals.map(([v, k]) => h('label', {key: v || '(empty)', className: 'vxsh-check'},
+              h('input', {type: 'checkbox', checked: !hide.has(v), onChange: (e) => { const next = new Set(hide); if (e.target.checked) next.delete(v); else next.add(v); setHide(next); }}),
+              h('span', {style: {overflow: 'hidden', textOverflow: 'ellipsis'}}, v || '(empty)'), h('small', {style: {color: '#8a8f98', marginLeft: 'auto'}}, k)))),
+            h('div', {className: 'row'},
+              h('button', {type: 'button', className: 'vxa-btn', onClick: () => setHide(new Set(vals.map(([v]) => v)))}, 'None'),
+              h('button', {type: 'button', className: 'vxa-btn', onClick: () => { setFilter(null); close(); }}, 'Clear'),
+              h('button', {type: 'button', className: 'vxa-btn primary', onClick: close}, 'Done')));
+        }
         else if (pop.kind === 'dd') {
           const apply = () => { const opts = String(pop.text || '').split(',').map((x) => x.trim()).filter(Boolean); if (!opts.length) return; setStyle({ty: 'dropdown', opts}); close(); };
           popEl = h('div', {className: 'vxsh-pop', style: {...style, width: 260}, role: 'dialog', 'aria-label': 'Dropdown options'},
@@ -4274,7 +4467,16 @@ window.__ModuleLoader__.load({
           item('cr', 'Insert ' + m + ' column' + (m > 1 ? 's' : '') + ' right', () => structural({op: 'insert_cols', at: sColName(box.c2 + 1), count: m})),
           item('d-', 'Fewer decimals', () => setStyle({d: Math.max(0, (act.d ?? 2) - 1)})),
           item('d+', 'More decimals', () => setStyle({d: Math.min(8, (act.d ?? 2) + 1)})),
-          item('cf', 'Clear formatting', () => setStyle({b: null, i: null, u: null, c: null, f: null, a: null, bd: null, n: null, d: null, cur: null})),
+          item('wr', 'Wrap text', () => setStyle({w: act.w ? null : true}), {on: Boolean(act.w)}),
+          item('cf', 'Clear formatting', () => setStyle({b: null, i: null, u: null, s: null, w: null, c: null, f: null, a: null, bd: null, n: null, p: null, d: null, cur: null})),
+          item('az', 'Sort A to Z by column ' + sColName(sel.c), () => sortBy(false)),
+          item('za', 'Sort Z to A by column ' + sColName(sel.c), () => sortBy(true)),
+          item('fd', 'Fill down (Ctrl+D)', () => fill('down'), {disabled: box.r2 === box.r1}),
+          item('fr', 'Fill right (Ctrl+R)', () => fill('right'), {disabled: box.c2 === box.c1}),
+          item('fzr', (tab.freeze?.rows || 0) === box.r2 + 1 ? 'Unfreeze rows' : 'Freeze rows 1 to ' + (box.r2 + 1), () => structural({op: 'freeze', rows: (tab.freeze?.rows || 0) === box.r2 + 1 ? 0 : box.r2 + 1})),
+          item('fzc', (tab.freeze?.cols || 0) === box.c2 + 1 ? 'Unfreeze columns' : 'Freeze columns A to ' + sColName(box.c2), () => structural({op: 'freeze', cols: (tab.freeze?.cols || 0) === box.c2 + 1 ? 0 : box.c2 + 1})),
+          item('gl', tab.grid === false ? 'Show gridlines' : 'Hide gridlines', () => structural({op: 'grid', show: tab.grid === false})),
+          item('ex', 'How is this computed?', () => explainCell(tab.id, sAddr(sel.c, sel.r))),
           item('dr', 'Delete row' + (n > 1 ? 's ' + (box.r1 + 1) + '-' + (box.r2 + 1) : ' ' + (box.r1 + 1)), () => structural({op: 'delete_rows', at: box.r1 + 1, count: n}), {danger: true}),
           item('dc', 'Delete column' + (m > 1 ? 's ' + sColName(box.c1) + '-' + sColName(box.c2) : ' ' + sColName(box.c1)), () => structural({op: 'delete_cols', at: sColName(box.c1), count: m}), {danger: true}),
         ], 'More');
@@ -4287,6 +4489,114 @@ window.__ModuleLoader__.load({
             sheet.tabs.length > 1 ? h('button', {type: 'button', role: 'menuitem', style: {color: '#c0392b'}, onClick: () => { if (window.confirm('Delete the tab "' + t.name + '"?')) { queue({op: 'delete_tab', tab: t.id}, true); setTabId(sheet.tabs.find((x) => x.id !== t.id)?.id); } close(); }}, 'Delete') : null);
         }
       }
+
+      // ------------------------------------------------------- conditional formatting
+      const openCf = () => { if (cfDlg) { setCfDlg(null); return; } setPop(null); setCfDlg({range: sRangeText(sel), type: 'gt', value: '', value2: '', formula: '', count: '3', look: 0, low: '#ffffff', high: '#57bb8a'}); };
+      const ruleWords = (r) => {
+        const name = (SHEET_RULES.find(([v]) => v === r.type) || [r.type, r.type])[1];
+        const what = r.type === 'between' || r.type === 'not_between' ? ' ' + r.value + ' and ' + r.value2 : r.type === 'formula' ? ' ' + r.formula : r.type === 'top' || r.type === 'bottom' ? ' ' + r.count : r.value !== undefined ? ' ' + r.value : '';
+        return r.range + ': ' + name.toLowerCase() + what;
+      };
+      const addRuleNow = () => {
+        const f = cfDlg; const [p, q] = String(f.range || '').toUpperCase().split(':').map(sParse);
+        if (!p) { setCfDlg({...f, problem: 'Give a range, as B2:B20.'}); return; }
+        const rule = {range: sAddr(p.c, p.r) + ':' + sAddr((q || p).c, (q || p).r), type: f.type};
+        if (['gt', 'gte', 'lt', 'lte', 'eq', 'ne', 'between', 'not_between', 'contains', 'not_contains'].includes(f.type)) {
+          if (!String(f.value).trim()) { setCfDlg({...f, problem: 'Give a value.'}); return; }
+          rule.value = String(f.value).trim();
+          if (f.type === 'between' || f.type === 'not_between') { if (!String(f.value2).trim()) { setCfDlg({...f, problem: 'Give the second value.'}); return; } rule.value2 = String(f.value2).trim(); }
+        }
+        if (f.type === 'formula') { if (!String(f.formula).trim()) { setCfDlg({...f, problem: 'Give a formula, as =C2>D2.'}); return; } rule.formula = String(f.formula).trim(); }
+        if (f.type === 'top' || f.type === 'bottom') rule.count = Math.max(1, Math.min(1000, Number(f.count) || 3));
+        if (f.type === 'scale') rule.colors = [f.low, f.high];
+        else { const lk = SHEET_LOOKS[f.look] || SHEET_LOOKS[0]; rule.s = {f: lk[0], c: lk[1]}; }
+        rule.id = 'r' + Math.random().toString(16).slice(2, 8).padEnd(6, '0');
+        const t = liveTab(); if (t) { t.cf = [...(t.cf || []), rule]; rerender(); }
+        queue({op: 'add_rule', tab: tab.id, rule}, true);
+        setCfDlg({...f, value: '', value2: '', formula: '', problem: ''});
+      };
+      const deleteRule = (rid) => { const t = liveTab(); if (t) { t.cf = (t.cf || []).filter((r) => r.id !== rid); rerender(); } queue({op: 'delete_rule', tab: tab.id, rule: rid}, true); };
+      const cfEl = cfDlg && canEdit ? (() => {
+        const f = cfDlg; const set = (patch) => setCfDlg({...f, ...patch, problem: ''});
+        const needs = ['gt', 'gte', 'lt', 'lte', 'eq', 'ne', 'between', 'not_between', 'contains', 'not_contains'].includes(f.type);
+        return h('div', {className: 'vxsh-cf', tabIndex: -1, role: 'dialog', 'aria-label': 'Conditional formatting', 'data-testid': 'sheet-cf', onKeyDown: (e) => { if (e.key === 'Escape') { e.stopPropagation(); setCfDlg(null); } }},
+          h('div', {style: {display: 'flex', alignItems: 'center', justifyContent: 'space-between'}}, h('h3', null, 'Conditional formatting'), h('button', {type: 'button', className: 'vxa-btn icon', 'aria-label': 'Close', onClick: () => setCfDlg(null)}, h(Close))),
+          (tab.cf || []).length ? (tab.cf || []).map((r) => h('div', {key: r.id, className: 'rule', 'data-testid': 'sheet-cf-rule'},
+            h('i', {style: {background: r.type === 'scale' ? 'linear-gradient(90deg,' + (r.colors || ['#fff', '#57bb8a']).join(',') + ')' : r.s?.f || '#d9f2df'}}),
+            h('span', {title: ruleWords(r)}, ruleWords(r)),
+            h('button', {type: 'button', className: 'vxa-btn', onClick: (e) => { e.currentTarget.closest('.vxsh-cf')?.focus(); deleteRule(r.id); }}, 'Delete'))) : h('div', {style: {fontSize: 12.5, color: '#6b6b6b'}}, 'No rules on this tab. A rule colours the cells of a range that meet it; the first rule a cell meets wins.'),
+          h('div', {className: 'row'},
+            h('label', {style: {flex: '1 1 110px'}}, 'Range', h('input', {value: f.range, 'data-testid': 'sheet-cf-range', onChange: (e) => set({range: e.target.value})})),
+            h('label', {style: {flex: '2 1 160px'}}, 'Format cells if', h('select', {value: f.type, 'data-testid': 'sheet-cf-type', onChange: (e) => set({type: e.target.value})}, SHEET_RULES.map(([v, l]) => h('option', {key: v, value: v}, l))))),
+          needs ? h('div', {className: 'row'},
+            h('label', {style: {flex: 1}}, f.type === 'between' || f.type === 'not_between' ? 'From' : 'Value', h('input', {value: f.value, 'data-testid': 'sheet-cf-value', onChange: (e) => set({value: e.target.value}), onKeyDown: (e) => { if (e.key === 'Enter') addRuleNow(); }})),
+            f.type === 'between' || f.type === 'not_between' ? h('label', {style: {flex: 1}}, 'To', h('input', {value: f.value2, onChange: (e) => set({value2: e.target.value})})) : null) : null,
+          f.type === 'formula' ? h('label', null, 'Formula, written for the first cell of the range (as =$D2>1000)', h('input', {value: f.formula, placeholder: '=$D2>1000', style: {fontFamily: 'ui-monospace,Menlo,monospace'}, onChange: (e) => set({formula: e.target.value})})) : null,
+          f.type === 'top' || f.type === 'bottom' ? h('label', null, 'How many', h('input', {type: 'number', min: 1, max: 1000, value: f.count, onChange: (e) => set({count: e.target.value})})) : null,
+          f.type === 'scale' ? h('div', {className: 'row'},
+            h('label', null, 'Lowest', h('input', {type: 'color', value: f.low, style: {width: 60, padding: 2}, onChange: (e) => set({low: e.target.value})})),
+            h('label', null, 'Highest', h('input', {type: 'color', value: f.high, style: {width: 60, padding: 2}, onChange: (e) => set({high: e.target.value})})))
+            : h('div', {className: 'row', role: 'radiogroup', 'aria-label': 'Look'}, SHEET_LOOKS.map(([fill, ink, name], k) => h('button', {key: name, type: 'button', role: 'radio', 'aria-checked': f.look === k, title: name, onClick: () => set({look: k}),
+              style: {height: 26, padding: '0 10px', borderRadius: 6, border: f.look === k ? '2px solid #1e8449' : '1px solid rgba(128,128,128,.3)', background: fill, color: ink, font: '12px -apple-system,sans-serif', cursor: 'pointer'}}, name))),
+          f.problem ? h('div', {role: 'alert', style: {color: '#c0392b', fontSize: 12.5}}, f.problem) : null,
+          h('div', {className: 'row', style: {justifyContent: 'flex-end'}}, h('button', {type: 'button', className: 'vxa-btn', onClick: () => setCfDlg(null)}, 'Done'), h('button', {type: 'button', className: 'vxa-btn primary', 'data-testid': 'sheet-cf-add', onClick: addRuleNow}, 'Add rule')));
+      })() : null;
+
+      // ------------------------------------------------- strips under the formula bar
+      // An error in the active cell: what it means, and two ways on.
+      const errStrip = actShown?.k === 'e' && !edit ? h('div', {className: 'vxsh-err', role: 'status', 'data-testid': 'sheet-error'},
+        h('b', null, actShown.t), h('span', null, actShown.why || 'This formula does not give a value.'),
+        actShown.src ? h('button', {type: 'button', className: 'vxa-btn', 'data-testid': 'sheet-error-source', onClick: () => goToRef(actShown.src)}, 'Go to ' + actShown.src) : null,
+        h('button', {type: 'button', className: 'vxa-btn', 'data-testid': 'sheet-explain', onClick: () => explainCell(tab.id, sAddr(sel.c, sel.r))}, 'How is this computed?'),
+        canEdit ? h('button', {type: 'button', className: 'vxa-btn primary', 'data-testid': 'sheet-fix', onClick: fixErrors}, 'Ask Vertex to fix') : null) : null;
+      // While a formula is typed: the functions that match the name being typed, or the help of the one it is in.
+      let hintEl = null;
+      if (edit && String(edit.text).startsWith('=') && fnList?.length) {
+        const text = String(edit.text);
+        const word = /([A-Za-z][A-Za-z0-9.]*)$/.exec(text)?.[1] || '';
+        const matches = word && !/^[A-Za-z]{1,3}\d+$/.test(word) ? fnList.filter((f) => f.name.startsWith(word.toUpperCase())).slice(0, 6) : [];
+        let inside = null, depth = 0;
+        for (let i = text.length - 1; i >= 0; i--) {
+          const ch = text[i];
+          if (ch === ')') depth++;
+          else if (ch === '(') { if (depth) depth--; else { inside = /([A-Za-z][A-Za-z0-9.]*)$/.exec(text.slice(0, i))?.[1]?.toUpperCase() || null; break; } }
+        }
+        const help = inside ? fnList.find((f) => f.name === inside) : null;
+        const pick = (name) => setEdit({...edit, text: text.slice(0, text.length - word.length) + name + '('});
+        if (matches.length && !(matches.length === 1 && matches[0].name === word.toUpperCase())) hintEl = h('div', {className: 'vxsh-hint', 'data-testid': 'sheet-hint', onMouseDown: (e) => e.preventDefault()}, matches.map((f) => h('button', {key: f.name, type: 'button', title: f.help, onClick: () => pick(f.name)}, f.name)), h('span', null, matches[0].help));
+        else if (help) hintEl = h('div', {className: 'vxsh-hint', 'data-testid': 'sheet-hint'}, h('code', null, help.name), h('span', null, help.help));
+      }
+      const filterStrip = activeFilter ? h('div', {className: 'vxsh-filt', role: 'status', 'data-testid': 'sheet-filter-bar'},
+        h('span', {style: {flex: 1}}, 'Filtered by column ' + sColName(activeFilter.c) + ': ' + (hiddenRows?.size || 0) + ' row' + (hiddenRows?.size === 1 ? '' : 's') + ' hidden. Only you see this filter.'),
+        h('button', {type: 'button', className: 'vxa-btn', onClick: () => setFilter(null)}, 'Clear filter')) : null;
+
+      // ----------------------------------------------------- the walkthrough's card
+      const guideEl = guideStop ? h('div', {className: 'vxsh-guide', role: 'dialog', 'aria-label': 'Walkthrough', 'data-testid': 'sheet-guide'},
+        h('div', {className: 'n'}, 'Step ' + (guideAt.i + 1) + ' of ' + state.guide.stops.length + ' \u00b7 ' + (sheet.tabs.length > 1 ? (sheet.tabs.find((t) => t.id === guideStop.tab)?.name || '') + '!' : '') + guideStop.range),
+        h('p', null, guideStop.say),
+        h('div', {className: 'row'},
+          h('button', {type: 'button', className: 'vxa-btn', onClick: () => setGuideAt(null)}, 'Close'),
+          guideAt.i > 0 ? h('button', {type: 'button', className: 'vxa-btn', onClick: () => setGuideAt({...guideAt, i: guideAt.i - 1})}, 'Back') : null,
+          guideAt.i < state.guide.stops.length - 1 ? h('button', {type: 'button', className: 'vxa-btn primary', 'data-testid': 'sheet-guide-next', onClick: () => setGuideAt({...guideAt, i: guideAt.i + 1})}, 'Next')
+            : h('button', {type: 'button', className: 'vxa-btn primary', onClick: () => setGuideAt(null)}, 'Done'))) : null;
+
+      // ------------------------------------------------------ how a figure is computed
+      const exData = explain?.data;
+      const explainPanel = explain ? h('div', {className: 'vxsh-side', 'aria-label': 'How it is computed', 'data-testid': 'sheet-explain-panel'},
+        h('h4', null, 'How it is computed', h('button', {type: 'button', className: 'vxa-btn icon', 'aria-label': 'Close', onClick: () => setExplain(null)}, h(Close))),
+        explain.error ? h('div', {className: 'vxa-note', role: 'alert'}, explain.error) : !exData ? h('div', {className: 'vxa-row'}, 'Reading\u2026') : h('div', {className: 'vxsh-ex'},
+          h('div', {className: 'vxsh-cell'}, (sheet.tabs.length > 1 ? exData.tab + '!' : '') + exData.cell + (exData.label ? '  ' + exData.label : '')),
+          h('div', {className: 'big'}, exData.shown || '(empty)'),
+          exData.kind === 'input' ? h('div', null, 'Typed in: an input, not computed. Change it and the cells that use it follow.')
+            : exData.kind === 'empty' ? h('div', null, 'This cell is empty.') : h('code', null, exData.raw),
+          exData.error ? h('div', {className: 'vxsh-err', style: {borderRadius: 8, border: 0}}, h('b', null, exData.error.code), h('span', null, exData.error.why)) : null,
+          exData.refs.length ? h('div', {style: {fontWeight: 600, marginTop: 2}}, 'It reads') : null,
+          exData.refs.map((x, k) => h('button', {key: x.ref + k, type: 'button', className: 'ref', style: {'--ref': SHEET_REFS[k % SHEET_REFS.length]}, disabled: x.missing,
+            onClick: () => { if (x.missing) return; if (x.tab !== tab.id) setTabId(x.tab); const [p, q] = String(x.range || x.cell).split(':').map(sParse); if (p) setSel({c: p.c, r: p.r, c2: (q || p).c, r2: (q || p).r}); if (x.cell && x.formula) explainCell(x.tab, x.cell); }},
+            h('span', null, h('b', null, x.ref), x.label ? '  ' + x.label : ''),
+            h('small', null, x.missing ? 'A tab that is not there.' : x.range ? x.cells + ' cells, ' + x.numbers + ' number' + (x.numbers === 1 ? '' : 's') + (x.total !== undefined ? ', adding up to ' + x.total : '') : (x.shown || '(empty)') + (x.formula ? ', from ' + x.formula : ', typed in')))),
+          exData.functions.length ? h('div', {style: {fontWeight: 600, marginTop: 2}}, 'Functions') : null,
+          exData.functions.map((f) => h('div', {key: f.name, className: 'fn'}, h('b', null, f.name), ': ' + f.help)))) : null;
 
       const fbar = h('div', {className: 'vxsh-fbar'},
         h('input', {className: 'vxsh-name', value: nameBox ?? sRangeText(sel), 'aria-label': 'Cell', 'data-testid': 'sheet-name-box', onFocus: (e) => { setNameBox(sRangeText(sel)); e.target.select(); }, onChange: (e) => setNameBox(e.target.value),
@@ -4328,7 +4638,7 @@ window.__ModuleLoader__.load({
       const empty = canEdit && Boolean(sheetRef.current) && sheetRef.current.tabs.every((t) => !Object.values(t.cells).some((c) => c.v) && !(t.charts || []).length);
       const importBar = importing ? h('div', {className: 'vxsh-imp', role: 'status'}, h('span', {style: {padding: '6px 10px'}}, importing))
         : empty ? h('div', {className: 'vxsh-imp', role: 'toolbar', 'aria-label': 'Start the sheet', 'data-testid': 'sheet-import-bar'},
-          h('button', {type: 'button', className: 'vxa-btn', onClick: () => setAsking(true)}, sIcon('M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z'), 'Ask Claude'),
+          h('button', {type: 'button', className: 'vxa-btn', onClick: () => setAsking(true)}, sIcon('M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z'), 'Ask Vertex'),
           h('button', {type: 'button', className: 'vxa-btn', onClick: () => pickFile('.csv,.tsv,.txt,text/csv,text/tab-separated-values')}, sIcon('M6 3h9l4 4v14H6zM14 3v5h5'), 'Import CSV'),
           h('button', {type: 'button', className: 'vxa-btn', onClick: () => pickFile('.xlsx,.xlsm,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')}, sIcon('M4 4h16v16H4zM4 9h16M4 14h16M10 4v16'), 'Import from Excel'),
           h('button', {type: 'button', className: 'vxa-btn', 'data-testid': 'sheet-import-google', onClick: () => setGdlg({url: ''})}, sIcon('M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1'), 'Import from Google Sheets')) : null;
@@ -4357,7 +4667,7 @@ window.__ModuleLoader__.load({
           h('button', {type: 'button', className: 'vxa-btn primary', onClick: restore}, 'Restore')) : null,
         error ? h('div', {className: 'vxa-ask', role: 'alert', style: {position: 'relative', top: 0, left: 0, right: 0, margin: '8px 12px'}}, h('p', null, error), h('button', {type: 'button', className: 'vxa-btn', onClick: () => setError('')}, 'Dismiss')) : null,
         h('div', {className: 'vxsh-wrap', style: {position: 'relative'}, onClick: (e) => { if (pop && !e.target.closest('.vxsh-pop') && !e.target.closest('.vxsh-tools button') && !e.target.closest('.vxsh-pill button') && !e.target.closest('.vxsh-dd button') && !e.target.closest('.vxsh-tabs button')) setPop(null); }},
-          tools, fbar,
+          tools, fbar, hintEl, errStrip, filterStrip,
           h('div', {className: 'vxsh-main'},
             h('div', {className: 'vxsh-stage', 'data-testid': 'sheet-stage', onDragOver, onDragLeave, onDrop},
               grid,
@@ -4373,8 +4683,9 @@ window.__ModuleLoader__.load({
                 h('div', {className: 'row'},
                   h('button', {type: 'button', className: 'vxa-btn', onClick: () => setGdlg(null)}, 'Cancel'),
                   h('button', {type: 'button', className: 'vxa-btn primary', disabled: !gdlg.url.trim(), onClick: importGoogle}, 'Import'))) : null,
+              guideEl, cfEl,
               dropping ? h('div', {className: 'vxsh-drop'}, 'Drop a CSV, TSV or Excel file to import it') : null),
-            sidePanel),
+            explainPanel || sidePanel),
           tabs, popEl,
           h('input', {ref: fileRef, type: 'file', hidden: true, 'data-testid': 'sheet-file', onChange: (e) => { importFile(e.target.files?.[0]); }})));
     }
