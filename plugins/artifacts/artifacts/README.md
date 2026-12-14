@@ -111,3 +111,52 @@ As the Claude app:
 - iPhone, iPad and Mac (ArtifactPins.swift): the iPad/Mac panel's + menu and closable tabs
   (ProjectPanel.swift), the iPhone Threads page menu lists the pins and "Pin an artifact",
   and the viewer has Share link (ArtifactShareView) and Pin to the project.
+
+## Docs (docs.js, doc-routes.js, doc-diagram.js, doc-export.js)
+
+As Claude's Docs: a living document the person and the agent edit together, with
+comments, versions and asks from inside the doc. The agent loads the skill
+`artifact-doc` (skills/artifact-doc/SKILL.md) before it writes or reworks one.
+
+- Format: JSON `{format: 'vx-doc', v: 1, wide?, tab?, blocks, tabs?}`. `blocks` is the
+  first tab (id `main`, named `tab`, default "Tab 1"); `tabs` [{id, name, blocks}] are the others,
+  at most 20, with block ids unique across all tabs. A reader that knows only `blocks`
+  still sees the first tab. Blocks: paragraphs, headings, lists, checklists, quotes,
+  code, tables, images, `chart`, `diagram` (`src`, a Mermaid flowchart), `pending` (a
+  placeholder the agent replaces; `html` says what comes there), title, small text,
+  toggles, contents and dates.
+- Tool `doc`: `create {title, markdown, tabs?}`, `read {id}` (blocks by tab, open
+  threads), `edit {id, ops, label}` (replace, insert, append, delete, find_replace,
+  check, align, wide, add_tab, rename_tab, delete_tab; `tab` picks a tab by id or
+  name), `reply {id, comment, text, resolve}`. The agent writes Markdown: ```` ```chart ````
+  JSON, ```` ```mermaid ```` and `[pending: ...]` are blocks; `<!-- tab: Name -->` marks
+  tabs in what `read` returns.
+- Diagrams (doc-diagram.js): a flowchart subset (TD, LR, RL, BT; box, round, circle,
+  decision, database, hexagon and flag nodes; plain, dashed and thick edges with
+  labels; `&`), laid out in layers and drawn as SVG on the Host, at most 200 nodes and
+  400 edges. Text uses `currentColor`, so a diagram follows dark mode.
+- Routes: `GET /api/artifacts/doc?id=&stamp=` (the doc and its comments, or nothing new),
+  `POST /doc/create`, `/doc/ops` (the editor's ops, `tab` on insert and move, and
+  `tab_add`, `tab_rename`, `tab_delete`, `tab_move`), `/doc/restore`, `/doc/comment`,
+  `/doc/ask`, and `GET|POST /doc/export?id=&format=docx|md|html&print=1`.
+- Asks (`POST /doc/ask`) go to the doc's chat. `mode: 'write'` with `blockId` is
+  "@Vertex" typed at an empty line: the Host turns the line into a `pending` block and
+  asks the agent to replace that block (409 when the line is gone). `blockId` with
+  `lastBlockId` (and `partial` for a few words) is Edit with Vertex on a selection: the
+  agent changes only those blocks or words. Without either, it is a general ask.
+- Export (doc-export.js): Word as WordprocessingML written with zip.js (headings,
+  lists, tables, links, images, one page break per tab; the editor posts its charts
+  and diagrams drawn as PNG), Markdown (tabs as `---` and a bold name; charts as a
+  table; diagrams as Mermaid), and the print page (the doc's HTML in a CSP sandbox;
+  `print=1` adds only a nonce'd script that opens the print dialog, for Save as PDF).
+- Web editor (client.js `DocEditor`): a side panel with the tabs (add, rename, move,
+  delete) and the open tab's outline, which follows the scroll; a tab strip instead
+  on narrow widths; Insert chart and diagram, edited from their data or Mermaid text;
+  "@Vertex" at a line; Edit with Vertex on a selection of one or more blocks; a
+  Download menu (Word, Markdown, Print or save as PDF); comments of the open tab in
+  the margin, which folds away when there are none.
+
+Tests: `docs.test.mjs` (format, Markdown both ways, ops, tabs, diagrams, exports,
+routes and asks), `plugins/artifacts/tests/docs-runtime.test.mjs` (pinned dsh with a
+scripted model, `tests/docs-fixture`, and Chromium; `ARTIFACTS_SHOTS=<dir>` saves
+screenshots).

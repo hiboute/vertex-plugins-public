@@ -370,6 +370,12 @@ test('the export routes and the asks: @Vertex at a line, Edit with Vertex on a s
   const page = await w.raw('/api/artifacts/doc/export?id=' + id + '&format=html');
   assert.match(page.headers.get('content-security-policy'), /^sandbox allow-modals; default-src 'none'/);
   assert.match(await page.text(), /<h1 class="title">Exported plan<\/h1>[\s\S]*<p class="tabname">Notes<\/p>/);
+  const printing = await w.raw('/api/artifacts/doc/export?id=' + id + '&format=html&print=1');
+  const nonce = /script-src 'nonce-([a-f0-9]+)'/.exec(printing.headers.get('content-security-policy'))?.[1];
+  assert.ok(nonce);
+  assert.match(printing.headers.get('content-security-policy'), /^sandbox allow-modals allow-scripts;/);
+  assert.match(await printing.text(), new RegExp('<script nonce="' + nonce + '">[^<]*print\\(\\)'));
+  assert.doesNotMatch(page.headers.get('content-security-policy'), /allow-scripts|script-src/);
   assert.equal((await w.call('/api/artifacts/doc/export?id=' + id + '&format=rtf')).status, 400);
 
   // @Vertex at an empty line: the line becomes a placeholder, the agent is asked to write there.

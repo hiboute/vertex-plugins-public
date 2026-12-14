@@ -497,7 +497,23 @@ window.__ModuleLoader__.load({
       + '::highlight(vxd-comment){background-color:rgba(255,196,0,.32)}::highlight(vxd-comment-on){background-color:rgba(255,170,0,.6)}'
       + '.vxd-mode{position:relative}.vxd-status{font-size:12px;color:#8a8f98;white-space:nowrap}'
       + '.vxd-hist{position:absolute;right:12px;top:48px;z-index:6;width:320px;max-height:60vh;overflow:auto;padding:8px;border-radius:14px;border:1px solid rgba(128,128,128,.3);background:var(--dsw-alias-bg-base,#fff);box-shadow:0 12px 36px rgba(0,0,0,.18)}.vxd-hist button{display:flex;flex-direction:column;align-items:flex-start;width:100%;padding:8px 10px;border:0;border-radius:8px;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}.vxd-hist button:hover,.vxd-hist button[aria-current="true"]{background:rgba(128,128,128,.12)}.vxd-hist b{font-size:13px}.vxd-hist span{font-size:12px;color:#8a8f98}'
-      + '@media (prefers-color-scheme:dark){.vxd-code{background:#2a2a2a;color:#e6e6e6}.vxd-table td{border-color:#3a3a3a}.vxd-table tr.vxd-th td{background:#2a2a2a}.vxd-hr,.vxd-chart,.vxd-toc{border-color:#3a3a3a}.vxd-toc button{color:#8ab4ff}}';
+      + '.vxd-scroll{container:vxdoc/inline-size}.vxd-side{position:sticky;top:0;align-self:flex-start;width:196px;flex:none;max-height:calc(100vh - 170px);overflow:auto;font-size:13.5px;margin-left:-8px;padding-bottom:20px}'
+      + '.vxd-side-head{display:flex;align-items:center;justify-content:space-between;padding:4px 6px 6px 10px;font-size:11.5px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:var(--dsw-alias-label-tertiary,#8a8f98)}.vxd-side-head button{width:24px;height:24px;border:0;border-radius:6px;background:none;color:inherit;font:18px/1 sans-serif;cursor:pointer}.vxd-side-head button:hover{background:rgba(128,128,128,.14)}'
+      + '.vxd-tabrow{position:relative;margin:1px 0}.vxd-tabline{display:flex;align-items:center;border-radius:8px}.vxd-tabline:hover{background:rgba(128,128,128,.09)}.vxd-tabrow.on>.vxd-tabline{background:rgba(128,128,128,.14)}'
+      + '.vxd-side .vxd-tab{flex:1;min-width:0;text-align:left;padding:6px 10px;border:0;background:none;color:inherit;font:inherit;cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.vxd-tabrow.on .vxd-tab{font-weight:600}'
+      + '.vxd-tabmore{width:24px;height:24px;margin-right:3px;border:0;border-radius:6px;background:none;color:#8a8f98;cursor:pointer;opacity:0;display:grid;place-items:center;padding:0}.vxd-tabline:hover .vxd-tabmore,.vxd-tabmore[aria-expanded="true"],.vxd-tabmore:focus{opacity:1}.vxd-tabmore:hover{background:rgba(128,128,128,.16)}@media (hover:none){.vxd-tabmore{opacity:1}}'
+      + '.vxd-tabname{width:100%;box-sizing:border-box;font:inherit;padding:5px 9px;border:1px solid #2a62d1;border-radius:8px;background:var(--dsw-alias-bg-base,#fff);color:inherit;outline:none}'
+      + '.vxd-tabmenu{position:absolute;left:24px;top:30px;z-index:20;min-width:150px}'
+      + '.vxd-outline{display:flex;flex-direction:column;margin:2px 0 6px;padding-left:10px;border-left:1px solid rgba(128,128,128,.22);margin-left:12px}.vxd-outline button{text-align:left;border:0;background:none;color:var(--dsw-alias-label-secondary,#555);font:inherit;font-size:12.5px;line-height:1.35;padding:4px 6px;border-radius:6px;cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.vxd-outline button:hover{background:rgba(128,128,128,.1)}.vxd-outline button.on{color:var(--dsw-alias-label-primary,#1f1f1f);font-weight:600}.vxd-outline .l2{padding-left:16px}.vxd-outline .l3{padding-left:26px}'
+      + '.vxd-tabstrip{display:none;gap:4px;flex-wrap:nowrap;overflow-x:auto;margin:-18px 0 18px;padding-bottom:4px;border-bottom:1px solid rgba(128,128,128,.2)}.vxd-tabstrip .vxd-tab,.vxd-tabstrip .vxd-tabname{flex:none;width:auto;border:0;background:none;color:var(--dsw-alias-label-secondary,#555);font:13px/1 inherit;padding:8px 10px;border-radius:8px 8px 0 0;cursor:pointer;white-space:nowrap}.vxd-tabstrip .vxd-tab[aria-current="page"]{color:var(--dsw-alias-label-primary,#1f1f1f);font-weight:600;box-shadow:inset 0 -2px 0 currentColor}'
+      + '.vxd-margin.vxd-nomargin{width:0;margin-left:-24px}@container vxdoc (max-width:1180px){.vxd-hasmargin .vxd-side{display:none}.vxd-hasmargin .vxd-tabstrip{display:flex}}@container vxdoc (max-width:860px){.vxd-side{display:none}.vxd-tabstrip{display:flex}}.vxd-cols:not(.vxd-hasside) .vxd-tabstrip{display:flex}'
+      + '.vxd-diagram .vxd-svg{overflow-x:auto;--vxd-diagram-bg:var(--dsw-alias-bg-base,#fff)}.vxd-diagram .vxd-svg svg{width:auto;max-width:100%;margin:0 auto}.vxd-chart .vxd-tools{margin:6px 2px 0}'
+      + '.vxd-src{margin-top:8px;display:flex;flex-direction:column;gap:6px}.vxd-src textarea{width:100%;box-sizing:border-box;font:12.5px/1.5 ui-monospace,Menlo,monospace;padding:8px 10px;border:1px solid rgba(128,128,128,.35);border-radius:8px;background:var(--dsw-alias-bg-base,#fff);color:inherit;resize:vertical}'
+      + '.vxd-src-row{display:flex;align-items:center;gap:6px}.vxd-src-row span{flex:1;font-size:12px;color:#8a8f98}.vxd-src-row input{flex:1;font:inherit;font-size:13px;padding:5px 8px;border:1px solid rgba(128,128,128,.35);border-radius:7px;background:transparent;color:inherit}.vxd-src-row select{font:inherit;font-size:13px;padding:4px 6px;border-radius:7px;border:1px solid rgba(128,128,128,.35);background:transparent;color:inherit}'
+      + '.vxd-pending{display:flex;align-items:center;gap:10px;margin:6px 0;padding:12px 14px;border-radius:10px;border:1px dashed rgba(122,90,245,.45);background:linear-gradient(90deg,rgba(122,90,245,.06),rgba(122,90,245,.14),rgba(122,90,245,.06));background-size:200% 100%;animation:vxd-shimmer 1.8s linear infinite;font-size:14px}.vxd-pending i{font-style:normal;color:#7a5af5}.vxd-pending span{flex:1;min-width:0}.vxd-pending em{font-size:12px;color:#8a8f98;white-space:nowrap}@keyframes vxd-shimmer{0%{background-position:100% 0}100%{background-position:-100% 0}}@media (prefers-reduced-motion:reduce){.vxd-pending{animation:none}}'
+      + '.vxd-askline .vxd-t{color:#7a5af5}.vxd-askline:after{content:"Enter to ask Vertex to write here";position:absolute;right:0;top:6px;font-size:11.5px;color:#8a8f98;background:var(--dsw-alias-bg-base,#fff);padding:0 4px}'
+      + '.vxd-export{width:300px;right:96px}.vxd-sidebtn[aria-pressed="true"]{background:rgba(128,128,128,.14)}'
+      + '@media (prefers-color-scheme:dark){.vxd-code{background:#2a2a2a;color:#e6e6e6}.vxd-table td{border-color:#3a3a3a}.vxd-table tr.vxd-th td{background:#2a2a2a}.vxd-hr,.vxd-chart,.vxd-toc{border-color:#3a3a3a}.vxd-toc button{color:#8ab4ff}.vxd-askline .vxd-t,.vxd-pending i{color:#a993ff}}';
 
     const DOC_TYPES = [['p', 'Body'], ['title', 'Title'], ['h1', 'Heading 1'], ['h2', 'Heading 2'], ['h3', 'Heading 3'], ['small', 'Small'], ['ul', 'Bulleted list'], ['ol', 'Numbered list'], ['todo', 'Checklist'], ['toggle', 'Toggle list'], ['quote', 'Quote'], ['code', 'Code block']];
     const TEXTY = new Set(['p', 'title', 'h1', 'h2', 'h3', 'small', 'ul', 'ol', 'todo', 'toggle', 'quote']);
@@ -505,10 +521,45 @@ window.__ModuleLoader__.load({
     const TT_TYPES = [['title', 'Title'], ['h1', 'Heading 1'], ['h2', 'Heading 2'], ['h3', 'Heading 3'], ['p', 'Body'], ['small', 'Small']];
     const DOC_INSERTS = [['p', 'Body', 'T'], ['title', 'Title', 'T'], ['h1', 'Heading 1', 'H1'], ['h2', 'Heading 2', 'H2'], ['h3', 'Heading 3', 'H3'], ['small', 'Small', 't'],
       ['ul', 'Bulleted list', '\u2022'], ['ol', 'Numbered list', '1.'], ['todo', 'Checklist', '\u2610'], ['toggle', 'Toggle list', '\u25b8'], ['quote', 'Quote', '\u201c'], ['code', 'Code block', '{}'],
-      ['table', 'Table', '\u25a6'], ['image', 'Image', '\u25a3'], ['hr', 'Divider', '\u2015'], ['toc', 'Table of contents', '\u2630'], ['date', 'Date', '\u25f7']];
+      ['table', 'Table', '\u25a6'], ['image', 'Image', '\u25a3'], ['chart', 'Chart', '\u2581\u2583\u2585'], ['diagram', 'Diagram', '\u21c4'], ['hr', 'Divider', '\u2015'], ['toc', 'Table of contents', '\u2630'], ['date', 'Date', '\u25f7']];
     const ALIGN_TYPES = ['p', 'title', 'h1', 'h2', 'h3', 'small', 'quote'];
-    const MORE_INSERTS = ['ul', 'ol', 'toggle', 'quote', 'code', 'hr', 'toc', 'date'];
-    const ATOMIC = new Set(['hr', 'image', 'chart', 'table', 'code', 'toc', 'date']);
+    const MORE_INSERTS = ['ul', 'ol', 'toggle', 'quote', 'code', 'chart', 'diagram', 'hr', 'toc', 'date'];
+    const ATOMIC = new Set(['hr', 'image', 'chart', 'diagram', 'table', 'code', 'toc', 'date', 'pending']);
+    // A new chart and a new diagram start from an example the person edits.
+    const NEW_CHART = {kind: 'bar', title: 'Chart title', labels: ['Q1', 'Q2', 'Q3', 'Q4'], series: [{name: 'Series 1', values: [12, 18, 15, 22]}]};
+    const NEW_DIAGRAM = 'flowchart LR\n  A[Start] --> B{Decision}\n  B -- yes --> C[Do it]\n  B -- no --> D[Rethink]';
+    // A doc's tabs: the first keeps its blocks in `blocks`, others are `tabs` (docs.js).
+    const tabsOf = (d) => (d ? [{id: 'main', name: d.tab || 'Tab 1', blocks: d.blocks || []}, ...(d.tabs || [])] : []);
+    const tabBlocks = (d, t) => { const all = tabsOf(d); return (all.find((x) => x.id === t) || all[0])?.blocks ?? []; };
+    // "@Vertex ..." (or @Claude) typed at an empty line asks the agent to write there.
+    const ASK_LINE = /^\s*@(?:vertex|claude)\b[\s,:]*([\s\S]*)$/i;
+    // A chart's data as the person edits it: a header row (a blank, then the series) and a row per label.
+    const chartCsv = (c) => [['', ...c.series.map((x) => x.name)], ...c.labels.map((l, i) => [l, ...c.series.map((x) => x.values[i] ?? 0)])].map((r) => r.join(', ')).join('\n');
+    const csvChart = (text, base) => {
+      const rows = String(text).split('\n').map((l) => l.split(/\t|,/).map((x) => x.trim())).filter((r) => r.some(Boolean));
+      if (rows.length < 2) return null;
+      const names = rows[0].slice(1).filter((x, i) => x || rows.slice(1).some((r) => r[i + 1]));
+      return {...base, labels: rows.slice(1).map((r) => r[0] || ''), series: (names.length ? names : ['Series 1']).map((name, k) => ({name: name || 'Series ' + (k + 1), values: rows.slice(1).map((r) => { const n = Number(String(r[k + 1] ?? '').replace(/[^0-9.eE+-]/g, '')); return Number.isFinite(n) ? n : 0; })}))};
+    };
+    // An SVG the Host drew, as a PNG (for the Word export): {data, width, height} in CSS pixels.
+    async function svgPng(svg) {
+      const box = /viewBox="0 0 ([\d.]+) ([\d.]+)"/.exec(svg);
+      let w = Number(box?.[1]) || 640, hgt = Number(box?.[2]) || 320;
+      const shown = Number(/<svg[^>]*\swidth="([\d.]+)"/.exec(svg)?.[1]);
+      if (shown && shown < w) { hgt = hgt * shown / w; w = shown; }
+      const img = new Image();
+      img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg.replace('<svg ', '<svg color="#1f1f1f" '));
+      await img.decode();
+      const c = document.createElement('canvas'); c.width = Math.round(w * 2); c.height = Math.round(hgt * 2);
+      const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
+      return {data: c.toDataURL('image/png'), width: Math.round(w), height: Math.round(hgt)};
+    }
+    function saveBlob(blob, name) {
+      const url = URL.createObjectURL(blob); const a = document.createElement('a');
+      a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 4000);
+    }
+    const downloadName = (res, fallback) => { const m = /filename\*=UTF-8''([^;]+)/.exec(res.headers.get('content-disposition') || ''); try { return m ? decodeURIComponent(m[1]) : fallback; } catch { return fallback; } };
     const isoToday = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
     const dayText = (iso) => { const d = new Date(String(iso) + 'T00:00:00'); return Number.isNaN(d.getTime()) ? String(iso) : d.toLocaleDateString(undefined, {month: 'short', day: 'numeric', year: 'numeric'}); };
     const docPlain = (html) => String(html || '').replace(/<br>/g, '\n').replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&');
@@ -535,6 +586,7 @@ window.__ModuleLoader__.load({
       if (n === 'comment') return h('svg', p, h('path', {d: 'M20 12.5a7.5 7.5 0 0 1-11 6.6L4 20l1.1-4.3A7.5 7.5 0 1 1 20 12.5z'}));
       if (n === 'link') return h('svg', p, h('path', {d: 'M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1'}));
       if (n === 'calendar') return h('svg', {...p, width: 14, height: 14}, h('rect', {x: 4, y: 5, width: 16, height: 15, rx: 2}), h('path', {d: 'M4 10h16M9 3v4M15 3v4'}));
+      if (n === 'outline') return h('svg', p, h('rect', {x: 3.5, y: 4.5, width: 17, height: 15, rx: 2}), h('path', {d: 'M9 4.5v15M12.5 9h5M12.5 12h5M12.5 15h3'}));
       if (n === 'caret') return h('svg', {...p, width: 12, height: 12}, h('path', {d: 'M9 6l6 6-6 6'}));
       return null;
     }
@@ -624,6 +676,15 @@ window.__ModuleLoader__.load({
       const [sharing, setSharing] = useState(false);
       const [history, setHistory] = useState(false);
       const [preview, setPreview] = useState(null); // {number, doc}
+      const [tab, setTab] = useState('main'); // the open tab
+      const [side, setSide] = useState(true); // the tabs and outline at the left
+      const [renaming, setRenaming] = useState(null); // {id, strip}: a tab's name being edited (in the side or the strip)
+      const [tabMenu, setTabMenu] = useState(null); // a tab id: its menu is open
+      const [exporting, setExporting] = useState(false); // the Download menu
+      const [editSrc, setEditSrc] = useState(null); // {id, text, title?, kind?}: a chart's data or a diagram's text being edited
+      const [activeHead, setActiveHead] = useState(null);
+      const tabRef = useRef('main'); tabRef.current = tab;
+      const askLines = useRef(new Set()); // blocks that start with "@Vertex": Enter asks
       const docRef = useRef(null);
       const pending = useRef(new Map()); // block id -> op (set/insert/delete/move), in order
       const inflight = useRef(false);
@@ -643,14 +704,18 @@ window.__ModuleLoader__.load({
       const rerender = () => force((n) => n + 1);
       const working = useWorking(id);
       const wasRunning = useRef(false);
+      const runningRef = useRef(false);
+      const revRef = useRef(''); // the doc revision last taken from the server
       // The agent's run ends the "editing" note of an Ask.
       useEffect(() => {
+        runningRef.current = working.running;
         if (working.running) wasRunning.current = true;
         else if (wasRunning.current) { wasRunning.current = false; setWaiting((w) => (w && !w.commentId ? null : w)); }
       }, [working.running]);
 
       const adopt = (data) => {
         stampRef.current = data.stamp;
+        revRef.current = String(data.stamp).split('.')[0];
         docRef.current = structuredClone(data.doc);
         setState((s) => ({...(s || {}), ...data}));
       };
@@ -669,7 +734,10 @@ window.__ModuleLoader__.load({
           try {
             const d = await get('/doc?id=' + encodeURIComponent(id) + '&stamp=' + encodeURIComponent(stampRef.current));
             if (!live || d.same || inflight.current || pending.current.size) return;
+            const rev = revRef.current;
             adopt(d);
+            // A run too short for the status poll to see still ends the note when its edit arrives.
+            if (rev && revRef.current !== rev && d.artifact?.versions?.at(-1)?.author === 'agent' && !runningRef.current) setWaiting((w) => (w && !w.commentId ? null : w));
           } catch { /* next tick */ }
         };
         const t = setInterval(tick, 2500);
@@ -685,7 +753,7 @@ window.__ModuleLoader__.load({
         inflight.current = true; setSaving('Saving\u2026');
         try {
           const d = await post('/doc/ops', {id, ops});
-          stampRef.current = d.stamp;
+          stampRef.current = d.stamp; revRef.current = String(d.stamp).split('.')[0];
           // Keep the blocks still being typed in; take the rest from the server.
           if (!pending.current.size) { docRef.current = structuredClone(d.doc); setState((s) => ({...s, artifact: d.artifact, doc: d.doc, charts: d.charts, stamp: d.stamp})); }
           else setState((s) => ({...s, artifact: d.artifact, stamp: d.stamp}));
@@ -704,7 +772,7 @@ window.__ModuleLoader__.load({
         return () => { window.removeEventListener('beforeunload', away); document.removeEventListener('visibilitychange', away); };
       }, [id]);
 
-      const blocks = () => docRef.current?.blocks ?? [];
+      const blocks = () => tabBlocks(docRef.current, tabRef.current);
       const at = (bidv) => blocks().findIndex((b) => b.id === bidv);
       const commit = () => setState((s) => ({...s, doc: structuredClone(docRef.current)}));
       const setBlock = (b, structural = false) => {
@@ -715,24 +783,77 @@ window.__ModuleLoader__.load({
       const insertAfter = (afterId, b) => {
         const i = afterId ? at(afterId) : -1;
         blocks().splice(i + 1, 0, b);
-        queue({op: 'insert', after: afterId || null, block: b});
+        queue({op: 'insert', after: afterId || null, tab: tabRef.current, block: b});
         commit();
       };
       const removeBlock = (bidv) => {
         const i = at(bidv); if (i < 0) return;
         blocks().splice(i, 1);
         queue({op: 'delete', id: bidv});
-        if (!blocks().length) { const b = {id: bid(), t: 'p', html: ''}; blocks().push(b); queue({op: 'insert', after: null, block: b}); }
+        if (!blocks().length) { const b = {id: bid(), t: 'p', html: ''}; blocks().push(b); queue({op: 'insert', after: null, tab: tabRef.current, block: b}); }
         commit();
       };
       const moveBlock = (bidv, delta) => {
         const i = at(bidv); const j = i + delta;
         if (i < 0 || j < 0 || j >= blocks().length) return;
         const [b] = blocks().splice(i, 1); blocks().splice(j, 0, b);
-        queue({op: 'move', id: bidv, after: j > 0 ? blocks()[j - 1].id : null});
+        queue({op: 'move', id: bidv, after: j > 0 ? blocks()[j - 1].id : null, tab: tabRef.current});
         commit();
       };
       const focusBlock = (bidv, where) => { focusNext.current = {id: bidv, where}; rerender(); };
+      // ------------------------------------------------------------------------ tabs
+      const openTab = (tid) => { if (pending.current.size) void flush(); setTab(tid); setTabMenu(null); lastBlock.current = null; setToolbar(null); setDraft(null); scrollRef.current?.scrollTo({top: 0}); };
+      const addTab = (strip = false) => {
+        const d = docRef.current; if (!d) return;
+        const tid = 't' + Math.random().toString(16).slice(2, 10).padEnd(8, '0');
+        const name = 'Tab ' + (tabsOf(d).length + 1);
+        const first = {id: bid(), t: 'p', html: ''};
+        (d.tabs ??= []).push({id: tid, name, blocks: [first]});
+        queue({op: 'tab_add', tab: {id: tid, name}, blocks: [first]}); commit();
+        setTab(tid); setRenaming({id: tid, strip}); setTabMenu(null);
+      };
+      const renameTab = (tid, name) => {
+        const d = docRef.current; const clean = String(name || '').replace(/\s+/g, ' ').trim().slice(0, 80);
+        setRenaming(null);
+        if (!d || !clean) return;
+        if (tid === 'main') d.tab = clean; else { const t = d.tabs?.find((x) => x.id === tid); if (!t) return; t.name = clean; }
+        queue({op: 'tab_rename', tab: tid, name: clean}); commit();
+      };
+      const deleteTab = (tid) => {
+        const d = docRef.current; setTabMenu(null);
+        if (!d?.tabs?.length) return;
+        const t = tabsOf(d).find((x) => x.id === tid); if (!t) return;
+        if (!window.confirm('Delete the tab "' + t.name + '" and everything in it?')) return;
+        if (tid === 'main') { const [next] = d.tabs.splice(0, 1); d.blocks = next.blocks; d.tab = next.name; } else d.tabs = d.tabs.filter((x) => x.id !== tid);
+        if (!d.tabs.length) delete d.tabs;
+        queue({op: 'tab_delete', tab: tid}); commit(); setTab('main');
+      };
+      const moveTab = (tid, delta) => {
+        const d = docRef.current; setTabMenu(null);
+        const list = d?.tabs || []; const i = list.findIndex((x) => x.id === tid); const j = i + delta;
+        if (i < 0 || j < 0 || j >= list.length) return;
+        const [t] = list.splice(i, 1); list.splice(j, 0, t);
+        queue({op: 'tab_move', tab: tid, after: j > 0 ? list[j - 1].id : null}); commit();
+      };
+      // A tab the agent (or another window) deleted: back to the first.
+      useEffect(() => { if (state?.doc && !tabsOf(state.doc).some((x) => x.id === tab)) setTab('main'); }, [state?.doc, tab]);
+      // -------------------------------------------------------------------- download
+      const download = async (format) => {
+        setExporting(false);
+        try {
+          await flush();
+          if (format === 'print') { window.open(API + '/doc/export?id=' + encodeURIComponent(id) + '&format=html&print=1', '_blank', 'noopener'); return; }
+          let res;
+          if (format === 'docx') {
+            // Charts and diagrams go in as the editor draws them.
+            const pictures = {};
+            for (const [bidv, svg] of Object.entries(state.charts || {})) { try { pictures[bidv] = await svgPng(svg); } catch { /* left as data */ } }
+            res = await fetch(API + '/doc/export', {method: 'POST', credentials: 'same-origin', headers: {'content-type': 'application/json', 'x-harness': '1'}, body: JSON.stringify({id, format, pictures})});
+          } else res = await fetch(API + '/doc/export?id=' + encodeURIComponent(id) + '&format=' + format, {credentials: 'same-origin', cache: 'no-store'});
+          if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || 'The download failed.');
+          saveBlob(await res.blob(), downloadName(res, 'Document.' + format));
+        } catch (e) { setError(e.message); }
+      };
       React.useLayoutEffect(() => {
         const f = focusNext.current;
         if (!f) return;
@@ -761,6 +882,11 @@ window.__ModuleLoader__.load({
         if (b.t === 'toggle' && e.key === 'Enter' && !e.shiftKey) {
           // Enter in a toggle's summary opens it and goes to the text it hides.
           e.preventDefault(); closed.current.delete(b.id); focusNext.current = {id: b.id + ':body', where: 'start'}; rerender(); return;
+        }
+        if (e.key === 'Enter' && !e.shiftKey && b.t === 'p' && ASK_LINE.test(el.textContent || '') && ASK_LINE.exec(el.textContent)[1].trim()) {
+          e.preventDefault();
+          void askAtLine(b.id, ASK_LINE.exec(el.textContent)[1].trim());
+          return;
         }
         if (e.key === 'Enter' && !e.shiftKey) {
           e.preventDefault();
@@ -838,6 +964,7 @@ window.__ModuleLoader__.load({
           if (text === '---') { setBlock({id: b.id, t: 'hr'}, true); const n = {id: bid(), t: 'p', html: ''}; insertAfter(b.id, n); focusBlock(n.id, 'start'); return; }
         }
         const typed = text.replace(/\u00a0/g, ' ');
+        if (b.t === 'p' && ASK_LINE.test(typed) !== askLines.current.has(b.id)) { if (askLines.current.has(b.id)) askLines.current.delete(b.id); else askLines.current.add(b.id); rerender(); }
         if (b.t === 'p' && typed === '/') openSlash(b.id);
         else if (pop?.kind === 'slash' && pop.blockId === b.id) { if (typed.startsWith('/') && typed.length <= 30) setPop({...pop, q: typed.slice(1), i: 0}); else setPop(null); }
         setBlock({...blocks()[at(b.id)], html});
@@ -866,11 +993,14 @@ window.__ModuleLoader__.load({
           const scroll = scrollRef.current;
           if (!sel || sel.isCollapsed || !sel.rangeCount || !scroll || !editingRef.current) { setToolbar((t) => (t && !t.keep ? null : t)); return; }
           const range = sel.getRangeAt(0);
-          let node = range.commonAncestorContainer; if (node.nodeType === 3) node = node.parentNode;
-          const holder = node.closest?.('[data-block]');
-          if (!holder || !scroll.contains(holder)) { setToolbar(null); return; }
+          const holderOf = (n) => { const el = n?.nodeType === 3 ? n.parentNode : n; return el?.closest?.('[data-block]') || null; };
+          const holder = holderOf(range.startContainer), last = holderOf(range.endContainer);
+          if (!holder || !last || !scroll.contains(holder) || !scroll.contains(last)) { setToolbar(null); return; }
           const rect = range.getBoundingClientRect(); const box = scroll.getBoundingClientRect();
-          setToolbar({x: rect.left + rect.width / 2 - box.left, y: rect.top - box.top + scroll.scrollTop - 44, blockId: holder.getAttribute('data-block'), quote: sel.toString().slice(0, 600)});
+          const quote = sel.toString();
+          // One block, part of its text: the edit is about those words only.
+          const own = holder === last ? holder.querySelector('.vxd-t')?.textContent ?? '' : '';
+          setToolbar({x: rect.left + rect.width / 2 - box.left, y: rect.top - box.top + scroll.scrollTop - 44, blockId: holder.getAttribute('data-block'), lastBlockId: last.getAttribute('data-block'), multi: holder !== last, partial: holder === last && quote.trim().length < own.trim().length, quote: quote.slice(0, 600)});
         };
         document.addEventListener('selectionchange', onSel);
         return () => document.removeEventListener('selectionchange', onSel);
@@ -917,8 +1047,17 @@ window.__ModuleLoader__.load({
         : k === 'table' ? {id: bid(), t: 'table', header: true, rows: [['', '', ''], ['', '', ''], ['', '', '']]}
           : k === 'hr' || k === 'toc' ? {id: bid(), t: k}
             : k === 'date' ? {id: bid(), t: 'date', value: isoToday()}
+              : k === 'chart' ? {id: bid(), t: 'chart', chart: structuredClone(NEW_CHART)}
+              : k === 'diagram' ? {id: bid(), t: 'diagram', src: NEW_DIAGRAM}
               : {id: bid(), t: k, html: '', ...(k === 'todo' ? {checked: false} : {}), ...(['ul', 'ol', 'todo'].includes(k) ? {indent: 0} : {}), ...(k === 'toggle' ? {body: ''} : {})};
-      const insertKind = (k, where) => { if (k === 'image') { openImageMenu(); return; } place(newBlockOf(k), where); };
+      const insertKind = (k, where) => {
+        if (k === 'image') { openImageMenu(); return; }
+        const b = place(newBlockOf(k), where);
+        // A new chart or diagram opens its data, and is drawn as soon as it is saved.
+        if (k === 'chart') setEditSrc({id: b.id, text: chartCsv(b.chart), title: b.chart.title, kind: b.chart.kind});
+        if (k === 'diagram') setEditSrc({id: b.id, text: b.src});
+        if (k === 'chart' || k === 'diagram') void flush();
+      };
       // Tt: the block the person is in takes the style; with none, a new block of that style.
       const applyStyle = (t) => { const b = lastBlock.current && blocks()[at(lastBlock.current)]; if (b && TEXTY.has(b.t)) turnInto(b.id, t); else insertKind(t); setMenu(null); };
       const stageLeft = (el) => { const stage = stageRef.current?.getBoundingClientRect(); const r = el?.getBoundingClientRect(); return stage && r ? Math.max(8, Math.min(r.left - stage.left, stage.width - 240)) : 16; };
@@ -955,7 +1094,7 @@ window.__ModuleLoader__.load({
         try {
           const d = await post('/doc/comment', {id, name: me, ...input});
           setState((s) => ({...s, comments: d.comments, stamp: d.stamp}));
-          stampRef.current = null; // the next poll takes the doc and the replies as they are
+          stampRef.current = 'stale'; // the next poll takes the doc and the replies as they are (a null stamp would stop the polls)
           if (d.asked) { setWaiting({at: Date.now(), commentId: input.comment || d.comments.at(-1)?.id}); setState((s) => ({...s, sessionId: d.sessionId})); }
           return true;
         } catch (e) { setError(e.message); return false; }
@@ -971,11 +1110,23 @@ window.__ModuleLoader__.load({
       // The Ask bar: the request goes to the doc's chat with the block (and the text) it is about.
       const askAgent = async (text) => {
         await flush();
-        const d = await post('/doc/ask', {id, text, ...(asking?.blockId ? {blockId: asking.blockId} : {}), ...(asking?.quote ? {quote: asking.quote} : {})});
+        const d = await post('/doc/ask', {id, text, ...(asking?.blockId ? {blockId: asking.blockId} : {}), ...(asking?.quote ? {quote: asking.quote} : {}), ...(asking?.lastBlockId ? {lastBlockId: asking.lastBlockId, partial: Boolean(asking.partial)} : {})});
         setWaiting({at: Date.now()}); setState((s) => ({...s, sessionId: d.sessionId}));
-        stampRef.current = null;
+        stampRef.current = 'stale';
       };
       const openAsk = (ctx) => { setAsking(ctx); setMenu(null); setPop(null); setToolbar(null); };
+      // "@Vertex ..." and Enter at a line: the line turns into a placeholder that the answer replaces, as @Claude in Claude Docs.
+      const askAtLine = async (bidv, text) => {
+        const cur = blocks()[at(bidv)]; if (!cur) return;
+        askLines.current.delete(bidv);
+        const el = blockEls.current.get(bidv); if (el) el.blur();
+        setBlock({id: bidv, t: 'pending', html: escText(text)}, true);
+        try {
+          await flush();
+          const d = await post('/doc/ask', {id, text, blockId: bidv, mode: 'write', name: me});
+          setWaiting({at: Date.now()}); setState((s) => ({...s, sessionId: d.sessionId})); stampRef.current = 'stale';
+        } catch (e) { setError(e.message); }
+      };
       // Comment: on the selected text, or on the page.
       const commentHere = () => { if (toolbar) startComment(); else setDraft({blockId: '', quote: ''}); setMenu(null); };
       // A click outside closes the menus.
@@ -1041,11 +1192,15 @@ window.__ModuleLoader__.load({
       const a = state.artifact;
       const shownDoc = preview ? preview.doc : docRef.current;
       const canEdit = editing && !preview;
-      const openComments = (state.comments || []).filter((c) => showResolved || !c.resolved);
+      const allTabs = tabsOf(shownDoc);
+      const shownBlocks = tabBlocks(shownDoc, tab);
+      const inTab = new Set(shownBlocks.map((b) => b.id));
+      // The margin shows the comments of the open tab (a comment on the page belongs to the first).
+      const openComments = (state.comments || []).filter((c) => (showResolved || !c.resolved) && (c.blockId ? inTab.has(c.blockId) : tab === 'main'));
       const author = a.versions[0]?.author === 'agent' ? me : me;
       // A new doc: "Title", "Start typing" and the tips, until the person types or the agent writes.
       const untitled = !a.title || a.title === 'Untitled document';
-      const blank = !preview && untitled && !titleNext.current.trim() && shownDoc.blocks.every((b) => b.t === 'p' && !docPlain(b.html).trim());
+      const blank = !preview && untitled && allTabs.length === 1 && !titleNext.current.trim() && shownDoc.blocks.every((b) => b.t === 'p' && !docPlain(b.html).trim());
       tipsRef.current = blank;
       const wide = Boolean(shownDoc.wide);
       const atomKey = (b) => (e) => { if (canEdit && e.target === e.currentTarget && (e.key === 'Backspace' || e.key === 'Delete')) { e.preventDefault(); removeBlock(b.id); } };
@@ -1071,10 +1226,30 @@ window.__ModuleLoader__.load({
         } else if (b.t === 'image') {
           body = h('figure', {className: 'vxd-fig'}, b.src ? h('img', {src: b.src, alt: b.alt || '', style: b.width ? {width: b.width + '%'} : null}) : h('div', {className: 'vxa-note'}, 'Image not available'),
             h(Editable, {html: b.caption || '', editable: canEdit, placeholder: 'Add a caption', onInput: (html) => setBlock({...blocks()[at(b.id)], caption: html}), onFocus: onFocusBlock(b), elRef: ref}));
-        } else if (b.t === 'chart') {
-          body = h('div', {className: 'vxd-chart', tabIndex: canEdit ? 0 : -1, onKeyDown: (e) => { if (canEdit && (e.key === 'Backspace' || e.key === 'Delete')) removeBlock(b.id); }},
-            h('div', {dangerouslySetInnerHTML: {__html: state.charts?.[b.id] || ''}}),
-            canEdit ? h('p', null, 'To change this chart, select text near it and Ask, or comment with @Vertex.') : null);
+        } else if (b.t === 'chart' || b.t === 'diagram') {
+          // The Host draws both (state.charts); the person edits a chart's data or a diagram's text below it.
+          const open = editSrc?.id === b.id;
+          const apply = () => {
+            const cur = blocks()[at(b.id)]; if (!cur) return;
+            if (b.t === 'diagram') setBlock({...cur, src: editSrc.text}, true);
+            else { const next = csvChart(editSrc.text, {...cur.chart, kind: editSrc.kind, title: editSrc.title}); if (!next) { setError('Write a header row and at least one row of values.'); return; } setBlock({...cur, chart: next}, true); }
+            setEditSrc(null); void flush();
+          };
+          body = h('div', {className: b.t === 'chart' ? 'vxd-chart' : 'vxd-chart vxd-diagram', tabIndex: canEdit ? 0 : -1, 'data-testid': 'doc-' + b.t, onKeyDown: (e) => { if (canEdit && e.target === e.currentTarget && (e.key === 'Backspace' || e.key === 'Delete')) removeBlock(b.id); }},
+            h('div', {className: 'vxd-svg', dangerouslySetInnerHTML: {__html: state.charts?.[b.id] || ''}}),
+            canEdit && !open ? h('div', {className: 'vxd-tools'}, h('button', {type: 'button', 'data-testid': 'doc-edit-source', onClick: () => setEditSrc(b.t === 'diagram' ? {id: b.id, text: b.src || ''} : {id: b.id, text: chartCsv(b.chart), title: b.chart.title || '', kind: b.chart.kind})}, b.t === 'diagram' ? 'Edit diagram' : 'Edit data'),
+              h('button', {type: 'button', onClick: () => openAsk({blockId: b.id, lastBlockId: b.id, quote: ''})}, '\u2726 Edit with Vertex')) : null,
+            open ? h('div', {className: 'vxd-src', onKeyDown: (e) => { if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') { e.preventDefault(); apply(); } if (e.key === 'Escape') { e.stopPropagation(); setEditSrc(null); } }},
+              b.t === 'chart' ? h('div', {className: 'vxd-src-row'},
+                h('input', {value: editSrc.title, 'aria-label': 'Chart title', placeholder: 'Title', onChange: (e) => setEditSrc({...editSrc, title: e.target.value})}),
+                h('select', {value: editSrc.kind, 'aria-label': 'Chart type', onChange: (e) => setEditSrc({...editSrc, kind: e.target.value})}, [['bar', 'Bars'], ['line', 'Line'], ['area', 'Area'], ['pie', 'Pie']].map(([k, l]) => h('option', {key: k, value: k}, l)))) : null,
+              h('textarea', {value: editSrc.text, spellCheck: false, rows: Math.min(14, Math.max(4, editSrc.text.split('\n').length + 1)), 'aria-label': b.t === 'diagram' ? 'Diagram text' : 'Chart data', 'data-testid': 'doc-source', onChange: (e) => setEditSrc({...editSrc, text: e.target.value})}),
+              h('div', {className: 'vxd-src-row'},
+                h('span', null, b.t === 'diagram' ? 'Mermaid flowchart: A[Box] --> B{Choice}, B -- yes --> C(Round)' : 'First row: a blank, then series names. Then a row per label.'),
+                h('button', {type: 'button', className: 'vxa-btn', onClick: () => setEditSrc(null)}, 'Cancel'),
+                h('button', {type: 'button', className: 'vxa-btn primary', 'data-testid': 'doc-source-apply', onClick: apply}, 'Apply'))) : null);
+        } else if (b.t === 'pending') {
+          body = h('div', {className: 'vxd-pending', tabIndex: canEdit ? 0 : -1, onKeyDown: atomKey(b), role: 'status', 'data-testid': 'doc-pending'}, h('i', {'aria-hidden': 'true'}, '\u2726'), h('span', {dangerouslySetInnerHTML: {__html: b.html || ''}}), h('em', null, 'Vertex is writing\u2026'));
         } else if (b.t === 'toggle') {
           const open = !closed.current.has(b.id);
           const bodyRef = (el) => { if (el) blockEls.current.set(b.id + ':body', el); else blockEls.current.delete(b.id + ':body'); };
@@ -1101,18 +1276,18 @@ window.__ModuleLoader__.load({
             h(Editable, {...common, html: b.html || '', placeholder: b.t === 'todo' ? 'To do' : 'List'}));
         } else {
           const cls = b.t === 'quote' ? 'vxd-quote' : b.t === 'title' ? 'vxd-titleb' : b.t === 'small' ? 'vxd-small' : /^h/.test(b.t) ? 'vxd-' + b.t : '';
-          const ph = i === 0 && all.length === 1 && b.t === 'p' ? 'Start typing' : b.t === 'title' ? 'Title' : /^h/.test(b.t) ? 'Heading' : b.t === 'small' ? 'Small text' : b.t === 'quote' ? 'Quote' : "Type '/' for blocks";
+          const ph = i === 0 && all.length === 1 && b.t === 'p' ? 'Start typing, or @Vertex to ask' : b.t === 'title' ? 'Title' : /^h/.test(b.t) ? 'Heading' : b.t === 'small' ? 'Small text' : b.t === 'quote' ? 'Quote' : "Type '/' for blocks";
           body = h('div', {style: b.align ? {textAlign: b.align} : null}, h(Editable, {...common, html: b.html || '', className: cls, tag: /^h/.test(b.t) ? b.t : 'div', placeholder: ph, testid: 'doc-block'}));
         }
-        return h('div', {key: b.id, className: 'vxd-b', 'data-block': b.id},
+        return h('div', {key: b.id, className: 'vxd-b' + (b.t === 'p' && askLines.current.has(b.id) ? ' vxd-askline' : ''), 'data-block': b.id},
           canEdit ? h('button', {type: 'button', className: 'vxd-handle', 'aria-label': 'Block menu', title: 'Turn into, move, delete', onMouseDown: (e) => e.preventDefault(), onClick: (e) => { const box = scrollRef.current.getBoundingClientRect(); const r = e.currentTarget.getBoundingClientRect(); setPop({kind: 'block', blockId: b.id, x: r.left - box.left, y: r.bottom - box.top + scrollRef.current.scrollTop + 4}); }}, '\u22ee\u22ee') : null,
           body);
       };
 
       const sel = toolbar && canEdit ? h('div', {className: 'vxd-sel', role: 'toolbar', 'aria-label': 'Format', style: {left: toolbar.x, top: Math.max(4, toolbar.y)}, onMouseDown: (e) => e.preventDefault(), 'data-testid': 'doc-toolbar'},
         h('button', {type: 'button', title: 'Comment', 'aria-label': 'Comment', onClick: startComment}, h(DocIcon, {n: 'comment', size: 15})),
-        h('button', {type: 'button', title: 'Ask the agent about this', 'data-testid': 'doc-sel-ask', onClick: () => openAsk({blockId: toolbar.blockId, quote: toolbar.quote})}, 'Ask'),
-        h('span', {className: 'vxd-sep'}),
+        h('button', {type: 'button', title: 'Edit the selection with Vertex', 'data-testid': 'doc-sel-ask', onClick: () => openAsk({blockId: toolbar.blockId, lastBlockId: toolbar.lastBlockId, partial: toolbar.partial, quote: toolbar.quote})}, '\u2726 Edit with Vertex'),
+        toolbar.multi ? null : h(React.Fragment, null, h('span', {className: 'vxd-sep'}),
         h('button', {type: 'button', title: 'Text style', onClick: (e) => { const box = scrollRef.current.getBoundingClientRect(); const r = e.currentTarget.getBoundingClientRect(); setPop({kind: 'style', blockId: toolbar.blockId, x: r.left - box.left, y: r.bottom - box.top + scrollRef.current.scrollTop + 4}); }}, 'T\u25be'),
         h('button', {type: 'button', title: 'Bold', 'aria-label': 'Bold', onClick: () => fmt('bold')}, h('b', null, 'B')),
         h('button', {type: 'button', title: 'Italic', 'aria-label': 'Italic', onClick: () => fmt('italic')}, h('i', {style: {fontFamily: 'serif'}}, 'I')),
@@ -1125,7 +1300,7 @@ window.__ModuleLoader__.load({
         h('button', {type: 'button', title: 'Bulleted list', onClick: () => turnInto(toolbar.blockId, 'ul')}, '\u2022\u2261'),
         h('button', {type: 'button', title: 'Numbered list', onClick: () => turnInto(toolbar.blockId, 'ol')}, '1\u2261'),
         h('button', {type: 'button', title: 'Align', onClick: () => align(toolbar.blockId)}, '\u2261'),
-        h('button', {type: 'button', title: 'Link', 'aria-label': 'Link', onClick: linkSelection}, h(DocIcon, {n: 'link', size: 15}))) : null;
+        h('button', {type: 'button', title: 'Link', 'aria-label': 'Link', onClick: linkSelection}, h(DocIcon, {n: 'link', size: 15})))) : null;
 
       let popEl = null;
       if (pop && canEdit) {
@@ -1194,12 +1369,44 @@ window.__ModuleLoader__.load({
         c.resolved ? h('div', {className: 'row'}, h('span', null, 'Resolved'), h('button', {type: 'button', className: 'vxa-btn', onClick: () => commentAct({action: 'reopen', comment: c.id})}, 'Reopen'))
           : active === c.id ? h(ReplyBox, {onSend: (text) => commentAct({action: 'reply', comment: c.id, text}), onResolve: () => commentAct({action: 'resolve', comment: c.id}), onDelete: () => { if (window.confirm('Delete this comment thread?')) commentAct({action: 'delete', comment: c.id}); }}) : null);
 
-      const margin = h('div', {className: 'vxd-margin', 'aria-label': 'Comments'},
+      // The comments column takes room only when the open tab has comments (or one is being written).
+      const hasMargin = Boolean(draft) || (state.comments || []).some((c) => (c.blockId ? inTab.has(c.blockId) : tab === 'main'));
+      const margin = h('div', {className: 'vxd-margin' + (hasMargin ? '' : ' vxd-nomargin'), 'aria-label': 'Comments'},
         openComments.map(commentCard),
         draft ? h('div', {className: 'vxd-card on', style: {top: positions.__draft ?? 0, zIndex: 3}, 'data-testid': 'doc-comment-draft'},
           draft.quote ? h('div', {className: 'q'}, 're: ' + draft.quote) : null,
           h(ReplyBox, {first: true, onSend: async (text) => { if (await commentAct({action: 'add', blockId: draft.blockId, quote: draft.quote, text})) setDraft(null); }, onCancel: () => setDraft(null)})) : null,
         (state.comments || []).some((c) => c.resolved) ? h('button', {type: 'button', className: 'vxa-btn', style: {position: 'sticky', top: 0, fontSize: 12, height: 26}, onClick: () => setShowResolved((v) => !v)}, showResolved ? 'Hide resolved' : 'Show resolved') : null);
+
+      // The tabs and the open tab's outline (its headings), at the left as in Claude Docs; a strip of
+      // tabs over the title where the editor is narrow.
+      const heads = shownBlocks.filter((b) => /^h[123]$/.test(b.t) && docPlain(b.html).trim());
+      const goTo = (bidv) => { const el = blockEls.current.get(bidv); if (el) { el.scrollIntoView({behavior: 'smooth', block: 'start'}); setActiveHead(bidv); } };
+      const tabButton = (t, strip) => renaming?.id === t.id && renaming.strip === strip && canEdit
+        ? h('input', {key: 'r' + t.id, className: 'vxd-tabname', autoFocus: true, defaultValue: t.name, 'aria-label': 'Tab name', 'data-testid': 'doc-tab-rename', onFocus: (e) => e.target.select(), onBlur: (e) => renameTab(t.id, e.target.value),
+          onKeyDown: (e) => { if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur(); } if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setRenaming(null); } }})
+        : h('button', {key: 'b' + t.id, type: 'button', className: 'vxd-tab', 'aria-current': t.id === tab ? 'page' : undefined, 'data-testid': strip ? 'doc-tabstrip-tab' : 'doc-tab', title: canEdit ? 'Double-click to rename' : t.name, onClick: () => openTab(t.id), onDoubleClick: canEdit ? () => setRenaming({id: t.id, strip}) : undefined}, t.name);
+      const tabOptions = (t, i) => tabMenu === t.id ? h('div', {className: 'vxd-pop vxd-tabmenu', role: 'menu', 'data-testid': 'doc-tab-menu', onMouseDown: (e) => e.preventDefault()},
+        h('button', {type: 'button', role: 'menuitem', onClick: () => { setTabMenu(null); setRenaming({id: t.id, strip: false}); }}, 'Rename'),
+        i > 1 ? h('button', {type: 'button', role: 'menuitem', onClick: () => moveTab(t.id, -1)}, 'Move up') : null,
+        i > 0 && i < allTabs.length - 1 ? h('button', {type: 'button', role: 'menuitem', onClick: () => moveTab(t.id, 1)}, 'Move down') : null,
+        allTabs.length > 1 ? h('button', {type: 'button', role: 'menuitem', style: {color: '#c0392b'}, 'data-testid': 'doc-tab-delete', onClick: () => deleteTab(t.id)}, 'Delete tab') : null) : null;
+      const sideEl = side ? h('nav', {className: 'vxd-side', 'aria-label': 'Tabs and outline', 'data-testid': 'doc-side'},
+        h('div', {className: 'vxd-side-head'}, h('span', null, 'Tabs'), canEdit ? h('button', {type: 'button', 'aria-label': 'Add a tab', title: 'Add a tab', 'data-testid': 'doc-tab-add', onClick: () => addTab(false)}, '+') : null),
+        allTabs.map((t, i) => h('div', {key: t.id, className: 'vxd-tabrow' + (t.id === tab ? ' on' : '')},
+          h('div', {className: 'vxd-tabline'}, tabButton(t, false),
+            canEdit && renaming?.id !== t.id ? h('button', {type: 'button', className: 'vxd-tabmore', 'aria-label': 'Options for ' + t.name, 'aria-expanded': tabMenu === t.id, onClick: () => setTabMenu((m) => (m === t.id ? null : t.id))}, h(DocIcon, {n: 'more', size: 15})) : null),
+          tabOptions(t, i),
+          t.id === tab && heads.length ? h('div', {className: 'vxd-outline', 'data-testid': 'doc-outline'}, heads.map((x) => h('button', {key: x.id, type: 'button', className: 'l' + x.t[1] + ((heads.some((y) => y.id === activeHead) ? activeHead : heads[0].id) === x.id ? ' on' : ''), onClick: () => goTo(x.id)}, docPlain(x.html).replace(/\n/g, ' ')))) : null))) : null;
+      const strip = allTabs.length > 1 ? h('div', {className: 'vxd-tabstrip', role: 'tablist', 'aria-label': 'Tabs'}, allTabs.map((t) => tabButton(t, true)), canEdit ? h('button', {type: 'button', className: 'vxd-tab', 'aria-label': 'Add a tab', onClick: () => addTab(true)}, '+') : null) : null;
+      const onScrollPage = () => {
+        setToolbar(null);
+        if (!heads.length) return;
+        const top = scrollRef.current?.getBoundingClientRect().top ?? 0;
+        let current = heads[0].id;
+        for (const x of heads) { const el = blockEls.current.get(x.id); if (el && el.getBoundingClientRect().top - top < 90) current = x.id; }
+        if (current !== activeHead) setActiveHead(current);
+      };
 
       const versionsLabel = (v) => (v.author === 'agent' ? 'Vertex' : v.author === 'person' ? 'You' : '') + (v.label ? (v.author ? ' \u00b7 ' : '') + v.label : '');
       return h(ArtifactShell, {onClose, embedded, title: a.title, item: a,
@@ -1207,11 +1414,15 @@ window.__ModuleLoader__.load({
         right: [
           h('span', {key: 'st', className: 'vxd-status vxa-wide', 'aria-live': 'polite'}, waiting && !waiting.commentId ? 'Vertex is editing\u2026' : saving),
           state.sessionId && openChat ? h('button', {key: 'chat', type: 'button', className: 'vxa-btn vxa-wide', title: 'Open the chat that works on this doc', onClick: () => { openChat(state.sessionId); }}, 'Chat') : null,
+          h('button', {key: 'side', type: 'button', className: 'vxa-btn icon vxd-sidebtn', 'aria-pressed': side, 'aria-label': side ? 'Hide tabs and outline' : 'Show tabs and outline', title: side ? 'Hide tabs and outline' : 'Show tabs and outline', 'data-testid': 'doc-side-toggle', onClick: () => setSide((v) => !v)}, h(DocIcon, {n: 'outline'})),
           h('button', {key: 'hist', type: 'button', className: 'vxa-btn', 'aria-expanded': history, title: 'Version history', 'data-testid': 'doc-history', onClick: () => setHistory((v) => !v)}, '\u21ba ' + a.version),
+          h('button', {key: 'dl', type: 'button', className: 'vxa-btn', 'aria-expanded': exporting, 'aria-haspopup': 'menu', title: 'Download or print', 'data-testid': 'doc-download', onClick: () => { setHistory(false); setExporting((v) => !v); }}, 'Download'),
           h('select', {key: 'mode', className: 'vxa-select', value: editing ? 'edit' : 'view', 'aria-label': 'Mode', 'data-testid': 'doc-mode', onChange: (e) => setEditing(e.target.value === 'edit')}, h('option', {value: 'edit'}, '\u270e Editing'), h('option', {value: 'view'}, 'Viewing')),
           h('button', {key: 'share', type: 'button', className: 'vxa-btn', 'aria-expanded': sharing, onClick: () => setSharing((v) => !v)}, 'Share'),
         ]},
         sharing ? h(SharePanel, {item: a, onClose: () => setSharing(false)}) : null,
+        exporting ? h('div', {className: 'vxd-hist vxd-export', role: 'menu', 'aria-label': 'Download', 'data-testid': 'doc-download-menu'},
+          [['docx', 'Word document (.docx)', 'Headings, lists, tables, charts and diagrams'], ['md', 'Markdown (.md)', 'Plain text with formatting marks'], ['print', 'Print or save as PDF', 'Opens the print view in a new tab']].map(([f, label, note]) => h('button', {key: f, type: 'button', role: 'menuitem', 'data-testid': 'doc-download-' + f, onClick: () => download(f)}, h('b', null, label), h('span', null, note)))) : null,
         history ? h('div', {className: 'vxd-hist', role: 'dialog', 'aria-label': 'Version history', 'data-testid': 'doc-history-list'},
           [...a.versions].reverse().map((v) => h('button', {key: v.id, type: 'button', 'aria-current': (preview?.number ?? a.version) === v.number, onClick: () => showVersion(v.number)},
             h('b', null, 'Version ' + v.number + (v.number === a.version ? ' (current)' : '')), h('span', null, [ago(v.createdAt), versionsLabel(v)].filter(Boolean).join(' \u00b7 '))))) : null,
@@ -1222,19 +1433,21 @@ window.__ModuleLoader__.load({
         error ? h('div', {className: 'vxa-ask', role: 'alert', style: {position: 'sticky', top: 8, margin: '8px 12px', zIndex: 8}}, h('p', null, error), h('button', {type: 'button', className: 'vxa-btn', onClick: () => setError('')}, 'Dismiss')) : null,
         // Escape closes the Ask bar or a menu, not the editor around them.
         h('div', {className: 'vxd-stage', ref: stageRef, onKeyDown: (e) => { if (e.key === 'Escape' && (asking || menu || pop)) { e.stopPropagation(); e.nativeEvent.stopPropagation(); if (!asking) { setMenu(null); setPop(null); } } }},
-        h('div', {className: 'vxd-scroll', ref: scrollRef, onScroll: () => setToolbar(null)},
-          h('div', {className: 'vxd-cols'},
-            h('div', {className: 'vxd-page' + (shownDoc.blocks.length === 1 ? ' vxd-only' : '') + (wide ? ' vxd-widep' : ''), ref: pageRef, 'data-testid': 'doc-page'},
+        h('div', {className: 'vxd-scroll', ref: scrollRef, onScroll: onScrollPage},
+          h('div', {className: 'vxd-cols' + (sideEl ? ' vxd-hasside' : '') + (hasMargin ? ' vxd-hasmargin' : '')},
+            sideEl,
+            h('div', {className: 'vxd-page' + (shownBlocks.length === 1 ? ' vxd-only' : '') + (wide ? ' vxd-widep' : ''), ref: pageRef, 'data-testid': 'doc-page'},
+              strip,
               h(Editable, {html: untitled ? '' : escText(a.title), tag: 'h1', plain: true, className: 'vxd-title', editable: canEdit, testid: 'doc-title',
                 onInput: (text) => { if (tipsRef.current) rerender(); clearTimeout(timer.current); titleNext.current = text; timer.current = setTimeout(async () => { const t = titleNext.current.trim(); if (t) { try { const d = await post('/doc/ops', {id, title: t, ops: [...pending.current.values()]}); pending.current.clear(); stampRef.current = d.stamp; setState((s) => ({...s, artifact: d.artifact})); setSaving('Saved'); } catch (e) { setError(e.message); } } }, 700); },
                 onKeyDown: (e) => { if (e.key === 'Enter') { e.preventDefault(); const first = blocks()[0]; if (first) focusBlock(first.id, 'start'); } }}),
               h('div', {className: 'vxd-chips'}, h('span', {className: 'vxd-chip'}, '\ud83d\uddd3 ' + fmtDate(a.createdAt)), h('span', {className: 'vxd-chip'}, author)),
-              shownDoc.blocks.map((b, i, all) => renderBlock(b, i, all))),
+              shownBlocks.map((b, i, all) => renderBlock(b, i, all))),
             margin),
           sel, popEl),
         blank ? h(TipStage, {type: 'doc'}) : null,
         menuEl, dock,
-        asking && canEdit ? h(AskBar, {id, onAsk: askAgent, onClose: () => setAsking(null), busy: agentBusy, placeholder: asking.quote ? 'Ask about "' + asking.quote.slice(0, 40) + (asking.quote.length > 40 ? '\u2026' : '') + '"' : 'Describe a change'}) : null));
+        asking && canEdit ? h(AskBar, {id, onAsk: askAgent, onClose: () => setAsking(null), busy: agentBusy, placeholder: asking.lastBlockId ? 'Edit with Vertex: ' + (asking.quote ? '"' + asking.quote.slice(0, 40) + (asking.quote.length > 40 ? '\u2026' : '') + '"' : 'this block') : 'Describe a change'}) : null));
     }
     function ReplyBox({first = false, onSend, onResolve, onCancel, onDelete}) {
       const [text, setText] = useState('');

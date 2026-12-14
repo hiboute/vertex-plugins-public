@@ -10,7 +10,8 @@
  *   POST /api/artifacts/doc/ask            {id, text, blockId?, quote?, lastBlockId?, mode?}: Ask in the editor's bar, "Edit
  *                                          with Vertex" on a selection (blockId..lastBlockId), mode 'write': @Vertex at an
  *                                          empty line (the agent writes its answer into the doc at blockId)
- *   GET  /api/artifacts/doc/export?id=&format=md|docx|html&version=   a download (html: the page to print or save as PDF)
+ *   GET  /api/artifacts/doc/export?id=&format=md|docx|html&version=&print=1   a download (html: the page to print or save
+ *                                          as PDF; print=1 opens the print dialog)
  *   POST /api/artifacts/doc/export         {id, format: docx, pictures: {blockId: {data, width, height}}}: the same, with
  *                                          charts and diagrams as the editor drew them
  *
@@ -276,7 +277,8 @@ export function createDocs({service, where, optional, home = process.env.DSH_HOM
           return docText(next);
         }, {author: 'person', coalesce: true, label: 'Edited by you'});
         view = out.view;
-        prompt = '[Doc request at a line] ' + (oneLine(input.name, 80) || 'The person') + ' typed a request to you at an empty line of the doc "' + view.title + '" (doc id ' + id + ', block ' + blockId + inTab + '):\n\n' + text
+        const who = oneLine(input.name, 80);
+        prompt = '[Doc request at a line] ' + (who && who !== 'You' ? who : 'The person') + ' typed a request to you at an empty line of the doc "' + view.title + '" (doc id ' + id + ', block ' + blockId + inTab + '):\n\n' + text
           + '\n\nWrite your answer INTO THE DOC at that line: read the doc (doc tool, action read), then action edit with {op: replace, block: ' + blockId + ', markdown: your answer}. The line is a placeholder now and your answer replaces it. A question is answered the same way, in the doc, written for its readers (no "Sure", no restating the request). Do not answer in a comment. In the chat, say in one line what you wrote.';
       } else if (where && typeof input.lastBlockId === 'string' && input.lastBlockId) {
         // Edit with Vertex on a selection: the blocks from the first to the last selected, inclusive.
@@ -294,7 +296,7 @@ export function createDocs({service, where, optional, home = process.env.DSH_HOM
       return {asked: true, sessionId: asked.sessionId, ...(input.mode === 'write' ? {stamp: await stampOf(view)} : {})};
     });
     // Download: Markdown, Word, or the page to print or save as PDF.
-    const exportDoc = async (id, format, version, pictures) => {
+    const exportDoc = async (id, format, version, pictures, print = false) => {
       const out = await store().bytes(String(id ?? ''), Number(version) || undefined);
       if (out.artifact.type !== 'doc') throw bad('This artifact is not a doc.', 409);
       const doc = parseDoc(out.bytes.toString('utf8'));
@@ -303,13 +305,17 @@ export function createDocs({service, where, optional, home = process.env.DSH_HOM
       if (format === 'md' || format === 'markdown') return new Response(docMarkdown(doc, {title}), {headers: headers('text/markdown; charset=utf-8', 'md')});
       if (format === 'docx') return new Response(docDocx(doc, {title, date: out.artifact.createdAt, pictures: pictures && typeof pictures === 'object' ? pictures : {}}), {headers: headers('application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'docx')});
       if (format === 'html' || format === 'pdf') {
-        // The page to print: no script runs in it.
-        return new Response(docPage(doc, {title, date: out.artifact.createdAt}), {headers: {...headers('text/html; charset=utf-8', 'html', false), 'content-security-policy': "sandbox allow-modals; default-src 'none'; img-src https: data:; style-src 'unsafe-inline'", 'referrer-policy': 'no-referrer'}});
+        // The page to print. With print, one script of ours (by its nonce) opens the print dialog; the
+        // doc's own text can carry none (docs.js keeps a small inline subset), and the page has no origin.
+        let page = docPage(doc, {title, date: out.artifact.createdAt});
+        const nonce = print ? randomUUID().replace(/-/g, '') : '';
+        if (print) page = page.replace('</body>', '<script nonce="' + nonce + '">addEventListener("load",function(){setTimeout(function(){print()},250)})</script></body>');
+        return new Response(page, {headers: {...headers('text/html; charset=utf-8', 'html', false), 'content-security-policy': 'sandbox allow-modals' + (print ? ' allow-scripts' : '') + "; default-src 'none'; img-src https: data:; style-src 'unsafe-inline'" + (print ? "; script-src 'nonce-" + nonce + "'" : ''), 'referrer-policy': 'no-referrer'}});
       }
       throw bad('format must be md, docx or html.');
     };
     route('/api/artifacts/doc/export', ['GET', 'POST'], async (request, url) => {
-      if (request.method !== 'POST') return exportDoc(url.searchParams.get('id'), url.searchParams.get('format'), url.searchParams.get('version'));
+      if (request.method !== 'POST') return exportDoc(url.searchParams.get('id'), url.searchParams.get('format'), url.searchParams.get('version'), null, url.searchParams.get('print') === '1');
       const input = await body(request);
       return exportDoc(input.id, input.format, input.version, input.pictures);
     });
