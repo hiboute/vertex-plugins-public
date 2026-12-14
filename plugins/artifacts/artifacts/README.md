@@ -111,3 +111,37 @@ As the Claude app:
 - iPhone, iPad and Mac (ArtifactPins.swift): the iPad/Mac panel's + menu and closable tabs
   (ProjectPanel.swift), the iPhone Threads page menu lists the pins and "Pin an artifact",
   and the viewer has Share link (ArtifactShareView) and Pin to the project.
+
+## Design and design systems (kinds/design.js, design-systems.js)
+
+- A design is a canvas of pages of artboards. An artboard is drawn (vector
+  layers, as before) or live: `{html, responsive, props, pictures}`, real HTML
+  and CSS in a frame sandboxed without `allow-same-origin` (`artboardDoc` puts
+  the design system's CSS, the tweaks, the pictures and a small runtime first in
+  its head). `responsive: true` makes it a page that lays out at any width; a
+  fixed one is its exact size.
+- Tweaks (`props`, up to 24): color and number become `var(--key)`, select and
+  boolean `data-key` on `<html>`, text the content of `[data-prop=key]`. The
+  person changes them in the inspector (`set_props`); the frame gets them by
+  `postMessage`, so a slider does not reload it. Picture slots
+  (`data-picture-slot="name"`) take a picture the person picks or drops
+  (`set_picture`); `a href="#artboard-<name or id>"` links artboards.
+- The agent: `update_frame {html, responsive, props}` and `edit_html {frame,
+  edits}` (each old text found once); `read` gives a live artboard's HTML, tweaks
+  and which slots are filled. The person: Interact (click and type in the
+  artboard), Edit code (`set_html`), Play (one artboard at a time, Fit, Desktop
+  1280, Tablet 834 or Phone 390 for pages, following links), Export HTML and PDF.
+- `GET /api/artifacts/design/print?id=&page=&frame=&version=&auto=0`: one sheet
+  per artboard at its exact size (`@page` per sheet), drawn ones as SVG, live
+  ones in their sandbox; the print dialog saves it as PDF.
+- Live artboards load the design system: `--ds-background|text|primary|
+  secondary|accent|muted|radius|font-heading|font-body`, its `tokens.css` and
+  `components/bundle.css` (`workspace.designSystemCss`).
+- Design systems: the Overview shows `components/Cover/preview.html` (or a
+  cover made from the tokens); Colors lists every text colour on its
+  backgrounds per theme with its contrast ratio (`contrastPairs`: 4.5:1 for
+  text and on-x, 3:1 for primary, link and focus). The tool adds `check {id}`
+  (contrast failures, tokens without usage, components without a preview, the
+  cover, a thin README) and `write {id, path, base64}` for logos and fonts.
+- Skills: `skills/artifact-design` and `skills/artifact-design-system`; both
+  tool descriptions tell the model to load them.

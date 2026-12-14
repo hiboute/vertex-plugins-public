@@ -165,8 +165,19 @@ test('design and design systems in pinned dsh', { timeout: 300_000 }, async (t) 
       assert.equal(look.bg, 'rgb(29, 107, 79)');
       assert.equal(look.ds, '#c2410c', 'the design system is in the artboard');
       assert.equal(look.layout, 'split');
+      // The canvas at the page's size, beside no chat: the frame selected, its Interact and Play chip.
+      await page.locator('[data-testid="artifact-fullscreen"]').click();
+      const row = page.locator('[aria-label="Layers"] .vds-row.fr', { hasText: 'Landing' });
+      await row.click();
+      await row.locator('button[title="Zoom to frame"]').click();
+      await page.locator('[data-testid="design-interact"]').waitFor();
+      await page.getByText('Unable to create default workspace').waitFor({ state: 'hidden', timeout: 8000 }).catch(() => {});
       await page.waitForTimeout(600);
       await shot(page, 'live-canvas-light');
+      await page.emulateMedia({ colorScheme: 'dark' });
+      await page.waitForTimeout(400);
+      await shot(page, 'live-canvas-dark');
+      await page.emulateMedia({ colorScheme: 'light' });
       // Select the page (its frame lets the pointer through to the canvas) and change a tweak.
       await page.locator('[data-testid="design-zoom"]').click();
       await page.locator('[data-testid="design-zoom-fit"]').click();
