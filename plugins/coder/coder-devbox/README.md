@@ -47,6 +47,12 @@ is in Coder; the next session started there uses the new one. The choice is kept
 in `$DSH_HOME/coder-devbox/devbox.json` (`GET /api/coder-devbox/templates`,
 `POST /api/coder-devbox/devbox-template`).
 
+The same list offers the person's existing Coder workspaces whose template takes
+the key: picking one (`{workspace}`) makes it the dev box as it is, with its
+home folder; it gets the plugin's SSH key at its next start (a running one is
+restarted once for it). Picking a template again goes back to that template's
+own dev box.
+
 ## Sandboxed sessions
 
 With the **Sandboxed** switch of the runners plugin (plugins/runners/environments/README.md),
@@ -72,7 +78,11 @@ no repository; another id when the name is taken) of a template the person
 picks among those of their Coder that take a project's context (parameter
 `harness_context`: the templates of `plugins/coder/templates/docker-dev`, under
 whatever names and Docker hosts they were pushed, such as a VPS and a NAS
-one), listed by the name Coder shows, with:
+one), listed by the name Coder shows. Or, instead, one of the person's existing
+workspaces of such a template, not another project's (**Or use one of your
+existing workspaces**, action `adopt`): Coder is not changed; the project's
+context goes in at its next start or apply. **Unlink from this project**
+(action `forget`) leaves any workspace as it is in Coder. A new one is made with:
 
 - the project's GitHub remote as `repo_url` (over https, without credentials),
   or for a project that is a folder of its own, the repository linked to it

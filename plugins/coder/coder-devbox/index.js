@@ -157,13 +157,13 @@ export async function makeSandbox ({ url, token, key, repos = [], home, keygen, 
 }
 
 /** Asks the Coder side for the dev box of this dsh's person. */
-export async function askDevbox ({ url, token, publicKey, template, fetch: fetchImpl = globalThis.fetch, waitMs = WAIT_MS }) {
+export async function askDevbox ({ url, token, publicKey, template, workspace, fetch: fetchImpl = globalThis.fetch, waitMs = WAIT_MS }) {
   let res
   try {
     res = await fetchImpl(`${url}/devbox`, {
       method: 'POST',
       headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json', accept: 'application/json' },
-      body: JSON.stringify({ publicKey, ...(template ? { template } : {}) }),
+      body: JSON.stringify({ publicKey, ...(template ? { template } : {}), ...(workspace ? { workspace } : {}) }),
       signal: AbortSignal.timeout(waitMs)
     })
   } catch (error) {
@@ -202,39 +202,50 @@ export const DEVBOX_TEMPLATE_PATH = '/api/coder-devbox/devbox-template'
 /** Where the person's choice of dev box template is kept: beside the project card's projects.json. */
 export const choiceFile = (env = process.env) => join(env.DSH_HOME || join(homeOf(env), '.dsh'), 'coder-devbox', 'devbox.json')
 
-/** The dev box's template: the person's choice, else harness-devbox. */
-export async function readDevboxTemplate (env = process.env) {
+const WORKSPACE_NAME = /^[a-z0-9](?:[a-z0-9-]{0,30}[a-z0-9])?$/
+
+/** The dev box the person chose: {template, workspace} (workspace: one of theirs, else null for the template's own); harness-devbox by default. */
+export async function readDevboxChoice (env = process.env) {
   try {
-    const { template } = JSON.parse(await readFile(choiceFile(env), 'utf8'))
-    return typeof template === 'string' && TEMPLATE_NAME.test(template) ? template : TEMPLATE
-  } catch { return TEMPLATE }
+    const { template, workspace } = JSON.parse(await readFile(choiceFile(env), 'utf8'))
+    if (typeof template !== 'string' || !TEMPLATE_NAME.test(template)) return { template: TEMPLATE, workspace: null }
+    return { template, workspace: typeof workspace === 'string' && WORKSPACE_NAME.test(workspace) ? workspace : null }
+  } catch { return { template: TEMPLATE, workspace: null } }
 }
 
-export async function writeDevboxTemplate (template, env = process.env) {
+/** The dev box's template: the person's choice, else harness-devbox. */
+export async function readDevboxTemplate (env = process.env) {
+  return (await readDevboxChoice(env)).template
+}
+
+export async function writeDevboxTemplate (template, env = process.env, workspace = null) {
   const file = choiceFile(env)
   await mkdir(join(file, '..'), { recursive: true, mode: 0o700 })
   const tmp = `${file}.${process.pid}.tmp`
-  await writeFile(tmp, JSON.stringify({ template, updatedAt: new Date().toISOString() }, null, 2), { mode: 0o600 })
+  await writeFile(tmp, JSON.stringify({ template, ...(workspace ? { workspace } : {}), updatedAt: new Date().toISOString() }, null, 2), { mode: 0o600 })
   await rename(tmp, file)
 }
 
 /**
- * The two routes of the choice: GET answers the templates that can be a dev box and the chosen one;
- * POST {template} keeps one of them ('' goes back to harness-devbox). The next session start uses it.
+ * The two routes of the choice: GET answers the templates that can be a dev box, the person's
+ * workspaces of them, and the chosen one; POST {template} keeps a template ('' goes back to
+ * harness-devbox), POST {workspace} one of those workspaces. The next session start uses it.
  */
-export function registerTemplateRoutes (ctx, { list, env = process.env }) {
+export function registerTemplateRoutes (ctx, { list, workspaces: listWorkspaces = async () => [], env = process.env }) {
   const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } })
   const devboxes = async () => (await list()).filter((t) => t.devbox).map(({ name, displayName, description, icon }) => ({ name, displayName, description, icon }))
+  const boxes = async () => (await listWorkspaces()).filter((w) => w.devbox).map(({ name, template, templateDisplayName, status }) => ({ name, template, templateDisplayName, status }))
   ctx.connection.fetch.register({
     path: TEMPLATES_PATH,
     methods: ['GET'],
     requestBody: 'buffered',
     fetch: async () => {
-      const template = await readDevboxTemplate(env)
+      const { template, workspace } = await readDevboxChoice(env)
       try {
-        return json({ template, default: TEMPLATE, templates: await devboxes() })
+        const [templates, workspaces] = await Promise.all([devboxes(), boxes().catch(() => [])])
+        return json({ template, workspace, default: TEMPLATE, templates, workspaces })
       } catch (error) {
-        return json({ template, default: TEMPLATE, templates: [], error: error?.message ?? String(error) })
+        return json({ template, workspace, default: TEMPLATE, templates: [], workspaces: [], error: error?.message ?? String(error) })
       }
     }
   })
@@ -245,13 +256,21 @@ export function registerTemplateRoutes (ctx, { list, env = process.env }) {
     fetch: async (request) => {
       let input
       try { input = JSON.parse(await request.text()) } catch { return json({ error: 'Send JSON.' }, 400) }
+      if (input?.workspace !== undefined && input?.workspace !== null && input?.workspace !== '') {
+        if (typeof input.workspace !== 'string' || !WORKSPACE_NAME.test(input.workspace)) return json({ error: 'Choose one of your workspaces.' }, 400)
+        let found
+        try { found = (await boxes()).find((w) => w.name === input.workspace) } catch (error) { return json({ error: error?.message ?? String(error) }, 502) }
+        if (!found) return json({ error: `${input.workspace} is not one of your workspaces that can be a dev box.` }, 400)
+        await writeDevboxTemplate(found.template, env, found.name)
+        return json({ template: found.template, workspace: found.name })
+      }
       const wanted = input?.template === '' || input?.template === null ? TEMPLATE : input?.template
       if (typeof wanted !== 'string' || !TEMPLATE_NAME.test(wanted)) return json({ error: 'Choose a template.' }, 400)
       let offered
       try { offered = await devboxes() } catch (error) { return json({ error: error?.message ?? String(error) }, 502) }
       if (!offered.some((t) => t.name === wanted)) return json({ error: `The ${wanted} template cannot be a dev box on your Coder.` }, 400)
       await writeDevboxTemplate(wanted, env)
-      return json({ template: wanted })
+      return json({ template: wanted, workspace: null })
     }
   })
 }
@@ -294,7 +313,8 @@ export function apply (ctx, config = {}, { env = process.env, fetch: doorFetch, 
       : () => {}
     const unprepare = coder.prepare(async () => {
       const key = await ensureKey({ home, keygen })
-      const box = await askDevbox({ url, token, publicKey: key.publicKey, template: await readDevboxTemplate(env), fetch: fetchImpl })
+      const choice = await readDevboxChoice(env)
+      const box = await askDevbox({ url, token, publicKey: key.publicKey, template: choice.template, workspace: choice.workspace, fetch: fetchImpl })
       await writeKnownHosts(home, box.knownHosts)
       return { ssh: { host: box.host, port: box.port, user: box.user, root: box.root, identityFile: key.identityFile } }
     })
@@ -308,7 +328,11 @@ export function apply (ctx, config = {}, { env = process.env, fetch: doorFetch, 
   // The "Coder workspace" card of each project (project.js), where the core has projects.
   // The dev box's template choice (the pane of its environment's dialog, client.js).
   ctx.inject(['connection'], (sub) => {
-    registerTemplateRoutes(sub, { env, list: async () => (await callDoor({ url, token, fetch: fetchImpl, path: '/templates', body: {} })).templates ?? [] })
+    registerTemplateRoutes(sub, {
+      env,
+      list: async () => (await callDoor({ url, token, fetch: fetchImpl, path: '/templates', body: {} })).templates ?? [],
+      workspaces: async () => (await callDoor({ url, token, fetch: fetchImpl, path: '/workspaces', body: {} })).workspaces ?? []
+    })
   })
 
   ctx.inject(['projectKnowledge', 'connection'], (sub) => {

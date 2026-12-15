@@ -93,13 +93,23 @@ function harness ({ projects = {}, remote = 'git@github.com:acme/webshop.git' } 
     state: async (id) => ({ project: id === 'p1' ? project : null }),
     projectContext: async (cwd) => ({ instructions: project.instructions, files: cwd === root ? [{ title: 'map', filename: 'map.md', text: 'm' }] : [] })
   }
-  const coder = { workspaces: new Map(), calls: [] }
+  const coder = { workspaces: new Map(), calls: [], existing: [
+    { name: 'my-api', template: 'nas-python', templateDisplayName: 'Python on the NAS', status: 'running', project: true, devbox: false },
+    { name: 'devbox', template: 'harness-devbox', templateDisplayName: 'harness-devbox', status: 'running', project: false, devbox: true }
+  ] }
   const fetch = async (url, init) => {
     const body = JSON.parse(init.body)
     const p = new URL(url).pathname.replace('/coder', '')
     coder.calls.push([p, body])
     assert.equal(init.headers.authorization, 'Bearer door-key')
     if (p === '/templates') return Response.json({ templates: TEMPLATES })
+    if (p === '/workspaces') return Response.json({ workspaces: coder.existing })
+    if (p === '/project/act' && body.action === 'adopt') {
+      if (!coder.existing.some((w) => w.name === body.name && w.project)) return Response.json({ error: `The ${body.name} workspace cannot hold a project.` }, { status: 400 })
+      const w = { exists: true, name: body.name, state: 'ready', contextSent: '', busy: null }
+      coder.workspaces.set(body.name, w)
+      return Response.json(w)
+    }
     if (p === '/project/state') return Response.json(coder.workspaces.get(body.name) ?? { exists: false, busy: null, lastError: null })
     if (p === '/project/act' && body.action === 'create') {
       if (coder.workspaces.has(body.name) || projects.taken?.includes(body.name)) return Response.json({ error: `You already have a workspace named ${body.name}.` }, { status: 409 })
@@ -203,4 +213,28 @@ test('routes: GET state and POST act, refusals as JSON', async () => {
   const missing = await routes['/api/coder-workspace/state'].fetch(new Request('http://dsh/api/coder-workspace/state?projectId=x'))
   assert.equal(missing.status, 404)
   assert.deepEqual(await missing.json(), { error: 'Project not found.' })
+})
+
+test('card: an existing workspace of the person\'s is offered, adopted, then unlinked without touching Coder', async () => {
+  const { card, coder, home } = harness()
+  const first = await card.state('p1')
+  // Only those of a project template, and not another project's.
+  assert.deepEqual(first.workspaces.map((w) => w.name), ['my-api'])
+  assert.equal(first.adopted, false)
+  await assert.rejects(card.act({ projectId: 'p1', action: 'adopt', workspace: 'Bad Name' }), /Choose one of your workspaces/)
+  await assert.rejects(card.act({ projectId: 'p1', action: 'adopt', workspace: 'devbox' }), /cannot hold a project/)
+  const adopted = await card.act({ projectId: 'p1', action: 'adopt', workspace: 'my-api' })
+  assert.equal(adopted.workspace.name, 'my-api')
+  assert.equal(adopted.adopted, true)
+  assert.deepEqual(adopted.workspaces, [])
+  const saved = JSON.parse(fs.readFileSync(path.join(home, '.dsh', 'coder-devbox', 'projects.json'), 'utf8'))
+  assert.equal(saved.projects.p1.adopted, true)
+  await assert.rejects(card.act({ projectId: 'p1', action: 'adopt', workspace: 'my-api' }), /has a workspace already/)
+  const before = coder.calls.length
+  const forgotten = await card.act({ projectId: 'p1', action: 'forget' })
+  assert.equal(forgotten.workspace.exists, false)
+  assert.ok(forgotten.defaults)
+  // Forget asked nothing of Coder: the workspace is still there, and offered again.
+  assert.ok(!coder.calls.slice(before).some(([p]) => p === '/project/act'))
+  assert.deepEqual(forgotten.workspaces.map((w) => w.name), ['my-api'])
 })

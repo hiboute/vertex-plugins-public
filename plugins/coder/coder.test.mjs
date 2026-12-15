@@ -348,3 +348,19 @@ test('progressOf: the queue, the build log line, the agent, the startup script, 
   const refusing = { get: async () => { throw new Error('403') } }
   assert.deepEqual(await progressOf(refusing, ws({ status: 'starting', job: { status: 'running' } })), { step: 'Building the workspace', detail: null })
 })
+
+test('the backend: the dev box can be an existing workspace of the person\'s, by name; it is given the key, never made', async () => {
+  const coder = fakeCoder({ workspaces: [{ id: 'w5', name: 'my-node', owner_name: 'ada', template_id: 't2', template_name: 'docker-node', latest_build: { id: 'b0', status: 'stopped' } }], metadata: `[coder-ada-my-node]:2222 ${HOSTKEY}` })
+  const ask = askOf(backendOf(coder, { ensure: (api, user, key, options) => ensureDevbox(api, user, key, { ...options, ...quick }) }))
+  const box = await ask('/devbox', { publicKey: KEY, template: 'docker-node', workspace: 'my-node' })
+  assert.equal(box.status, 200)
+  assert.equal(box.body.host, 'coder-ada-my-node')
+  assert.equal(box.body.workspace, 'ada/my-node')
+  assert.ok(!coder.seen.some((s) => s.startsWith('POST /api/v2/users/ada/workspaces')))
+  // Started with the key.
+  assert.match(coder.seen.find((s) => s.startsWith('POST /api/v2/workspaces/w5/builds')), /"transition":"start".*harness_ssh_key/)
+  assert.equal((await ask('/devbox', { publicKey: KEY, template: 'docker-node', workspace: 'My Node' })).status, 400)
+  // The list says which of them can be a dev box.
+  const listed = await ask('/workspaces', {})
+  assert.deepEqual(listed.body.workspaces.map((w) => [w.name, w.devbox, w.project]), [['my-node', true, true]])
+})

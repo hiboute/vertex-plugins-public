@@ -13,10 +13,14 @@ window.__ModuleLoader__.load({
     // The name Coder shows for a template of the list the card or the dev box pane got, else its name.
     const templateName = (list, name) => ((list || []).find((t) => t.name === name) || {}).displayName || name;
     /** A select of Coder templates by the name Coder shows, with the chosen one's description under it. */
+    const SELECT = {font: 'inherit', fontSize: 13, padding: '7px 8px', borderRadius: 8, border: '1px solid var(--dsw-alias-border-l2,#d1d5db)', background: 'var(--dsw-alias-bg-base,#fff)', color: 'inherit'};
+    const statusWord = (s) => ({running: 'running', stopped: 'stopped', starting: 'starting', stopping: 'stopping', failed: 'failed'})[s] || s || '';
+    /** One of the person's workspaces as an option line: name, template, state. */
+    const workspaceLine = (w) => w.name + ' (' + [w.templateDisplayName || w.template, statusWord(w.status)].filter(Boolean).join(', ') + ')';
     function TemplateSelect({id, list, value, onChange, disabled}) {
       const chosen = (list || []).find((t) => t.name === value);
       return h('div', {style: {display: 'grid', gap: 4}},
-        h('select', {id, value: chosen ? value : '', disabled, onChange: (e) => onChange(e.target.value), 'data-testid': id, style: {font: 'inherit', fontSize: 13, padding: '7px 8px', borderRadius: 8, border: '1px solid var(--dsw-alias-border-l2,#d1d5db)', background: 'var(--dsw-alias-bg-base,#fff)', color: 'inherit'}},
+        h('select', {id, value: chosen ? value : '', disabled, onChange: (e) => onChange(e.target.value), 'data-testid': id, style: SELECT},
           chosen ? null : h('option', {value: ''}, 'Choose a template'),
           (list || []).map((t) => h('option', {key: t.name, value: t.name}, t.displayName))),
         chosen && chosen.description ? h('small', {style: {fontSize: 11.5, color: 'var(--dsw-alias-label-secondary,#6b7280)', lineHeight: 1.4}}, chosen.description) : null);
@@ -131,6 +135,20 @@ window.__ModuleLoader__.load({
                   h('a', {href: 'https://github.com/settings/installations', target: '_blank', rel: 'noopener'}, 'Give the app access on GitHub'), '.') : null)) : null);
     }
 
+    /** Use one of the person's existing workspaces (of a project template) for this project instead. */
+    function AdoptForm({data, busy, onAdopt}) {
+      const list = data.workspaces || [];
+      const [name, setName] = useState('');
+      if (!list.length) return null;
+      return h('div', {style: {marginTop: 12, paddingTop: 10, borderTop: '1px solid var(--dsw-alias-border-l2,#e5e7eb)', display: 'grid', gridTemplateColumns: 'minmax(0,1fr)', gap: 6, minWidth: 0}},
+        h('label', {htmlFor: 'vcw-adopt', style: {fontSize: 12, color: 'var(--dsw-alias-label-secondary,#6b7280)'}}, 'Or use one of your existing workspaces'),
+        h('div', {style: {display: 'grid', gridTemplateColumns: 'minmax(0,1fr) auto', gap: 8, minWidth: 0}},
+          h('select', {id: 'vcw-adopt', 'data-testid': 'vcw-adopt', value: name, disabled: busy, onChange: (e) => setName(e.target.value), style: {...SELECT, width: '100%', minWidth: 0}},
+            h('option', {value: ''}, 'Choose a workspace'),
+            list.map((w) => h('option', {key: w.name, value: w.name}, workspaceLine(w)))),
+          h('button', {className: 'vpj-btn', disabled: busy || !name, onClick: () => onAdopt(name)}, busy ? 'Linking\u2026' : 'Use')),
+        h('small', {style: {fontSize: 11.5, color: 'var(--dsw-alias-label-secondary,#6b7280)', lineHeight: 1.4}}, 'It stays as it is in Coder: the project\u2019s instructions and files go in at its next start. Unlinking it later leaves it in Coder.'));
+    }
     function CreateForm({data, busy, onCreate}) {
       const d = data.defaults;
       const [open, setOpen] = useState(false);
@@ -198,6 +216,7 @@ window.__ModuleLoader__.load({
       if (!w?.exists) {
         return h('section', {className: 'vpj-pane', 'aria-label': 'Coder workspace'}, h('style', null, CSS), head(null),
           h(CreateForm, {data, busy: acting === 'create', onCreate: (choices) => act({action: 'create', choices})}),
+          h(AdoptForm, {data, busy: acting === 'adopt', onAdopt: (workspace) => act({action: 'adopt', workspace})}),
           err ? h('div', {className: 'vcw-err', role: 'alert'}, err) : null);
       }
       const dot = w.state === 'ready' ? 'ok' : moving || w.state === 'starting' ? 'busy' : ['failed', 'scripts_failed'].includes(w.state) ? 'bad' : '';
@@ -212,6 +231,7 @@ window.__ModuleLoader__.load({
             w.links?.workspace ? h('button', {role: 'menuitem', onClick: () => { setMenu(false); window.open(w.links.workspace, '_blank', 'noopener'); }}, 'Open in Coder (logs, settings)') : null,
             w.status === 'running' ? h('button', {role: 'menuitem', disabled: Boolean(w.busy), onClick: () => void act({action: 'stop'})}, 'Stop') : h('button', {role: 'menuitem', disabled: Boolean(w.busy), onClick: () => void act({action: 'start'})}, 'Start'),
             h('button', {role: 'menuitem', disabled: Boolean(w.busy), onClick: () => void act({action: 'apply'})}, 'Restart with the current instructions'),
+            h('button', {role: 'menuitem', disabled: Boolean(w.busy), onClick: () => void act({action: 'forget'})}, 'Unlink from this project (keep it in Coder)'),
             h('button', {role: 'menuitem', className: 'vpj-danger', disabled: Boolean(w.busy), onClick: () => { if (window.confirm('Delete the workspace ' + w.name + '? Its home folder, with any work not pushed, is deleted too.')) void act({action: 'delete'}); }}, 'Delete workspace')) : null)),
         h('div', {className: 'vcw-line'}, h('span', {className: 'vcw-dot ' + dot}), h('b', null, busyLabel || label), h('span', {className: 'vpj-meta'}, [w.name, w.stack, w.stopsAt ? 'stops at ' + timeOf(w.stopsAt) : null].filter(Boolean).join(' \u00b7 '))),
         showSteps ? h(Steps, {w}) : null,
@@ -340,24 +360,37 @@ window.__ModuleLoader__.load({
         return () => { off = true; };
       }, []);
       if (data === null) return null;
-      const pick = async (template) => {
+      // One select: a new dev box of a template (t:<name>) or one of the person's workspaces (w:<name>).
+      const pick = async (value) => {
+        const [kind, name] = [value.slice(0, 2), value.slice(2)];
         setBusy(true); setNote('');
         try {
-          const response = await fetch(DEVBOX_TEMPLATE, {method: 'POST', credentials: 'same-origin', headers: {'content-type': 'application/json', 'x-harness': '1'}, body: JSON.stringify({template})});
+          const response = await fetch(DEVBOX_TEMPLATE, {method: 'POST', credentials: 'same-origin', headers: {'content-type': 'application/json', 'x-harness': '1'}, body: JSON.stringify(kind === 'w:' ? {workspace: name} : {template: name})});
           const d = await response.json().catch(() => null);
           if (!response.ok) throw new Error((d && d.error) || 'Request failed (' + response.status + ').');
-          setData((x) => ({...x, template: d.template}));
-          setNote('Saved. The next session started here uses a ' + templateName(data.templates, d.template) + ' workspace.');
+          setData((x) => ({...x, template: d.template, workspace: d.workspace || null}));
+          setNote(d.workspace
+            ? 'Saved. The next session started here uses your workspace ' + d.workspace + '.'
+            : 'Saved. The next session started here uses a ' + templateName(data.templates, d.template) + ' workspace.');
         } catch (e) { setNote(e.message); } finally { setBusy(false); }
       };
       const list = data ? data.templates || [] : [];
+      const mine = data ? data.workspaces || [] : [];
+      const value = data && data.workspace && mine.some((w) => w.name === data.workspace) ? 'w:' + data.workspace
+        : data && list.some((t) => t.name === data.template) ? 't:' + data.template : '';
+      const chosen = value.startsWith('t:') ? list.find((t) => 't:' + t.name === value) : null;
+      const small = (text) => h('small', {style: {fontSize: 11.5, color: 'var(--dsw-alias-label-secondary,#6b7280)', lineHeight: 1.4}}, text);
       return h('div', {className: 'vcw-form', style: {marginTop: 0}, 'data-coder-devbox-template': ''},
         h('style', null, CSS),
-        h('label', {htmlFor: 'vcw-devbox-template', style: {fontSize: 12, color: 'var(--dsw-alias-label-secondary,#6b7280)'}}, 'Coder template'),
+        h('label', {htmlFor: 'vcw-devbox-template', style: {fontSize: 12, color: 'var(--dsw-alias-label-secondary,#6b7280)'}}, 'Dev box'),
         data === undefined ? h('div', {className: 'vcw-note', style: {padding: 0}}, 'Loading the templates of your Coder\u2026')
-          : list.length ? h(TemplateSelect, {id: 'vcw-devbox-template', list, value: data.template, disabled: busy, onChange: (x) => void pick(x)})
+          : list.length || mine.length ? h('select', {id: 'vcw-devbox-template', 'data-testid': 'vcw-devbox-template', value, disabled: busy, onChange: (e) => { if (e.target.value) void pick(e.target.value); }, style: SELECT},
+            value ? null : h('option', {value: ''}, 'Choose a template or a workspace'),
+            list.length ? h('optgroup', {label: 'A dev box made from a template'}, list.map((t) => h('option', {key: t.name, value: 't:' + t.name}, t.displayName))) : null,
+            mine.length ? h('optgroup', {label: 'One of your workspaces'}, mine.map((w) => h('option', {key: w.name, value: 'w:' + w.name}, workspaceLine(w)))) : null)
             : h('div', {className: 'vcw-err', role: 'alert', style: {marginTop: 0}}, data.error || 'Your Coder has no template that can be a dev box.'),
-        list.length ? h('small', {style: {fontSize: 11.5, color: 'var(--dsw-alias-label-secondary,#6b7280)', lineHeight: 1.4}}, 'Each template has its own dev box workspace, kept when you switch. Only templates that take this plugin\u2019s SSH key are listed: harness-devbox, and the language templates pushed with harness_network.') : null,
+        chosen && chosen.description ? small(chosen.description) : null,
+        list.length || mine.length ? small('A template gets its own dev box workspace, kept when you switch. One of your workspaces is used as it is; it gets this plugin\u2019s SSH key at its next start. Only templates that take that key are listed: harness-devbox, and the language templates pushed with harness_network.') : null,
         note ? h('div', {className: 'vcw-note', role: 'status', style: {padding: 0}}, note) : null);
     }
 

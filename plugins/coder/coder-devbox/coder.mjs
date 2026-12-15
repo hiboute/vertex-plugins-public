@@ -253,6 +253,23 @@ export async function listTemplates (api) {
   return out.sort((a, b) => a.displayName.localeCompare(b.displayName))
 }
 
+/**
+ * The person's own workspaces (not deleted), with what their template can be (from `templates`,
+ * listTemplates' answer): {name, template, templateDisplayName, status, devbox, project}. Sandboxes
+ * are left out. At most 100.
+ */
+export async function listWorkspaces (api, user, templates) {
+  const found = await api.get(`/api/v2/workspaces?q=${encodeURIComponent(`owner:${user.username}`)}&limit=100`)
+  const by = new Map((templates ?? []).map((t) => [t.name, t]))
+  return (found?.workspaces ?? [])
+    .filter((w) => w && typeof w.name === 'string' && w.owner_name === user.username && w.latest_build?.status !== 'deleted' && !isSandboxName(w.name))
+    .map((w) => {
+      const t = by.get(w.template_name)
+      return { name: w.name, template: w.template_name, templateDisplayName: w.template_display_name || t?.displayName || w.template_name, status: w.latest_build?.status ?? 'unknown', devbox: Boolean(t?.devbox), project: Boolean(t?.project) }
+    })
+    .sort((a, b) => a.name.localeCompare(b.name))
+}
+
 /** The dev box workspace of a template: `devbox` for harness-devbox, `devbox-<template>` for another. */
 export function devboxName (template = TEMPLATE) {
   return template === TEMPLATE ? WORKSPACE : nameSlug(`${WORKSPACE}-${template}`)

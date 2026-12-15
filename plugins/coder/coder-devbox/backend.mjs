@@ -3,17 +3,19 @@
 // Nothing of it runs in the Vertex server.
 //
 // It answers the same JSON routes the bundle's callers use (index.js, project.js), in process:
-//   POST /devbox         {publicKey, template?}: make, start or rekey the dev box (of that template,
-//                        harness-devbox when none), answer its SSH destination and host key line
+//   POST /devbox         {publicKey, template?, workspace?}: make, start or rekey the dev box (of that
+//                        template, harness-devbox when none; or the person's existing workspace of that
+//                        name), answer its SSH destination and host key line
 //   POST /templates      {}: the templates of this Coder the plugin can use (listTemplates)
+//   POST /workspaces     {}: the person's workspaces, with what each can be (listWorkspaces)
 //   POST /project/state  {name}: the project workspace of that name, as Coder says it
 //   POST /project/act    {action: create|start|stop|apply|delete, name, ...}: create at once;
 //                        the other actions run in the background, followed through /project/state
 //   POST /sandbox/act    {action: create, key, repo?, publicKey} | {action: delete, key}
 //   POST /sandbox/state  {key}: {state: starting|ready|failed|none, step, ssh?, error?}
 // `fetch` serves them as a fetch function, so the callers keep one way to ask.
-import { CoderError, TEMPLATE, TEMPLATE_NAME, coderApi, coderMe, deleteSandbox, ensureDevbox, listSandboxes, listTemplates, sandboxName, sandboxOfKey } from './coder.mjs'
-import { actOnProjectWorkspace, checkName, createProjectWorkspace, projectState } from './workspace.mjs'
+import { CoderError, TEMPLATE, TEMPLATE_NAME, coderApi, coderMe, deleteSandbox, devboxName, ensureDevbox, listSandboxes, listTemplates, listWorkspaces, sandboxName, sandboxOfKey } from './coder.mjs'
+import { actOnProjectWorkspace, adoptProjectWorkspace, checkName, createProjectWorkspace, projectState } from './workspace.mjs'
 
 /** The address the bundle's callers use for this backend; never reaches the network. */
 export const BACKEND_URL = 'http://coder-devbox.invalid'
@@ -29,12 +31,14 @@ export function createBackend ({ url, token, fetch: fetchImpl, log = () => {}, e
     const publicKey = input?.publicKey
     const template = input?.template === undefined || input?.template === null || input?.template === '' ? TEMPLATE : input.template
     if (typeof template !== 'string' || !TEMPLATE_NAME.test(template)) throw new CoderError('Invalid template name.', 400)
+    // An existing workspace of the person's, by name (its template says what it is), or the template's own dev box.
+    const name = input?.workspace ? checkName(input.workspace) : devboxName(template)
     const before = running
-    // A request with the same key and template joins the one under way; another waits, then makes its own.
-    if (before && before.publicKey === publicKey && before.template === template) return before.done
-    const entry = { publicKey, template }
+    // A request with the same key and box joins the one under way; another waits, then makes its own.
+    if (before && before.publicKey === publicKey && before.template === template && before.name === name) return before.done
+    const entry = { publicKey, template, name }
     entry.done = (before ? before.done.catch(() => {}) : Promise.resolve())
-      .then(() => ensure(coder, user, publicKey, { template, log }))
+      .then(() => ensure(coder, user, publicKey, { template, name, log }))
       .finally(() => { if (running === entry) running = null })
     running = entry
     return entry.done
@@ -54,6 +58,10 @@ export function createBackend ({ url, token, fetch: fetchImpl, log = () => {}, e
     projectFailed.delete(name)
     if (input.action === 'create') {
       await createProjectWorkspace(coder, user, input, { log })
+      return projectView(coder, user, name)
+    }
+    if (input.action === 'adopt') {
+      await adoptProjectWorkspace(coder, user, name)
       return projectView(coder, user, name)
     }
     if (!['start', 'stop', 'apply', 'delete'].includes(input.action)) throw new CoderError('The action must be create, start, stop, apply or delete.', 400)
@@ -148,6 +156,7 @@ export function createBackend ({ url, token, fetch: fetchImpl, log = () => {}, e
     if (!input || typeof input !== 'object') throw new CoderError('Send JSON.', 400)
     if (path === '/devbox') return devbox(input)
     if (path === '/templates') return { templates: await templates() }
+    if (path === '/workspaces') { const coder = api(); return { workspaces: await listWorkspaces(coder, await coderMe(coder), await templates()) } }
     if (path === '/project/state' || path === '/project/act') return project(input, path)
     if (path === '/sandbox/state' || path === '/sandbox/act') return sandbox(input, path)
     throw new CoderError('not found', 404)

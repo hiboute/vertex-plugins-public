@@ -138,6 +138,13 @@ export async function projectState (api, user, name, { url, busy = null, lastErr
   return view
 }
 
+/** An existing workspace of the person's, to be a project's: it must be of a template that takes the context. */
+export async function adoptProjectWorkspace (api, user, name) {
+  const workspace = await findWorkspace(api, user, checkName(name))
+  if (!workspace) throw new CoderError(`You have no workspace named ${name}.`, 404)
+  return ours(api, workspace)
+}
+
 /** The template by name, with the names of its active version's parameters. */
 async function templateOf (api, name) {
   if (typeof name !== 'string' || !TEMPLATE_NAME.test(name)) throw new CoderError('Choose a template.', 400)

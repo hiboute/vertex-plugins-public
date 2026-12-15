@@ -4,8 +4,8 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 
 import { BACKEND_URL, createBackend } from './coder-devbox/backend.mjs'
-import { coderApi, listTemplates } from './coder-devbox/coder.mjs'
-import { actOnProjectWorkspace, checkRepoUrl, createProjectWorkspace, projectState, viewOf } from './coder-devbox/workspace.mjs'
+import { coderApi, listTemplates, listWorkspaces } from './coder-devbox/coder.mjs'
+import { actOnProjectWorkspace, adoptProjectWorkspace, checkRepoUrl, createProjectWorkspace, projectState, viewOf } from './coder-devbox/workspace.mjs'
 
 const TOKEN = 'x'.repeat(32)
 const PARAMS = ['repo', 'repo_url', 'claude_account', 'preview_port', 'harness_context']
@@ -38,6 +38,7 @@ function fakeCoder ({ workspaces = [], parameters = {}, params = PARAMS, agentLi
       return ws ? json(view(ws)) : json({ message: 'not found' }, 404)
     }
     if (route === 'GET /api/v2/templates') return json(TEMPLATES)
+    if (route === 'GET /api/v2/workspaces') return json({ workspaces: state.workspaces.filter((w) => w.latest_build.status !== 'deleted').map(view) })
     const one = /^GET \/api\/v2\/templates\/([^/]+)$/.exec(route)
     if (one) { const t = TEMPLATES.find((x) => x.id === one[1]); return t ? json(t) : json({ message: 'not found' }, 404) }
     const version = /^GET \/api\/v2\/templateversions\/([^/]+)\/rich-parameters$/.exec(route)
@@ -197,4 +198,37 @@ test('the backend: /project/state and /project/act; actions in the background', 
   assert.equal(made.body.exists, true)
   assert.equal((await ask('/project/act', { action: 'start', name: 'p-gone' })).status, 404)
   assert.equal((await ask('/project/state', { name: '../x' })).status, 400)
+})
+
+test('existing workspaces: listed with what each can be; one of a project template can be adopted, others refused', async () => {
+  const coder = fakeCoder({ workspaces: [
+    running(),
+    running({ id: 'w2', name: 'my-api', template_id: 't3', template_name: 'nas-python', template_display_name: '' }),
+    running({ id: 'w3', name: 'devbox', template_id: 't4', template_name: 'harness-devbox', template_display_name: '' }),
+    running({ id: 'w4', name: 'webshop-0123abcd', template_id: 't4', template_name: 'harness-devbox' })
+  ] })
+  const api = apiOf(coder)
+  const list = await listWorkspaces(api, ada, await listTemplates(api))
+  // The sandbox (webshop-<8 hex>) is left out; the NAS one says its template's name.
+  assert.deepEqual(list.map((w) => [w.name, w.template, w.templateDisplayName, w.project, w.devbox]), [
+    ['devbox', 'harness-devbox', 'harness-devbox', false, true],
+    ['my-api', 'nas-python', 'Python on the NAS', true, false],
+    ['p-webshop', 'docker-node', 'Node.js on the VPS', true, false]
+  ])
+  await adoptProjectWorkspace(api, ada, 'my-api')
+  await assert.rejects(adoptProjectWorkspace(api, ada, 'devbox'), /cannot make a project workspace|harness_context/)
+  await assert.rejects(adoptProjectWorkspace(api, ada, 'nope'), /no workspace named nope/)
+  // Through the backend: /workspaces and the adopt action.
+  const backend = createBackend({ url: 'https://coder.test', token: TOKEN, fetch: coder.fetch })
+  const ask = async (p, body) => {
+    const res = await backend.fetch(`${BACKEND_URL}${p}`, { method: 'POST', body: JSON.stringify(body) })
+    return { status: res.status, body: await res.json() }
+  }
+  assert.deepEqual((await ask('/workspaces', {})).body.workspaces.map((w) => w.name), ['devbox', 'my-api', 'p-webshop'])
+  const adopted = await ask('/project/act', { action: 'adopt', name: 'my-api' })
+  assert.equal(adopted.status, 200)
+  assert.equal(adopted.body.exists, true)
+  assert.equal((await ask('/project/act', { action: 'adopt', name: 'nope' })).status, 404)
+  // Adopting changes nothing in Coder.
+  assert.equal(coder.seen.some((s) => s.startsWith('POST ')), false)
 })
