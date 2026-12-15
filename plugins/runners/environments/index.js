@@ -234,6 +234,8 @@ export function workBranch(title, sessionId) {
 /** What a session can start from in an environment: a folder as it is there, or a Git source. */
 export function modesOf(environment) {
 	// The Coder dev box and sandboxes make a machine per session (nothing persists), Repositories environments are repositories.
+	// A plugin may say otherwise (`managed.modes`): the Coder dev box on one of the person's workspaces is that workspace's folder.
+	if (environment.managed && Array.isArray(environment.managed.modes) && environment.managed.modes.length) return [...environment.managed.modes];
 	if (environment.sandbox || environment.managed || environment.kind === 'repos') return ['git'];
 	return ['folder', 'git'];
 }
@@ -558,6 +560,15 @@ export function apply(ctx, { hub: givenHub, operation: givenOperation } = {}) {
 	// ready each time a session starts in it (`prepare`), before the preflight.
 	const preparers = new Map();
 	const sandboxProviders = new Map();
+	/** Whether a plugin's environment gives each session a workspace of its own (its provider says, else yes). */
+	const ownPerSession = async (env) => {
+		const entry = env?.managed ? sandboxProviders.get(env.managed.by) : null;
+		if (!entry) return false;
+		if (!entry.perSession) return true;
+		try { entry.last = (await entry.perSession()) !== false; } catch { entry.last = true; }
+		return entry.last;
+	};
+	const ownPerSessionNow = (env) => { const entry = env?.managed ? sandboxProviders.get(env.managed.by) : null; return Boolean(entry) && entry.last !== false; };
 	const prepareManaged = async (env) => {
 		const prepare = preparers.get(env.managed.by);
 		if (!prepare) throw new BadRequest(`${env.managed.label ?? env.managed.by} is not running on this server, so this environment cannot start.`);
@@ -584,9 +595,10 @@ export function apply(ctx, { hub: givenHub, operation: givenOperation } = {}) {
 			 * create({key, name, repos, onStep}) -> {ssh, workspace?}, remove({key}); `repos` are the
 			 * session's repositories (owner/name), which the Coder plugin names the workspace after. Answers the undo.
 			 */
-			sandbox({ create, remove }) {
+			sandbox({ create, remove, perSession }) {
 				if (typeof create !== 'function' || typeof remove !== 'function') throw new Error('sandbox needs create and remove functions.');
-				const entry = { create, remove, label: label ?? by };
+				// perSession() -> false: the person chose one machine for every session (prepare), none of their own.
+				const entry = { create, remove, perSession: typeof perSession === 'function' ? perSession : null, last: true, label: label ?? by };
 				sandboxProviders.set(by, entry);
 				return () => { if (sandboxProviders.get(by) === entry) sandboxProviders.delete(by); };
 			},
@@ -595,22 +607,28 @@ export function apply(ctx, { hub: givenHub, operation: givenOperation } = {}) {
 				preparers.set(by, fn);
 				return () => { if (preparers.get(by) === fn) preparers.delete(by); };
 			},
-			async upsert({ key, name, ssh }) {
+			async upsert({ key, name, ssh, modes, stale = false }) {
 				if (typeof key !== 'string' || !key || key.length > 80) throw new BadRequest('upsert: key is required.');
 				const checked = checkSsh(ssh);
+				// What its sessions start from (['folder'], ['git'] or both); none: Git only, as any plugin's machine.
+				const wanted = Array.isArray(modes) ? ['folder', 'git'].filter((m) => modes.includes(m)) : null;
+				const managedOf = (old) => ({ by, key, label: label ?? null, ...(wanted ? (wanted.length ? { modes: wanted } : {}) : (old?.modes ? { modes: old.modes } : {})) });
 				const data = await store.load();
 				const now = new Date().toISOString();
 				const existing = mine(data, key);
 				if (existing) {
 					const nextName = typeof name === 'string' && name.trim() ? name.trim().slice(0, MAX_NAME) : existing.name;
-					if (JSON.stringify(existing.ssh) !== JSON.stringify(checked) || existing.name !== nextName || existing.managed.label !== (label ?? null)) {
-						Object.assign(existing, { ssh: checked, name: nextName, managed: { by, key, label: label ?? null }, updatedAt: now });
+					const nextManaged = managedOf(existing.managed);
+					// `stale`: the plugin's machine changed (another workspace chosen): made ready again at the next command.
+					if (stale) readyAt.delete(existing.id);
+					if (JSON.stringify(existing.ssh) !== JSON.stringify(checked) || existing.name !== nextName || JSON.stringify(existing.managed) !== JSON.stringify(nextManaged)) {
+						Object.assign(existing, { ssh: checked, name: nextName, managed: nextManaged, updatedAt: now });
 						await store.save();
 					}
 					return view(existing);
 				}
 				if (counted(data) >= 100) throw new BadRequest('Too many environments.');
-				const env = { id: randomUUID(), name: (typeof name === 'string' && name.trim() ? name.trim() : key).slice(0, MAX_NAME), kind: 'ssh', folders: [], repos: [], env: '', setup: '', ssh: checked, managed: { by, key, label: label ?? null }, createdAt: now, updatedAt: now };
+				const env = { id: randomUUID(), name: (typeof name === 'string' && name.trim() ? name.trim() : key).slice(0, MAX_NAME), kind: 'ssh', folders: [], repos: [], env: '', setup: '', ssh: checked, managed: managedOf(null), createdAt: now, updatedAt: now };
 				data.environments.push(env);
 				await store.writeEnv(env);
 				await store.save();
@@ -867,7 +885,7 @@ export function apply(ctx, { hub: givenHub, operation: givenOperation } = {}) {
 			if (!optional('vertexRuntime')) throw new BadRequest('The runtime-tools bundle must be enabled before starting a session on another machine.');
 			// `defer` (the web picker): a plugin's environment is made ready by its session's first command, not now.
 			let checked = null;
-			if (env.managed && (body?.defer === true || sandboxProviders.has(env.managed.by))) { /* its own workspace at the first message, or readyForSession */ }
+			if (env.managed && (body?.defer === true || await ownPerSession(env))) { /* its own workspace at the first message, or readyForSession */ }
 			else if (env.managed) checked = await makeReady(env);
 			else {
 				try { checked = await startOperation(runnerOf(env), { action: 'preflight', tools: env.kind === 'ssh' ? ['bash', 'python3'] : ['bash'], timeoutMs: 20_000 }).done; }
@@ -1110,7 +1128,7 @@ export function apply(ctx, { hub: givenHub, operation: givenOperation } = {}) {
 		if (env.sandbox?.git) gitRecord = { repo: env.sandbox.git.repo, branch: env.sandbox.git.branch ?? null, newBranch: env.sandbox.git.newBranch !== false, path: env.sandbox.git.path ?? null, workBranch: env.sandbox.git.workBranch ?? null };
 		if (pick && isRemote(env)) {
 			const work = pick.newBranch ? workBranch(body.title, sessionId) : null;
-			if (env.managed && sandboxProviders.has(env.managed.by)) {
+			if (env.managed && await ownPerSession(env)) {
 				// The Coder dev box: cloned in the session's own workspace when it is made (first message).
 				gitRecord = { repo: pick.repo, branch: pick.branch, newBranch: pick.newBranch, work, path: null, workBranch: null };
 			} else {
@@ -1296,7 +1314,7 @@ export function apply(ctx, { hub: givenHub, operation: givenOperation } = {}) {
 		const env = data.environments.find((e) => e.id === record.envId) ?? record.snapshot ?? null;
 		if (!env) return { kind: 'cloud', name: 'Cloud' };
 		if (env.sandbox) return { kind: 'sandbox', name: 'Sandbox', ...(env.sandbox.via === 'device' || env.kind === 'device' ? { deviceId: env.device?.id ?? null } : {}) };
-		if (env.managed && sandboxProviders.has(env.managed.by)) return { kind: 'sandbox', name: 'Sandbox' };
+		if (env.managed && ownPerSessionNow(env)) return { kind: 'sandbox', name: 'Sandbox' };
 		if (env.kind === 'device') return { kind: 'device', name: env.device.name, deviceId: env.device.id, path: (record.snapshot?.device ?? env.device).root };
 		if (env.kind === 'ssh') return { kind: 'ssh', name: env.name, path: (record.snapshot?.ssh ?? env.ssh).root };
 		return { kind: 'cloud', name: 'Cloud' };
@@ -1683,7 +1701,7 @@ export function apply(ctx, { hub: givenHub, operation: givenOperation } = {}) {
 				return decision;
 			}
 			// The Coder dev box: a workspace of this session's own, fully made before the first answer.
-			if (env.managed && !env.sandbox && !record.inherited && sandboxProviders.has(env.managed.by)) {
+			if (env.managed && !env.sandbox && !record.inherited && await ownPerSession(env)) {
 				await store.save();
 				const own = await ownWorkspace(header.id, env, signal, record.repos ?? []);
 				if (own.error === 'stopped') return decision;

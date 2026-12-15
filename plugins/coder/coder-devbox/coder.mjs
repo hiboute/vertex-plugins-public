@@ -280,7 +280,7 @@ export function devboxName (template = TEMPLATE) {
  * none, started when stopped, rebuilt when its key is another, and waited for until its agent is
  * ready. Answers what the harness's SSH environment needs.
  */
-export async function ensureDevbox (api, user, publicKey, { template: templateName = TEMPLATE, name = devboxName(templateName), wait = sleep, pollMs = 2_000, deadlineMs = 6 * 60_000, now = Date.now, log = () => {}, reach = tcpOpen, sshWaitMs = 60_000, onStep = () => {} } = {}) {
+export async function ensureDevbox (api, user, publicKey, { template: templateName = TEMPLATE, name = devboxName(templateName), existing = false, wait = sleep, pollMs = 2_000, deadlineMs = 6 * 60_000, now = Date.now, log = () => {}, reach = tcpOpen, sshWaitMs = 60_000, onStep = () => {} } = {}) {
   if (typeof publicKey !== 'string' || !PUBLIC_KEY.test(publicKey.trim())) throw new CoderError('publicKey must be one ssh-ed25519 public key line.', 400)
   const key = publicKey.trim()
   if (typeof templateName !== 'string' || !TEMPLATE_NAME.test(templateName)) throw new CoderError('Invalid template name.', 400)
@@ -379,12 +379,26 @@ export async function ensureDevbox (api, user, publicKey, { template: templateNa
   }
   const host = hostOf(workspace)
   const { line } = await readKnownHosts(api, agentOf(workspace).id, host)
-  return { host, port: SSH_PORT, user: 'coder', root: ROOT, knownHosts: line, workspace: `${workspace.owner_name}/${workspace.name}` }
+  // One of the person's own workspaces: sessions open its project folder, the repository it was made with.
+  const root = existing ? folderOf(await api.get(`/api/v2/workspacebuilds/${workspace.latest_build.id}/parameters`)) : ROOT
+  return { host, port: SSH_PORT, user: 'coder', root, knownHosts: line, workspace: `${workspace.owner_name}/${workspace.name}` }
+}
+
+/**
+ * The project folder of a docker-dev workspace, from its build parameters: ~/<repo> for the
+ * repository it clones (repo_url, else repo owner/name), else the home folder.
+ */
+export function folderOf (parameters) {
+  const value = (n) => String((Array.isArray(parameters) ? parameters : []).find((p) => p?.name === n)?.value ?? '').trim()
+  const url = value('repo_url') || (value('repo') && value('repo') !== 'none' ? `https://github.com/${value('repo')}.git` : '')
+  const name = url ? url.replace(/\/+$/, '').split('/').pop().replace(/\.git$/, '') : ''
+  return /^[A-Za-z0-9._-]+$/.test(name) && name !== '.' && name !== '..' ? `/home/coder/${name}` : '/home/coder'
 }
 
 /** Sandboxes of a person that are not deleted, by name. */
 export async function listSandboxes (api, user) {
-  const found = await api.get(`/api/v2/workspaces?q=${encodeURIComponent(`owner:${user.username} template:${TEMPLATE}`)}&limit=100`)
+  // Of any template: a session's own workspace is of the dev box template chosen when it was made.
+  const found = await api.get(`/api/v2/workspaces?q=${encodeURIComponent(`owner:${user.username}`)}&limit=100`)
   return (found?.workspaces ?? []).filter((w) => isSandboxName(w?.name) && status(w) !== 'deleted')
 }
 

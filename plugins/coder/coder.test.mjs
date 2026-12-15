@@ -7,7 +7,7 @@ import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 
 import { BACKEND_URL, createBackend } from './coder-devbox/backend.mjs'
-import { CoderError, coderApi, coderMe, devboxName, ensureDevbox, listTemplates, isSandboxName, readKnownHosts, repoWorkspaceName, sandboxName, sandboxOfKey } from './coder-devbox/coder.mjs'
+import { CoderError, coderApi, coderMe, devboxName, ensureDevbox, folderOf, listTemplates, isSandboxName, readKnownHosts, repoWorkspaceName, sandboxName, sandboxOfKey } from './coder-devbox/coder.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const KEY = `ssh-ed25519 ${'A'.repeat(68)} harness`
@@ -356,6 +356,8 @@ test('the backend: the dev box can be an existing workspace of the person\'s, by
   assert.equal(box.status, 200)
   assert.equal(box.body.host, 'coder-ada-my-node')
   assert.equal(box.body.workspace, 'ada/my-node')
+  // Its own folder, not the dev box's: this stand-in build has no repository, so the home folder.
+  assert.equal(box.body.root, '/home/coder')
   assert.ok(!coder.seen.some((s) => s.startsWith('POST /api/v2/users/ada/workspaces')))
   // Started with the key.
   assert.match(coder.seen.find((s) => s.startsWith('POST /api/v2/workspaces/w5/builds')), /"transition":"start".*harness_ssh_key/)
@@ -363,4 +365,21 @@ test('the backend: the dev box can be an existing workspace of the person\'s, by
   // The list says which of them can be a dev box.
   const listed = await ask('/workspaces', {})
   assert.deepEqual(listed.body.workspaces.map((w) => [w.name, w.devbox, w.project]), [['my-node', true, true]])
+})
+
+test('folderOf: the project folder of a docker-dev workspace, from its parameters', () => {
+  assert.equal(folderOf([{ name: 'repo_url', value: 'https://github.com/acme/classquiz.git' }]), '/home/coder/classquiz')
+  assert.equal(folderOf([{ name: 'repo_url', value: '' }, { name: 'repo', value: 'acme/webshop' }]), '/home/coder/webshop')
+  assert.equal(folderOf([{ name: 'repo', value: 'none' }]), '/home/coder')
+  assert.equal(folderOf([{ name: 'repo_url', value: 'https://x/..' }]), '/home/coder')
+  assert.equal(folderOf(null), '/home/coder')
+})
+
+test('the backend: a sandbox of the chosen dev box template', async () => {
+  const seen = []
+  const ask = askOf(backendOf(fakeCoder(), { ensure: async (api, user, key, options) => { seen.push([options.name, options.template]); return { host: 'h', knownHosts: 'k' } } }))
+  await ask('/sandbox/act', { action: 'create', key: 'k1234567', repo: 'acme/app', publicKey: KEY, template: 'docker-node' })
+  await ask('/sandbox/act', { action: 'create', key: 'k7654321', publicKey: KEY })
+  assert.deepEqual(seen.map(([, t]) => t), ['docker-node', 'harness-devbox'])
+  assert.equal((await ask('/sandbox/act', { action: 'create', key: 'k0000000', publicKey: KEY, template: '../x' })).status, 400)
 })

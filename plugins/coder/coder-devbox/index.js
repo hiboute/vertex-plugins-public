@@ -136,9 +136,9 @@ export function sandboxRepo (repos) {
  * repository; `sbx-<key>` without one) and waits for it: the Coder side builds it in the
  * background, this follows its steps. Answers the SSH destination.
  */
-export async function makeSandbox ({ url, token, key, repos = [], home, keygen, fetch: fetchImpl, onStep = () => {}, wait = (ms) => new Promise((resolve) => { setTimeout(resolve, ms) }), pollMs = SANDBOX_POLL_MS, limitMs = SANDBOX_LIMIT_MS, now = Date.now }) {
+export async function makeSandbox ({ url, token, key, repos = [], template, home, keygen, fetch: fetchImpl, onStep = () => {}, wait = (ms) => new Promise((resolve) => { setTimeout(resolve, ms) }), pollMs = SANDBOX_POLL_MS, limitMs = SANDBOX_LIMIT_MS, now = Date.now }) {
   const pair = await ensureKey({ home, keygen })
-  const create = () => callDoor({ url, token, fetch: fetchImpl, path: '/sandbox/act', body: { action: 'create', key, ...(sandboxRepo(repos) ? { repo: sandboxRepo(repos) } : {}), publicKey: pair.publicKey } })
+  const create = () => callDoor({ url, token, fetch: fetchImpl, path: '/sandbox/act', body: { action: 'create', key, ...(sandboxRepo(repos) ? { repo: sandboxRepo(repos) } : {}), ...(template && template !== TEMPLATE ? { template } : {}), publicKey: pair.publicKey } })
   let state = await create()
   const until = now() + limitMs
   while (state.state !== 'ready') {
@@ -231,7 +231,7 @@ export async function writeDevboxTemplate (template, env = process.env, workspac
  * workspaces of them, and the chosen one; POST {template} keeps a template ('' goes back to
  * harness-devbox), POST {workspace} one of those workspaces. The next session start uses it.
  */
-export function registerTemplateRoutes (ctx, { list, workspaces: listWorkspaces = async () => [], env = process.env }) {
+export function registerTemplateRoutes (ctx, { list, workspaces: listWorkspaces = async () => [], env = process.env, onChange = async () => {} }) {
   const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } })
   const devboxes = async () => (await list()).filter((t) => t.devbox).map(({ name, displayName, description, icon }) => ({ name, displayName, description, icon }))
   const boxes = async () => (await listWorkspaces()).filter((w) => w.devbox).map(({ name, template, templateDisplayName, status }) => ({ name, template, templateDisplayName, status }))
@@ -262,6 +262,7 @@ export function registerTemplateRoutes (ctx, { list, workspaces: listWorkspaces 
         try { found = (await boxes()).find((w) => w.name === input.workspace) } catch (error) { return json({ error: error?.message ?? String(error) }, 502) }
         if (!found) return json({ error: `${input.workspace} is not one of your workspaces that can be a dev box.` }, 400)
         await writeDevboxTemplate(found.template, env, found.name)
+        await onChange()
         return json({ template: found.template, workspace: found.name })
       }
       const wanted = input?.template === '' || input?.template === null ? TEMPLATE : input?.template
@@ -270,6 +271,7 @@ export function registerTemplateRoutes (ctx, { list, workspaces: listWorkspaces 
       try { offered = await devboxes() } catch (error) { return json({ error: error?.message ?? String(error) }, 502) }
       if (!offered.some((t) => t.name === wanted)) return json({ error: `The ${wanted} template cannot be a dev box on your Coder.` }, 400)
       await writeDevboxTemplate(wanted, env)
+      await onChange()
       return json({ template: wanted, workspace: null })
     }
   })
@@ -307,8 +309,11 @@ export function apply (ctx, config = {}, { env = process.env, fetch: doorFetch, 
     // Sandboxed sessions: a workspace of its own per session (where the core has sandboxes).
     const unsandbox = typeof coder.sandbox === 'function'
       ? coder.sandbox({
-        create: ({ key, repos, onStep }) => makeSandbox({ url, token, key, repos, home, keygen, fetch: fetchImpl, onStep }),
-        remove: async ({ key }) => { await callDoor({ url, token, fetch: fetchImpl, path: '/sandbox/act', body: { action: 'delete', key }, timeoutMs: 90_000 }) }
+        // A workspace of the session's own, of the dev box template the person chose.
+        create: async ({ key, repos, onStep }) => makeSandbox({ url, token, key, repos, template: (await readDevboxChoice(env)).template, home, keygen, fetch: fetchImpl, onStep }),
+        remove: async ({ key }) => { await callDoor({ url, token, fetch: fetchImpl, path: '/sandbox/act', body: { action: 'delete', key }, timeoutMs: 90_000 }) },
+        // One of the person's existing workspaces chosen as the dev box: sessions run there (prepare), none of their own.
+        perSession: async () => !(await readDevboxChoice(env)).workspace
       })
       : () => {}
     const unprepare = coder.prepare(async () => {
@@ -318,18 +323,27 @@ export function apply (ctx, config = {}, { env = process.env, fetch: doorFetch, 
       await writeKnownHosts(home, box.knownHosts)
       return { ssh: { host: box.host, port: box.port, user: box.user, root: box.root, identityFile: key.identityFile } }
     })
+    // One of the person's own workspaces: its project folder, as it is (no Git source); else a Git source.
+    const modesNow = async () => (await readDevboxChoice(env)).workspace ? ['folder'] : ['git']
     const [existing] = await coder.list()
     // Until its first start the destination is a placeholder: the first start fills it in.
     const ssh = existing?.ssh ?? { host: 'coder-devbox', port: 2222, user: 'coder', root: ROOT, identityFile: join(home, '.ssh', 'id_vertex_coder') }
-    await coder.upsert({ key: KEY, name: existing ? undefined : ENVIRONMENT_NAME, ssh })
-    return () => { unprepare(); unsandbox() }
+    await coder.upsert({ key: KEY, name: existing ? undefined : ENVIRONMENT_NAME, ssh, modes: await modesNow() })
+    // Another dev box chosen: what sessions start from, and its destination found again at the next command.
+    chosen = async () => {
+      const [now] = await coder.list()
+      if (now) await coder.upsert({ key: KEY, ssh: now.ssh, modes: await modesNow(), stale: true })
+    }
+    return () => { unprepare(); unsandbox(); chosen = async () => {} }
   }
+  let chosen = async () => {}
 
   // The "Coder workspace" card of each project (project.js), where the core has projects.
   // The dev box's template choice (the pane of its environment's dialog, client.js).
   ctx.inject(['connection'], (sub) => {
     registerTemplateRoutes(sub, {
       env,
+      onChange: () => chosen().catch((error) => log?.(`could not apply the dev box choice: ${error?.message ?? error}`)),
       list: async () => (await callDoor({ url, token, fetch: fetchImpl, path: '/templates', body: {} })).templates ?? [],
       workspaces: async () => (await callDoor({ url, token, fetch: fetchImpl, path: '/workspaces', body: {} })).workspaces ?? []
     })

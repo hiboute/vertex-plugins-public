@@ -302,3 +302,26 @@ test('the Coder dev box with git: nothing made at pick, the session\'s own works
 	assert.equal(own.sandbox.git.work, 'vertex/add-search');
 	assert.equal(own.sandbox.git.branch, 'feat/x');
 });
+
+test('the Coder dev box on one of the person\'s workspaces: its folder, no workspace of the session\'s own', async () => {
+	const coder = services.get('vertexEnvironments').manage('coder', { label: 'Coder' });
+	let shared = false;
+	coder.sandbox({ create: async () => { throw new Error('no own workspace expected'); }, remove: async () => {}, perSession: async () => !shared });
+	const before = await coder.upsert({ key: 'devbox', name: 'Coder dev box', ssh: { host: 'coder-devbox', user: 'coder', port: 2222, root: '/home/coder/workspace' } });
+	assert.deepEqual(before.modes, ['git']);
+	shared = true;
+	const devbox = await coder.upsert({ key: 'devbox', ssh: { host: 'coder-ada-classquiz', user: 'coder', port: 2222, root: '/home/coder/classquiz' }, modes: ['folder'], stale: true });
+	assert.deepEqual(devbox.modes, ['folder']);
+	// Kept on a later upsert that does not say.
+	assert.deepEqual((await coder.upsert({ key: 'devbox', ssh: devbox.ssh })).modes, ['folder']);
+	const bound = await call('/api/environments/bind', { sessionId: 'sess-coder-shared', id: devbox.id });
+	assert.equal(bound.status, 200, bound.body.error);
+	const firstStep = hooks.get('agent/pre-step').at(-1);
+	await firstStep({ agent: { session: { header: { id: 'sess-coder-shared', cwd: '/x' } } }, turn: 1, step: 1 }, async () => ({ kind: 'continue', messages: [] })).catch(() => {});
+	const stored = JSON.parse(readFileSync(join(process.env.DSH_HOME, 'environments', 'environments.json'), 'utf8'));
+	assert.equal(stored.environments.some((e) => e.sandbox?.from === devbox.id && stored.sessions['sess-coder-shared']?.envId === e.id), false, 'no workspace of its own');
+	assert.equal(stored.sessions['sess-coder-shared'].envId, devbox.id);
+	// Back to a template: Git only again.
+	shared = false;
+	assert.deepEqual((await coder.upsert({ key: 'devbox', ssh: devbox.ssh, modes: ['git'] })).modes, ['git']);
+});
