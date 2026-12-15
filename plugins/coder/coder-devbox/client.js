@@ -10,8 +10,21 @@ window.__ModuleLoader__.load({
     const {useState, useEffect, useCallback, useRef} = React;
     const BASE = '/api/coder-workspace';
     const CSS = '.vcw-dot{width:8px;height:8px;border-radius:50%;display:inline-block;flex:none;background:#9ca3af}.vcw-dot.ok{background:#16a34a}.vcw-dot.busy{background:#d97706}.vcw-dot.bad{background:#d4483b}.vcw-line{display:flex;align-items:center;gap:8px;font-size:13px;flex-wrap:wrap}.vcw-kv{display:grid;grid-template-columns:96px minmax(0,1fr);gap:6px 10px;font-size:13px;margin:10px 0}.vcw-kv>span:nth-child(odd){color:var(--dsw-alias-label-secondary,#6b7280)}.vcw-kv>span{overflow-wrap:anywhere}.vcw-apps{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}.vcw-apps a{font-size:13px;border:1px solid var(--dsw-alias-border-l2,#e5e7eb);border-radius:8px;padding:6px 10px;text-decoration:none;color:inherit}.vcw-apps a.vcw-main{background:var(--dsw-alias-state-business-primary,#4d6bfe);border-color:var(--dsw-alias-state-business-primary,#4d6bfe);color:#fff;font-weight:500}.vcw-steps{list-style:none;margin:8px 0 0;padding:0;font-size:13px}.vcw-steps li{display:flex;gap:8px;padding:2px 0}.vcw-steps .done{color:#16a34a}.vcw-steps .running{color:var(--dsw-alias-state-business-primary,#4d6bfe)}.vcw-steps .todo{color:var(--dsw-alias-label-secondary,#9ca3af)}.vcw-steps .failed{color:#d4483b}.vcw-bar{height:5px;background:var(--dsw-alias-interactive-bg-active,#eef0f3);border-radius:4px;overflow:hidden;margin-top:8px}.vcw-bar i{display:block;height:100%;background:var(--dsw-alias-state-business-primary,#4d6bfe);transition:width .4s}.vcw-form{display:grid;gap:10px;margin-top:10px}.vcw-form label{display:grid;gap:4px;font-size:12px;color:var(--dsw-alias-label-secondary,#6b7280)}.vcw-form .vcw-check{display:flex;align-items:center;gap:8px;font-size:13px;color:inherit}.vcw-form .vcw-check input{width:auto}.vcw-seg{display:flex;border:1px solid var(--dsw-alias-border-l2,#e5e7eb);border-radius:10px;overflow:hidden}.vcw-seg button{flex:1;border:0!important;border-radius:0!important;padding:7px 4px!important;font-size:12.5px!important}.vcw-seg button[aria-pressed=true]{background:#eef1ff;color:var(--dsw-alias-state-business-primary,#4d6bfe);font-weight:600}.vcw-err{color:#d4483b;font-size:13px;margin-top:8px;overflow-wrap:anywhere}.vcw-icon{display:inline-flex;vertical-align:-2px;margin-right:6px}.vcw-combo{position:relative;display:grid;gap:4px;font-size:12px;color:var(--dsw-alias-label-secondary,#6b7280)}.vcw-combo input{width:100%;box-sizing:border-box}.vcw-pop{position:absolute;z-index:30;left:0;right:0;top:calc(100% + 4px);background:var(--dsw-alias-bg-base,#fff);border:1px solid var(--dsw-alias-border-l2,#e5e7eb);border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.12);max-height:280px;overflow:auto;padding:4px;font-size:13px;color:var(--dsw-alias-label-primary,#111827)}.vcw-opt{display:flex;flex-direction:column;gap:1px;padding:6px 8px;border-radius:7px;cursor:pointer}.vcw-opt[aria-selected=true]{background:var(--dsw-alias-interactive-bg-active,#eef1ff)}.vcw-opt b{font-weight:500;overflow-wrap:anywhere}.vcw-opt small{color:var(--dsw-alias-label-secondary,#6b7280);font-size:11.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.vcw-tag{display:inline-block;margin-left:6px;font-size:10.5px;font-weight:500;padding:0 5px;border-radius:4px;border:1px solid var(--dsw-alias-border-l2,#e5e7eb);color:var(--dsw-alias-label-secondary,#6b7280)}.vcw-note{padding:6px 8px;color:var(--dsw-alias-label-secondary,#6b7280);font-size:12px}.vcw-note a{color:var(--dsw-alias-state-business-primary,#4d6bfe)}';
-    const STACKS = [['docker-node', 'Node'], ['docker-python', 'Python'], ['docker-go', 'Go'], ['docker-universal', 'Universal']];
-    const stackName = (t) => (STACKS.find(([v]) => v === t) || [t, t])[1];
+    // The name Coder shows for a template of the list the card or the dev box pane got, else its name.
+    const templateName = (list, name) => ((list || []).find((t) => t.name === name) || {}).displayName || name;
+    /** A select of Coder templates by the name Coder shows, with the chosen one's description under it. */
+    const SELECT = {font: 'inherit', fontSize: 13, padding: '7px 8px', borderRadius: 8, border: '1px solid var(--dsw-alias-border-l2,#d1d5db)', background: 'var(--dsw-alias-bg-base,#fff)', color: 'inherit'};
+    const statusWord = (s) => ({running: 'running', stopped: 'stopped', starting: 'starting', stopping: 'stopping', failed: 'failed'})[s] || s || '';
+    /** One of the person's workspaces as an option line: name, template, state. */
+    const workspaceLine = (w) => w.name + ' (' + [w.templateDisplayName || w.template, statusWord(w.status)].filter(Boolean).join(', ') + ')';
+    function TemplateSelect({id, list, value, onChange, disabled}) {
+      const chosen = (list || []).find((t) => t.name === value);
+      return h('div', {style: {display: 'grid', gap: 4}},
+        h('select', {id, value: chosen ? value : '', disabled, onChange: (e) => onChange(e.target.value), 'data-testid': id, style: SELECT},
+          chosen ? null : h('option', {value: ''}, 'Choose a template'),
+          (list || []).map((t) => h('option', {key: t.name, value: t.name}, t.displayName))),
+        chosen && chosen.description ? h('small', {style: {fontSize: 11.5, color: 'var(--dsw-alias-label-secondary,#6b7280)', lineHeight: 1.4}}, chosen.description) : null);
+    }
     async function call(path, input) {
       const response = await fetch(BASE + path, {credentials: 'same-origin', cache: 'no-store', ...(input ? {method: 'POST', headers: {'content-type': 'application/json', 'x-harness': '1'}, body: JSON.stringify(input)} : {})});
       let data = null;
@@ -122,25 +135,43 @@ window.__ModuleLoader__.load({
                   h('a', {href: 'https://github.com/settings/installations', target: '_blank', rel: 'noopener'}, 'Give the app access on GitHub'), '.') : null)) : null);
     }
 
+    /** Use one of the person's existing workspaces (of a project template) for this project instead. */
+    function AdoptForm({data, busy, onAdopt}) {
+      const list = data.workspaces || [];
+      const [name, setName] = useState('');
+      if (!list.length) return null;
+      return h('div', {style: {marginTop: 12, paddingTop: 10, borderTop: '1px solid var(--dsw-alias-border-l2,#e5e7eb)', display: 'grid', gridTemplateColumns: 'minmax(0,1fr)', gap: 6, minWidth: 0}},
+        h('label', {htmlFor: 'vcw-adopt', style: {fontSize: 12, color: 'var(--dsw-alias-label-secondary,#6b7280)'}}, 'Or use one of your existing workspaces'),
+        h('div', {style: {display: 'grid', gridTemplateColumns: 'minmax(0,1fr) auto', gap: 8, minWidth: 0}},
+          h('select', {id: 'vcw-adopt', 'data-testid': 'vcw-adopt', value: name, disabled: busy, onChange: (e) => setName(e.target.value), style: {...SELECT, width: '100%', minWidth: 0}},
+            h('option', {value: ''}, 'Choose a workspace'),
+            list.map((w) => h('option', {key: w.name, value: w.name}, workspaceLine(w)))),
+          h('button', {className: 'vpj-btn', disabled: busy || !name, onClick: () => onAdopt(name)}, busy ? 'Linking\u2026' : 'Use')),
+        h('small', {style: {fontSize: 11.5, color: 'var(--dsw-alias-label-secondary,#6b7280)', lineHeight: 1.4}}, 'It stays as it is in Coder: the project\u2019s instructions and files go in at its next start. Unlinking it later leaves it in Coder.'));
+    }
     function CreateForm({data, busy, onCreate}) {
       const d = data.defaults;
       const [open, setOpen] = useState(false);
       const [v, setV] = useState({template: d.template, repoUrl: d.repoUrl, claudeAccount: d.claudeAccount, dotfilesUri: d.dotfilesUri || '', instructions: true, files: true});
       const set = (k, x) => setV((o) => ({...o, [k]: x}));
-      const summary = [repoLabel(v.repoUrl), stackName(v.template), v.claudeAccount === 'own' ? 'Claude Code on your Claude login' : 'Claude Code on the server\'s model', [v.instructions && data.context.instructions ? 'instructions' : null, v.files && data.context.files.length ? data.context.files.length + (data.context.files.length === 1 ? ' file' : ' files') : null, v.dotfilesUri ? 'dotfiles' : null].filter(Boolean).join(', ')].filter(Boolean).join(' \u00b7 ');
+      const offered = (data.templates || []).some((t) => t.name === v.template);
+      const summary = [repoLabel(v.repoUrl), templateName(data.templates, v.template), v.claudeAccount === 'own' ? 'Claude Code on your Claude login' : 'Claude Code on the server\'s model', [v.instructions && data.context.instructions ? 'instructions' : null, v.files && data.context.files.length ? data.context.files.length + (data.context.files.length === 1 ? ' file' : ' files') : null, v.dotfilesUri ? 'dotfiles' : null].filter(Boolean).join(', ')].filter(Boolean).join(' \u00b7 ');
       return h('div', null,
         h('p', null, summary, ' ', h('button', {className: 'vpj-link', style: {padding: 0, color: 'var(--dsw-alias-state-business-primary,#4d6bfe)'}, 'aria-expanded': open, onClick: () => setOpen(!open)}, open ? 'Done' : 'Change')),
         open ? h('div', {className: 'vcw-form'},
           h(RepoField, {label: 'Repository (pick one of yours or type an https or git@ address; empty for an empty workspace)', value: v.repoUrl, onChange: (x) => set('repoUrl', x), placeholder: 'https://github.com/owner/repo.git', toUrl: (n) => 'https://github.com/' + n + '.git', emptyLabel: 'Empty workspace (no repository)'}),
-          h('div', null, h('div', {style: {fontSize: 12, marginBottom: 4, color: 'var(--dsw-alias-label-secondary,#6b7280)'}}, 'Template'),
-            h('div', {className: 'vcw-seg', role: 'group', 'aria-label': 'Template'}, STACKS.map(([value, label]) => h('button', {key: value, type: 'button', 'aria-pressed': v.template === value, onClick: () => set('template', value)}, label)))),
+          h('div', null, h('label', {htmlFor: 'vcw-template', style: {display: 'block', fontSize: 12, marginBottom: 4, color: 'var(--dsw-alias-label-secondary,#6b7280)'}}, 'Template (the templates of your Coder that can hold a project)'),
+            data.templates && data.templates.length
+              ? h(TemplateSelect, {id: 'vcw-template', list: data.templates, value: v.template, onChange: (x) => set('template', x)})
+              : h('div', {className: 'vcw-err', role: 'alert', style: {marginTop: 0}}, data.templatesError || 'Your Coder has no template for a project workspace (one made from plugins/coder/templates/docker-dev).')),
           h('div', null, h('div', {style: {fontSize: 12, marginBottom: 4, color: 'var(--dsw-alias-label-secondary,#6b7280)'}}, 'Claude Code account'),
             h('div', {className: 'vcw-seg', role: 'group', 'aria-label': 'Claude Code account'}, [['spark', 'The server\'s model (LiteLLM)'], ['own', 'My Claude login']].map(([value, label]) => h('button', {key: value, type: 'button', 'aria-pressed': v.claudeAccount === value, onClick: () => set('claudeAccount', value)}, label)))),
           h('label', {className: 'vcw-check'}, h('input', {type: 'checkbox', checked: v.instructions, onChange: (e) => set('instructions', e.target.checked)}), 'Project instructions, as CLAUDE.local.md and AGENTS.md'),
           h('label', {className: 'vcw-check'}, h('input', {type: 'checkbox', checked: v.files, onChange: (e) => set('files', e.target.checked)}), (data.context.files.length || 'No') + ' project files in context, in ~/.harness/project/knowledge'),
           h(RepoField, {label: 'Dotfiles repository (optional)', value: v.dotfilesUri, onChange: (x) => set('dotfilesUri', x), placeholder: 'https://github.com/you/dotfiles', toUrl: (n) => 'https://github.com/' + n, emptyLabel: 'No dotfiles'})) : null,
         h('div', {className: 'vpj-bar', style: {marginTop: 10}},
-          h('button', {className: 'vpj-primary', disabled: busy, onClick: () => onCreate(v), style: {flex: 1}}, busy ? 'Creating\u2026' : 'Create workspace')));
+          h('button', {className: 'vpj-primary', disabled: busy || !offered, onClick: () => onCreate(v), style: {flex: 1}}, busy ? 'Creating\u2026' : 'Create workspace')),
+        !offered && !open ? h('div', {className: 'vcw-err', role: 'alert'}, data.templatesError || 'Choose a template: Change, Template.') : null);
     }
 
     function Steps({w}) {
@@ -185,6 +216,7 @@ window.__ModuleLoader__.load({
       if (!w?.exists) {
         return h('section', {className: 'vpj-pane', 'aria-label': 'Coder workspace'}, h('style', null, CSS), head(null),
           h(CreateForm, {data, busy: acting === 'create', onCreate: (choices) => act({action: 'create', choices})}),
+          h(AdoptForm, {data, busy: acting === 'adopt', onAdopt: (workspace) => act({action: 'adopt', workspace})}),
           err ? h('div', {className: 'vcw-err', role: 'alert'}, err) : null);
       }
       const dot = w.state === 'ready' ? 'ok' : moving || w.state === 'starting' ? 'busy' : ['failed', 'scripts_failed'].includes(w.state) ? 'bad' : '';
@@ -199,6 +231,7 @@ window.__ModuleLoader__.load({
             w.links?.workspace ? h('button', {role: 'menuitem', onClick: () => { setMenu(false); window.open(w.links.workspace, '_blank', 'noopener'); }}, 'Open in Coder (logs, settings)') : null,
             w.status === 'running' ? h('button', {role: 'menuitem', disabled: Boolean(w.busy), onClick: () => void act({action: 'stop'})}, 'Stop') : h('button', {role: 'menuitem', disabled: Boolean(w.busy), onClick: () => void act({action: 'start'})}, 'Start'),
             h('button', {role: 'menuitem', disabled: Boolean(w.busy), onClick: () => void act({action: 'apply'})}, 'Restart with the current instructions'),
+            h('button', {role: 'menuitem', disabled: Boolean(w.busy), onClick: () => void act({action: 'forget'})}, 'Unlink from this project (keep it in Coder)'),
             h('button', {role: 'menuitem', className: 'vpj-danger', disabled: Boolean(w.busy), onClick: () => { if (window.confirm('Delete the workspace ' + w.name + '? Its home folder, with any work not pushed, is deleted too.')) void act({action: 'delete'}); }}, 'Delete workspace')) : null)),
         h('div', {className: 'vcw-line'}, h('span', {className: 'vcw-dot ' + dot}), h('b', null, busyLabel || label), h('span', {className: 'vpj-meta'}, [w.name, w.stack, w.stopsAt ? 'stops at ' + timeOf(w.stopsAt) : null].filter(Boolean).join(' \u00b7 '))),
         showSteps ? h(Steps, {w}) : null,
@@ -309,11 +342,61 @@ window.__ModuleLoader__.load({
             h('button', {type: 'button', disabled: busy, onClick: () => { setChecked(false); void refresh(); }}, 'Check connection'),
             invalid ? h('span', {className: 'vcs-hint'}, 'The address must be like https://coder.example.com, and Max sandboxes a whole number from 1.') : null,
             note ? h('span', {className: 'vcs-hint', role: 'status'}, note) : null),
+          status && status.account ? h('div', {style: {display: 'grid', gap: 6}}, h('span', {className: 'vcs-name'}, 'Dev box'), h(DevboxTemplate)) : null,
           h('p', {className: 'vcs-hint'}, 'Saved in your dsh profile, for you only. The Coder deployment needs the templates of this plugin (Set up Coder, linked in the description).'));
       };
     }
 
+    // The dev box's template: the pane of the Coder dev box's Edit environment dialog (runners'
+    // window.__vxManagedEnvPanes) and of the Settings section. GET lists the templates of the person's
+    // Coder that can be a dev box; a pick is saved at once and used from the next session start.
+    const DEVBOX_TEMPLATES = '/api/coder-devbox/templates';
+    const DEVBOX_TEMPLATE = '/api/coder-devbox/devbox-template';
+    function DevboxTemplate() {
+      const [data, setData] = useState(undefined), [busy, setBusy] = useState(false), [note, setNote] = useState('');
+      useEffect(() => {
+        let off = false;
+        getJson(DEVBOX_TEMPLATES).then((d) => { if (!off) setData(d); }, (e) => { if (!off) setData({error: e.message, templates: []}); });
+        return () => { off = true; };
+      }, []);
+      if (data === null) return null;
+      // One select: a new dev box of a template (t:<name>) or one of the person's workspaces (w:<name>).
+      const pick = async (value) => {
+        const [kind, name] = [value.slice(0, 2), value.slice(2)];
+        setBusy(true); setNote('');
+        try {
+          const response = await fetch(DEVBOX_TEMPLATE, {method: 'POST', credentials: 'same-origin', headers: {'content-type': 'application/json', 'x-harness': '1'}, body: JSON.stringify(kind === 'w:' ? {workspace: name} : {template: name})});
+          const d = await response.json().catch(() => null);
+          if (!response.ok) throw new Error((d && d.error) || 'Request failed (' + response.status + ').');
+          setData((x) => ({...x, template: d.template, workspace: d.workspace || null}));
+          setNote(d.workspace
+            ? 'Saved. The next session started here uses your workspace ' + d.workspace + '.'
+            : 'Saved. The next session started here uses a ' + templateName(data.templates, d.template) + ' workspace.');
+        } catch (e) { setNote(e.message); } finally { setBusy(false); }
+      };
+      const list = data ? data.templates || [] : [];
+      const mine = data ? data.workspaces || [] : [];
+      const value = data && data.workspace && mine.some((w) => w.name === data.workspace) ? 'w:' + data.workspace
+        : data && list.some((t) => t.name === data.template) ? 't:' + data.template : '';
+      const chosen = value.startsWith('t:') ? list.find((t) => 't:' + t.name === value) : null;
+      const small = (text) => h('small', {style: {fontSize: 11.5, color: 'var(--dsw-alias-label-secondary,#6b7280)', lineHeight: 1.4}}, text);
+      return h('div', {className: 'vcw-form', style: {marginTop: 0}, 'data-coder-devbox-template': ''},
+        h('style', null, CSS),
+        h('label', {htmlFor: 'vcw-devbox-template', style: {fontSize: 12, color: 'var(--dsw-alias-label-secondary,#6b7280)'}}, 'Dev box'),
+        data === undefined ? h('div', {className: 'vcw-note', style: {padding: 0}}, 'Loading the templates of your Coder\u2026')
+          : list.length || mine.length ? h('select', {id: 'vcw-devbox-template', 'data-testid': 'vcw-devbox-template', value, disabled: busy, onChange: (e) => { if (e.target.value) void pick(e.target.value); }, style: SELECT},
+            value ? null : h('option', {value: ''}, 'Choose a template or a workspace'),
+            list.length ? h('optgroup', {label: 'A dev box made from a template'}, list.map((t) => h('option', {key: t.name, value: 't:' + t.name}, t.displayName))) : null,
+            mine.length ? h('optgroup', {label: 'One of your workspaces'}, mine.map((w) => h('option', {key: w.name, value: 'w:' + w.name}, workspaceLine(w)))) : null)
+            : h('div', {className: 'vcw-err', role: 'alert', style: {marginTop: 0}}, data.error || 'Your Coder has no template that can be a dev box.'),
+        chosen && chosen.description ? small(chosen.description) : null,
+        list.length || mine.length ? small('A template gets its own dev box workspace, kept when you switch. One of your workspaces is used as it is; it gets this plugin\u2019s SSH key at its next start. Only templates that take that key are listed: harness-devbox, and the language templates pushed with harness_network.') : null,
+        note ? h('div', {className: 'vcw-note', role: 'status', style: {padding: 0}}, note) : null);
+    }
+
     function apply(ctx) {
+      const envPanes = window.__vxManagedEnvPanes || (window.__vxManagedEnvPanes = new Map());
+      envPanes.set('coder', {Component: DevboxTemplate});
       const panes = window.__vxProjectPanes || (window.__vxProjectPanes = new Map());
       panes.set('coder-workspace', {order: 0, Component: CoderWorkspace});
       window.dispatchEvent(new Event('vx-project-panes'));

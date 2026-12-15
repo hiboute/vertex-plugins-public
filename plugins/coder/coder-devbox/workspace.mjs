@@ -1,20 +1,21 @@
-// The Coder workspace of a harness project: one workspace of a language template (docker-node,
-// docker-python, docker-go, docker-universal: plugins/coder/templates/docker-dev), owned by the
-// person, with the project's repository, their dotfiles and the project's context (parameter
-// `harness_context`, which the template unpacks into ~/.harness/project and CLAUDE.local.md).
+// The Coder workspace of a harness project: one workspace of a template that takes the project's
+// context (parameter `harness_context`, which the template unpacks into ~/.harness/project and
+// CLAUDE.local.md): the language templates of plugins/coder/templates/docker-dev, whatever name and
+// Docker host each was pushed with. Owned by the person, with the project's repository and their
+// dotfiles.
 //
 // The bundle calls these with the person's own Coder account (coderMe) and the name it chose for
-// the workspace. Only workspaces of these templates are acted on, and only the
+// the workspace. Only workspaces of such templates are acted on, and only the
 // person's own (looked up under their username).
-import { CoderError, progressOf } from './coder.mjs'
+import { CONTEXT_PARAMETER, CoderError, TEMPLATE_NAME, progressOf } from './coder.mjs'
 
-export const PROJECT_TEMPLATES = ['docker-node', 'docker-python', 'docker-go', 'docker-universal']
-export const CONTEXT_PARAMETER = 'harness_context'
+export { CONTEXT_PARAMETER }
 /** The context goes into one parameter and one environment variable of the agent: kept well under 128 KiB. */
 export const MAX_CONTEXT = 64 * 1024
 const NAME = /^[a-z0-9](?:[a-z0-9-]{0,30}[a-z0-9])?$/
 const SETTLING = new Set(['pending', 'starting', 'stopping', 'canceling', 'deleting'])
-const STACK = { 'docker-node': 'Node', 'docker-python': 'Python', 'docker-go': 'Go', 'docker-universal': 'Universal' }
+/** The name a workspace's template is shown with: the one Coder shows. */
+const templateLabel = (w) => w?.template_display_name || w?.template_name || ''
 
 const sleep = (ms) => new Promise((resolve) => { setTimeout(resolve, ms) })
 const statusOf = (w) => w?.latest_build?.status ?? 'unknown'
@@ -48,8 +49,20 @@ export async function findWorkspace (api, user, name) {
   }
 }
 
-const ours = (workspace) => {
-  if (!PROJECT_TEMPLATES.includes(workspace?.template_name)) throw new CoderError(`The workspace ${workspace?.name} is not of a project template (${PROJECT_TEMPLATES.join(', ')}).`, 409)
+/** Whether a template takes the project context, by template id: kept five minutes (the card looks every few seconds). */
+const contextTemplates = new Map()
+const ours = async (api, workspace) => {
+  const id = workspace?.template_id
+  const kept = contextTemplates.get(id)
+  let takes = kept && Date.now() - kept.at < 5 * 60_000 ? kept.takes : null
+  if (takes === null) {
+    const version = await api.get(`/api/v2/templates/${encodeURIComponent(id)}`).then((t) => t?.active_version_id).catch(() => null)
+    const params = version ? await api.get(`/api/v2/templateversions/${encodeURIComponent(version)}/rich-parameters`).catch(() => null) : null
+    if (!Array.isArray(params)) throw new CoderError(`Coder did not say what the ${templateLabel(workspace)} template takes.`)
+    takes = params.some((p) => p?.name === CONTEXT_PARAMETER)
+    contextTemplates.set(id, { at: Date.now(), takes })
+  }
+  if (!takes) throw new CoderError(`The workspace ${workspace?.name} is not of a project template (one with the ${CONTEXT_PARAMETER} parameter).`, 409)
   return workspace
 }
 
@@ -80,7 +93,7 @@ export function viewOf (workspace, { url, parameters = {}, busy = null, lastErro
   const step = (label, done, active, fail = false) => ({ label, state: fail ? 'failed' : done ? 'done' : active ? 'running' : 'todo' })
   const starting = transition === 'start' && !failed
   const steps = [
-    step(`Workspace ${workspace.name} made (${STACK[workspace.template_name] ?? workspace.template_name})`, true, false),
+    step(`Workspace ${workspace.name} made (${templateLabel(workspace)})`, true, false),
     step('Container started', running, starting && SETTLING.has(status), failed && transition === 'start'),
     step('Agent connected', connected, running && !connected),
     step('Repository, dotfiles and project context set up', ready, connected && !ready && !scriptsFailed, scriptsFailed)
@@ -90,7 +103,7 @@ export function viewOf (workspace, { url, parameters = {}, busy = null, lastErro
     name: workspace.name,
     owner: workspace.owner_name,
     template: workspace.template_name,
-    stack: STACK[workspace.template_name] ?? workspace.template_name,
+    stack: templateLabel(workspace),
     status,
     transition,
     state: failed ? 'failed' : ready ? 'ready' : scriptsFailed ? 'scripts_failed' : running ? 'starting' : SETTLING.has(status) ? (transition === 'stop' ? 'stopping' : transition === 'delete' ? 'deleting' : 'starting') : status === 'stopped' ? 'stopped' : status === 'deleted' ? 'deleted' : status,
@@ -115,7 +128,7 @@ export function viewOf (workspace, { url, parameters = {}, busy = null, lastErro
 
 export async function projectState (api, user, name, { url, busy = null, lastError = null, since = null } = {}) {
   const workspace = await findWorkspace(api, user, checkName(name))
-  if (workspace) ours(workspace)
+  if (workspace) await ours(api, workspace)
   const view = viewOf(workspace, { url, parameters: workspace ? await buildParameters(api, workspace) : {}, busy, lastError })
   // While it moves: what it does now, the last line Coder logged, and since when (for the elapsed time).
   if (view.exists && (busy || ['starting', 'stopping', 'deleting'].includes(view.state))) {
@@ -125,9 +138,16 @@ export async function projectState (api, user, name, { url, busy = null, lastErr
   return view
 }
 
+/** An existing workspace of the person's, to be a project's: it must be of a template that takes the context. */
+export async function adoptProjectWorkspace (api, user, name) {
+  const workspace = await findWorkspace(api, user, checkName(name))
+  if (!workspace) throw new CoderError(`You have no workspace named ${name}.`, 404)
+  return ours(api, workspace)
+}
+
 /** The template by name, with the names of its active version's parameters. */
 async function templateOf (api, name) {
-  if (!PROJECT_TEMPLATES.includes(name)) throw new CoderError(`The template must be one of ${PROJECT_TEMPLATES.join(', ')}.`, 400)
+  if (typeof name !== 'string' || !TEMPLATE_NAME.test(name)) throw new CoderError('Choose a template.', 400)
   const templates = await api.get('/api/v2/templates')
   const template = (Array.isArray(templates) ? templates : []).find((t) => t?.name === name && !t.deprecated)
   if (!template) throw new CoderError(`Coder has no ${name} template.`, 503)
@@ -146,7 +166,7 @@ export async function createProjectWorkspace (api, user, input, { log = () => {}
   const claude = input?.claudeAccount === 'own' ? 'own' : 'spark'
   if (await findWorkspace(api, user, name)) throw new CoderError(`You already have a workspace named ${name}.`, 409)
   const { template, names } = await templateOf(api, input?.template)
-  if (names.size && !names.has(CONTEXT_PARAMETER)) throw new CoderError(`The ${template.name} template has no ${CONTEXT_PARAMETER} parameter yet: push the template again (plugins/coder/templates/docker-dev).`, 503)
+  if (!names.has(CONTEXT_PARAMETER)) throw new CoderError(`The ${template.display_name || template.name} template cannot make a project workspace: it has no ${CONTEXT_PARAMETER} parameter (templates of plugins/coder/templates/docker-dev have it).`, 400)
   log(`create ${user.username}/${name} (${template.name})`)
   return api.post(`/api/v2/users/${encodeURIComponent(user.username)}/workspaces`, {
     template_id: template.id,
@@ -167,7 +187,7 @@ export async function actOnProjectWorkspace (api, user, input, { wait = sleep, p
   if (!['start', 'stop', 'apply', 'delete'].includes(action)) throw new CoderError('The action must be start, stop, apply or delete.', 400)
   let workspace = await findWorkspace(api, user, name)
   if (!workspace) throw new CoderError(`You have no workspace named ${name}.`, 404)
-  ours(workspace)
+  await ours(api, workspace)
   const until = now() + deadlineMs
   const refresh = async () => { workspace = await api.get(`/api/v2/workspaces/${encodeURIComponent(workspace.id)}`) }
   const settle = async () => {

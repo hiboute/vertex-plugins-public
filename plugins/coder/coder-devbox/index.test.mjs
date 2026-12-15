@@ -9,7 +9,7 @@ import test from 'node:test'
 
 import Schema from '@deepseek-ai/schemastery'
 
-import { Config, apply, askDevbox, ensureKey, makeSandbox, sandboxRepo, statusOf, valuesOf, writeKnownHosts } from './index.js'
+import { Config, DEVBOX_TEMPLATE_PATH, TEMPLATES_PATH, apply, askDevbox, choiceFile, ensureKey, makeSandbox, readDevboxChoice, readDevboxTemplate, registerTemplateRoutes, sandboxRepo, statusOf, valuesOf, writeKnownHosts } from './index.js'
 
 const HOSTKEY = `ssh-ed25519 ${'C'.repeat(68)}`
 const hasKeygen = (() => { try { execFileSync('sh', ['-c', 'command -v ssh-keygen'], { stdio: 'ignore' }); return true } catch { return false } })()
@@ -45,6 +45,8 @@ test('askDevbox: the door with its key; its refusal said; a slow start said as s
   assert.equal(box.host, 'h')
   assert.equal(asked.url, 'http://127.0.0.1:1/coder/devbox')
   assert.equal(asked.init.headers.authorization, 'Bearer t')
+  await askDevbox({ url: 'u', token: 't', publicKey: 'pk', template: 'docker-node', workspace: 'my-node', fetch: async (url, init) => { asked = { url, init }; return Response.json({ host: 'h', knownHosts: 'k' }) } })
+  assert.deepEqual(JSON.parse(asked.init.body), { publicKey: 'pk', template: 'docker-node', workspace: 'my-node' })
   await assert.rejects(askDevbox({ url: 'u', token: 't', publicKey: 'pk', fetch: async () => Response.json({ error: 'There is no Coder account for x.' }, { status: 409 }) }), /no Coder account/)
   // AbortSignal.timeout does not hold the event loop: this does, while the test waits.
   const hold = setInterval(() => {}, 1000)
@@ -101,7 +103,8 @@ test('with the core: the picker gets "Coder dev box"; picking starts nothing, th
   await provided.vertexEnvironments.bindSession('s-1', listed[0].id)
   // That first command: the plugin fills in the box and its host key, then the checks fail here (no runtime-tools in this test).
   await assert.rejects(provided.vertexEnvironments.readyForSession('s-1'), /runtime-tools/)
-  assert.deepEqual(door, [{ publicKey: `ssh-ed25519 ${'A'.repeat(68)} vertex-harness coder dev box` }])
+  // No template chosen: harness-devbox.
+  assert.deepEqual(door, [{ publicKey: `ssh-ed25519 ${'A'.repeat(68)} vertex-harness coder dev box`, template: 'harness-devbox' }])
   const [after] = await coder.list()
   assert.deepEqual(after.ssh, { host: 'coder-ada-devbox', user: 'coder', root: '/home/coder/workspace', port: 2222, identityFile: path.join(home, '.ssh', 'id_vertex_coder') })
   assert.equal(fs.readFileSync(path.join(home, '.ssh', 'known_hosts'), 'utf8'), `[coder-ada-devbox]:2222 ${HOSTKEY}\n`)
@@ -224,4 +227,52 @@ test('statusOf: what is set, never the token, and whether Coder takes it', async
   const bad = await statusOf({ url: 'https://coder.example', token: 'wrong-0123456789abcdefgh', maxSandboxes: 4 }, { fetch })
   assert.match(bad.error, /HTTP 401.*Invalid session token/)
   assert.equal(bad.account, undefined)
+})
+
+test('dev box template: the routes list the templates that can be a dev box, keep the choice, refuse others', async () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'coder-choice-'))
+  const env = { HOME: home }
+  const routes = {}
+  const list = async () => [
+    { name: 'docker-node', displayName: 'Node.js on the VPS', description: 'Node', icon: '', project: true, devbox: true },
+    { name: 'harness-devbox', displayName: 'harness-devbox', description: '', icon: '', project: false, devbox: true },
+    { name: 'nas-node', displayName: 'Node.js on the NAS', description: '', icon: '', project: true, devbox: false }
+  ]
+  registerTemplateRoutes({ connection: { fetch: { register: (r) => { routes[r.path] = r } } } }, { list, env })
+  for (const r of Object.values(routes)) assert.equal(r.requestBody, 'buffered', r.path)
+  const get = async () => (await routes[TEMPLATES_PATH].fetch(new Request(`http://dsh${TEMPLATES_PATH}`))).json()
+  const post = async (body) => {
+    const res = await routes[DEVBOX_TEMPLATE_PATH].fetch(new Request(`http://dsh${DEVBOX_TEMPLATE_PATH}`, { method: 'POST', body: JSON.stringify(body) }))
+    return { status: res.status, body: await res.json() }
+  }
+  const first = await get()
+  assert.equal(first.template, 'harness-devbox')
+  assert.deepEqual(first.templates.map((t) => t.name), ['docker-node', 'harness-devbox'])
+  assert.equal((await post({ template: 'nas-node' })).status, 400)
+  assert.equal((await post({ template: '../x' })).status, 400)
+  assert.equal((await readDevboxTemplate(env)), 'harness-devbox')
+  assert.deepEqual(await post({ template: 'docker-node' }), { status: 200, body: { template: 'docker-node', workspace: null } })
+  assert.equal(await readDevboxTemplate(env), 'docker-node')
+  assert.equal(fs.statSync(choiceFile(env)).mode & 0o777, 0o600)
+  assert.equal((await get()).template, 'docker-node')
+  assert.equal((await post({ template: '' })).body.template, 'harness-devbox')
+  // Coder not answering: the choice is still said, with why there is no list.
+  // One of the person's existing workspaces, of a template that can be a dev box.
+  const workspaces = async () => [
+    { name: 'my-node', template: 'docker-node', templateDisplayName: 'Node.js on the VPS', status: 'stopped', devbox: true, project: true },
+    { name: 'nas-thing', template: 'nas-node', templateDisplayName: 'Node.js on the NAS', status: 'running', devbox: false, project: true }
+  ]
+  registerTemplateRoutes({ connection: { fetch: { register: (r) => { routes[r.path] = r } } } }, { list, workspaces, env })
+  assert.deepEqual((await get()).workspaces.map((w) => w.name), ['my-node'])
+  assert.equal((await post({ workspace: 'nas-thing' })).status, 400)
+  assert.equal((await post({ workspace: 'Bad Name' })).status, 400)
+  assert.deepEqual(await post({ workspace: 'my-node' }), { status: 200, body: { template: 'docker-node', workspace: 'my-node' } })
+  assert.deepEqual(await readDevboxChoice(env), { template: 'docker-node', workspace: 'my-node' })
+  assert.equal((await get()).workspace, 'my-node')
+  // Choosing a template again drops the workspace.
+  await post({ template: 'docker-node' })
+  assert.deepEqual(await readDevboxChoice(env), { template: 'docker-node', workspace: null })
+  await post({ template: '' })
+  registerTemplateRoutes({ connection: { fetch: { register: (r) => { routes[r.path] = r } } } }, { list: async () => { throw new Error('Coder does not answer') }, env })
+  assert.deepEqual(await get(), { template: 'harness-devbox', workspace: null, default: 'harness-devbox', templates: [], workspaces: [], error: 'Coder does not answer' })
 })

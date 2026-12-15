@@ -4,8 +4,10 @@
 //
 //   GET  /api/coder-workspace/state?projectId=   the workspace as Coder says it, the defaults a
 //                                                new one would get, whether its context is current
-//   POST /api/coder-workspace/act                {projectId, action: create|start|stop|apply|delete,
-//                                                 choices?}: create takes the choices of the card
+//   POST /api/coder-workspace/act                {projectId, action: create|adopt|forget|start|stop|
+//                                                 apply|delete, choices?, workspace?}: create takes the
+//                                                 choices of the card; adopt links the person's existing
+//                                                 workspace of that name; forget unlinks it, in Coder untouched
 //
 // What a project's workspace is called and what it was made with stays here, in
 // $DSH_HOME/coder-devbox/projects.json (0600): the Coder side keeps nothing of a project.
@@ -20,6 +22,7 @@ import { gzipSync } from 'node:zlib'
 const run = promisify(execFile)
 export const STATE_PATH = '/api/coder-workspace/state'
 export const ACT_PATH = '/api/coder-workspace/act'
+/** The names the templates of plugins/coder/templates/docker-dev are pushed with by default (README "Set up Coder"). */
 export const TEMPLATES = ['docker-node', 'docker-python', 'docker-go', 'docker-universal']
 /** The context rides in one Coder parameter: base64 of a gzip tar, at most this many characters. */
 export const MAX_CONTEXT = 60 * 1024
@@ -56,6 +59,17 @@ export function httpsRemote (remote) {
     if (u.protocol !== 'https:' || !/^\/[A-Za-z0-9._~/-]+$/.test(u.pathname) || u.pathname.includes('..')) return ''
     return `https://${u.host}${u.pathname.replace(/\/$/, '')}`
   } catch { return '' }
+}
+
+/**
+ * The template a new workspace starts on: the guess when Coder has it, else one of the same stack
+ * (`nas-python` for `docker-python`), else the first.
+ */
+export function defaultTemplate (guess, templates) {
+  const names = templates.map((t) => t.name)
+  if (names.includes(guess)) return guess
+  const stack = String(guess).replace(/^docker-/, '')
+  return names.find((n) => n.endsWith(`-${stack}`)) ?? names[0] ?? guess
 }
 
 /** The template the project's folder looks like. */
@@ -185,6 +199,25 @@ export function createProjectCard ({ knowledge, url, token, env = process.env, f
     return dotfilesGuess
   }
 
+  /** The templates a project workspace can be made of, as the person's Coder says; {templates, error?}. */
+  const projectTemplates = async () => {
+    try {
+      const { templates } = await door('/templates', {})
+      return { templates: (Array.isArray(templates) ? templates : []).filter((t) => t?.project).map(({ name, displayName, description, icon }) => ({ name, displayName, description, icon })) }
+    } catch (error) {
+      return { templates: [], error: error.message }
+    }
+  }
+
+  /** The person's existing workspaces a project can use: of a project template, not another project's. */
+  const freeWorkspaces = async (data) => {
+    try {
+      const { workspaces } = await door('/workspaces', {})
+      const taken = new Set(Object.values(data.projects).map((p) => p.name))
+      return (Array.isArray(workspaces) ? workspaces : []).filter((w) => w?.project && !taken.has(w.name)).map(({ name, template, templateDisplayName, status }) => ({ name, template, templateDisplayName, status }))
+    } catch { return [] }
+  }
+
   async function state (projectId) {
     const project = await projectOf(projectId)
     const data = await load()
@@ -201,6 +234,7 @@ export function createProjectCard ({ knowledge, url, token, env = process.env, f
     const name = mine?.name ?? workspaceName(repoUrl, project.name, projectId)
     const settings = { includeInstructions: mine?.instructions ?? true, includeFiles: mine?.files ?? true }
     const context = await contextOf(project, settings)
+    const offered = mine ? null : await projectTemplates()
     return {
       available: true,
       projectId,
@@ -208,14 +242,18 @@ export function createProjectCard ({ knowledge, url, token, env = process.env, f
       context: { instructions: context.instructions, files: context.files, left: context.left, current: workspace.exists ? workspace.contextSent === context.context : null },
       defaults: mine ? null : {
         name,
-        template: await guessTemplate(project.root),
+        template: defaultTemplate(await guessTemplate(project.root), offered.templates),
         repoUrl,
         claudeAccount: 'spark',
         dotfilesUri: data.dotfilesUri ?? await guessDotfiles(),
         instructions: true,
         files: true
       },
-      templates: TEMPLATES
+      templates: offered?.templates ?? [],
+      workspaces: mine ? [] : await freeWorkspaces(data),
+      // Linked from the person's existing workspaces rather than made here.
+      adopted: Boolean(mine?.adopted),
+      ...(offered?.error ? { templatesError: offered.error } : {})
     }
   }
 
@@ -228,7 +266,8 @@ export function createProjectCard ({ knowledge, url, token, env = process.env, f
     if (action === 'create') {
       if (mine) throw new CardError('This project has a workspace already.', 409)
       const c = input.choices ?? {}
-      if (!TEMPLATES.includes(c.template)) throw new CardError(`The template must be one of ${TEMPLATES.join(', ')}.`)
+      // Coder's side checks the template takes the project's context.
+      if (typeof c.template !== 'string' || !/^[A-Za-z0-9](?:[A-Za-z0-9_-]{0,62}[A-Za-z0-9])?$/.test(c.template)) throw new CardError('Choose a template.')
       const settings = { includeInstructions: c.instructions !== false, includeFiles: c.files !== false }
       const { context } = await contextOf(project, settings)
       const repoUrl = c.repoUrl ? httpsRemote(c.repoUrl) : ''
@@ -249,8 +288,23 @@ export function createProjectCard ({ knowledge, url, token, env = process.env, f
       await save(data)
       return state(projectId)
     }
+    if (action === 'adopt') {
+      if (mine) throw new CardError('This project has a workspace already.', 409)
+      const name = input?.workspace
+      if (typeof name !== 'string' || !/^[a-z0-9](?:[a-z0-9-]{0,30}[a-z0-9])?$/.test(name)) throw new CardError('Choose one of your workspaces.')
+      if (Object.values(data.projects).some((p) => p.name === name)) throw new CardError(`The workspace ${name} is another project's.`, 409)
+      await door('/project/act', { action: 'adopt', name })
+      data.projects[projectId] = { name, instructions: true, files: true, adopted: true, createdAt: new Date().toISOString() }
+      await save(data)
+      return state(projectId)
+    }
     if (!mine) throw new CardError('This project has no workspace yet.', 404)
-    if (!['start', 'stop', 'apply', 'delete'].includes(action)) throw new CardError('The action must be create, start, stop, apply or delete.')
+    if (action === 'forget') {
+      delete data.projects[projectId]
+      await save(data)
+      return state(projectId)
+    }
+    if (!['start', 'stop', 'apply', 'delete'].includes(action)) throw new CardError('The action must be create, adopt, forget, start, stop, apply or delete.')
     const body = { action, name: mine.name }
     if (action === 'start' || action === 'apply') body.context = (await contextOf(project, { includeInstructions: mine.instructions, includeFiles: mine.files })).context
     await door('/project/act', body)

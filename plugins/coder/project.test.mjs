@@ -4,11 +4,12 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 
 import { BACKEND_URL, createBackend } from './coder-devbox/backend.mjs'
-import { coderApi } from './coder-devbox/coder.mjs'
-import { actOnProjectWorkspace, checkRepoUrl, createProjectWorkspace, projectState, viewOf } from './coder-devbox/workspace.mjs'
+import { coderApi, listTemplates, listWorkspaces } from './coder-devbox/coder.mjs'
+import { actOnProjectWorkspace, adoptProjectWorkspace, checkRepoUrl, createProjectWorkspace, projectState, viewOf } from './coder-devbox/workspace.mjs'
 
 const TOKEN = 'x'.repeat(32)
 const PARAMS = ['repo', 'repo_url', 'claude_account', 'preview_port', 'harness_context']
+const TEMPLATES = ['docker-node', 'docker-python', 'docker-go', 'nas-python', 'harness-devbox'].map((name, i) => ({ id: `t${i}`, name, display_name: name === 'nas-python' ? 'Python on the NAS' : '', active_version_id: `v${i}` }))
 
 /** A stand-in Coder: one user, the project templates, workspaces that settle on the next read. */
 function fakeCoder ({ workspaces = [], parameters = {}, params = PARAMS, agentLifecycle = 'ready' } = {}) {
@@ -36,10 +37,15 @@ function fakeCoder ({ workspaces = [], parameters = {}, params = PARAMS, agentLi
       const ws = state.workspaces.find((w) => w.name === decodeURIComponent(own[1]) && w.latest_build.status !== 'deleted')
       return ws ? json(view(ws)) : json({ message: 'not found' }, 404)
     }
-    if (route === 'GET /api/v2/templates') return json(['docker-node', 'docker-python', 'docker-go', 'docker-universal', 'harness-devbox'].map((name, i) => ({ id: `t${i}`, name, active_version_id: `v${i}` })))
-    if (/^GET \/api\/v2\/templateversions\/[^/]+\/rich-parameters$/.test(route)) return json(params.map((name) => ({ name })))
+    if (route === 'GET /api/v2/templates') return json(TEMPLATES)
+    if (route === 'GET /api/v2/workspaces') return json({ workspaces: state.workspaces.filter((w) => w.latest_build.status !== 'deleted').map(view) })
+    const one = /^GET \/api\/v2\/templates\/([^/]+)$/.exec(route)
+    if (one) { const t = TEMPLATES.find((x) => x.id === one[1]); return t ? json(t) : json({ message: 'not found' }, 404) }
+    const version = /^GET \/api\/v2\/templateversions\/([^/]+)\/rich-parameters$/.exec(route)
+    // harness-devbox (v4) takes the SSH key, not the project context.
+    if (version) return json((version[1] === 'v4' ? ['harness_ssh_key'] : params).map((name) => ({ name })))
     if (route === 'POST /api/v2/users/ada/workspaces') {
-      const ws = { id: `w${state.workspaces.length + 1}`, name: body.name, owner_name: 'ada', template_id: body.template_id, template_name: 'docker-node', latest_build: { id: 'b1', status: 'starting', transition: 'start' } }
+      const ws = { id: `w${state.workspaces.length + 1}`, name: body.name, owner_name: 'ada', template_id: body.template_id, template_name: TEMPLATES.find((t) => t.id === body.template_id)?.name, latest_build: { id: 'b1', status: 'starting', transition: 'start' } }
       state.workspaces.push(ws)
       state.parameters.b1 = body.rich_parameter_values
       return json(view(ws), 201)
@@ -62,7 +68,7 @@ const quick = { wait: async () => {}, pollMs: 0 }
 const apiOf = (coder) => coderApi({ url: 'https://coder.test', token: TOKEN, fetch: coder.fetch })
 const ada = { username: 'ada' }
 const builds = (coder) => coder.seen.filter((s) => s.includes('/builds')).map((s) => JSON.parse(s.slice(s.indexOf('{'))))
-const running = (extra = {}) => ({ id: 'w1', name: 'p-webshop', owner_name: 'ada', template_name: 'docker-node', latest_build: { id: 'b0', status: 'running', transition: 'start', deadline: '2026-11-29T23:00:00Z' }, ...extra })
+const running = (extra = {}) => ({ id: 'w1', name: 'p-webshop', owner_name: 'ada', template_id: 't0', template_name: 'docker-node', template_display_name: 'Node.js on the VPS', latest_build: { id: 'b0', status: 'running', transition: 'start', deadline: '2026-11-29T23:00:00Z' }, ...extra })
 
 test('create: the workspace of the template, with only the parameters the template has', async () => {
   const coder = fakeCoder()
@@ -75,14 +81,37 @@ test('create: the workspace of the template, with only the parameters the templa
   await assert.rejects(createProjectWorkspace(apiOf(coder), ada, { name: 'p-webshop', template: 'docker-node' }), /already have a workspace named p-webshop/)
 })
 
+test('create: any template of the Coder that takes the context (a NAS one), and the list the card offers', async () => {
+  const coder = fakeCoder()
+  await createProjectWorkspace(apiOf(coder), ada, { name: 'p-nas', template: 'nas-python' }, quick)
+  assert.equal(JSON.parse(coder.seen.find((s) => s.startsWith('POST /api/v2/users/ada/workspaces')).split(' ').slice(2).join(' ')).template_id, 't3')
+  const list = await listTemplates(apiOf(coder))
+  assert.deepEqual(list.map((t) => [t.name, t.displayName, t.project, t.devbox]), [
+    ['docker-go', 'docker-go', true, false],
+    ['docker-node', 'docker-node', true, false],
+    ['docker-python', 'docker-python', true, false],
+    ['harness-devbox', 'harness-devbox', false, true],
+    ['nas-python', 'Python on the NAS', true, false]
+  ])
+  // The backend answers it, and asks Coder again only after a minute.
+  const backend = createBackend({ url: 'https://coder.test', token: TOKEN, fetch: coder.fetch })
+  const ask = async () => (await (await backend.fetch(`${BACKEND_URL}/templates`, { method: 'POST', body: '{}' })).json()).templates
+  assert.equal((await ask()).length, 5)
+  const before = coder.seen.length
+  await ask()
+  assert.equal(coder.seen.filter((s) => s === 'GET /api/v2/templates').length, coder.seen.slice(0, before).filter((s) => s === 'GET /api/v2/templates').length)
+})
+
 test('create: refusals in sentences', async () => {
   const coder = fakeCoder()
   const api = apiOf(coder)
   await assert.rejects(createProjectWorkspace(api, ada, { name: 'P Webshop', template: 'docker-node' }), /lowercase letters/)
-  await assert.rejects(createProjectWorkspace(api, ada, { name: 'p-x', template: 'harness-devbox' }), /must be one of docker-node/)
+  await assert.rejects(createProjectWorkspace(api, ada, { name: 'p-x', template: 'harness-devbox' }), /harness-devbox template cannot make a project workspace/)
+  await assert.rejects(createProjectWorkspace(api, ada, { name: 'p-x', template: '' }), /Choose a template/)
+  await assert.rejects(createProjectWorkspace(api, ada, { name: 'p-x', template: 'docker-rust' }), /Coder has no docker-rust template/)
   await assert.rejects(createProjectWorkspace(api, ada, { name: 'p-x', template: 'docker-node', context: 'not base64!' }), /must be base64/)
   await assert.rejects(createProjectWorkspace(api, ada, { name: 'p-x', template: 'docker-node', repoUrl: 'https://user:pw@github.com/x/y' }), /https URL without credentials/)
-  await assert.rejects(createProjectWorkspace(apiOf(fakeCoder({ params: ['repo'] })), ada, { name: 'p-x', template: 'docker-node' }), /no harness_context parameter yet/)
+  await assert.rejects(createProjectWorkspace(apiOf(fakeCoder({ params: ['repo'] })), ada, { name: 'p-x', template: 'docker-node' }), /no harness_context parameter/)
   assert.equal(checkRepoUrl('https://github.com/acme/webshop.git'), 'https://github.com/acme/webshop.git')
   assert.throws(() => checkRepoUrl('git@github.com:acme/webshop.git'), /https URL/)
 })
@@ -91,7 +120,8 @@ test('state: the steps of a start, the links of the buttons, and what context it
   const coder = fakeCoder({ workspaces: [running()], parameters: { b0: [{ name: 'repo', value: 'none' }, { name: 'repo_url', value: 'https://github.com/acme/webshop.git' }, { name: 'claude_account', value: 'spark' }, { name: 'harness_context', value: 'ABC' }] } })
   const view = await projectState(apiOf(coder), ada, 'p-webshop', { url: 'https://coder.test/' })
   assert.equal(view.state, 'ready')
-  assert.equal(view.stack, 'Node')
+  assert.equal(view.stack, 'Node.js on the VPS')
+  assert.equal(view.steps[0].label, 'Workspace p-webshop made (Node.js on the VPS)')
   assert.equal(view.contextSent, 'ABC')
   assert.equal(view.repoUrl, 'https://github.com/acme/webshop.git')
   assert.equal(view.stopsAt, '2026-11-29T23:00:00Z')
@@ -104,7 +134,7 @@ test('state: the steps of a start, the links of the buttons, and what context it
   })
   assert.deepEqual(await projectState(apiOf(coder), ada, 'p-none', { url: 'https://coder.test' }), { exists: false, busy: null, lastError: null })
   // Somebody's other workspace of another template is not a project's.
-  const other = fakeCoder({ workspaces: [running({ template_name: 'harness-devbox' })] })
+  const other = fakeCoder({ workspaces: [running({ template_id: 't4', template_name: 'harness-devbox' })] })
   await assert.rejects(projectState(apiOf(other), ada, 'p-webshop', {}), /not of a project template/)
 })
 
@@ -168,4 +198,37 @@ test('the backend: /project/state and /project/act; actions in the background', 
   assert.equal(made.body.exists, true)
   assert.equal((await ask('/project/act', { action: 'start', name: 'p-gone' })).status, 404)
   assert.equal((await ask('/project/state', { name: '../x' })).status, 400)
+})
+
+test('existing workspaces: listed with what each can be; one of a project template can be adopted, others refused', async () => {
+  const coder = fakeCoder({ workspaces: [
+    running(),
+    running({ id: 'w2', name: 'my-api', template_id: 't3', template_name: 'nas-python', template_display_name: '' }),
+    running({ id: 'w3', name: 'devbox', template_id: 't4', template_name: 'harness-devbox', template_display_name: '' }),
+    running({ id: 'w4', name: 'webshop-0123abcd', template_id: 't4', template_name: 'harness-devbox' })
+  ] })
+  const api = apiOf(coder)
+  const list = await listWorkspaces(api, ada, await listTemplates(api))
+  // The sandbox (webshop-<8 hex>) is left out; the NAS one says its template's name.
+  assert.deepEqual(list.map((w) => [w.name, w.template, w.templateDisplayName, w.project, w.devbox]), [
+    ['devbox', 'harness-devbox', 'harness-devbox', false, true],
+    ['my-api', 'nas-python', 'Python on the NAS', true, false],
+    ['p-webshop', 'docker-node', 'Node.js on the VPS', true, false]
+  ])
+  await adoptProjectWorkspace(api, ada, 'my-api')
+  await assert.rejects(adoptProjectWorkspace(api, ada, 'devbox'), /cannot make a project workspace|harness_context/)
+  await assert.rejects(adoptProjectWorkspace(api, ada, 'nope'), /no workspace named nope/)
+  // Through the backend: /workspaces and the adopt action.
+  const backend = createBackend({ url: 'https://coder.test', token: TOKEN, fetch: coder.fetch })
+  const ask = async (p, body) => {
+    const res = await backend.fetch(`${BACKEND_URL}${p}`, { method: 'POST', body: JSON.stringify(body) })
+    return { status: res.status, body: await res.json() }
+  }
+  assert.deepEqual((await ask('/workspaces', {})).body.workspaces.map((w) => w.name), ['devbox', 'my-api', 'p-webshop'])
+  const adopted = await ask('/project/act', { action: 'adopt', name: 'my-api' })
+  assert.equal(adopted.status, 200)
+  assert.equal(adopted.body.exists, true)
+  assert.equal((await ask('/project/act', { action: 'adopt', name: 'nope' })).status, 404)
+  // Adopting changes nothing in Coder.
+  assert.equal(coder.seen.some((s) => s.startsWith('POST ')), false)
 })
