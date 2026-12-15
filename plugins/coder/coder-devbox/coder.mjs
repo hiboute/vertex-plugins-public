@@ -11,6 +11,8 @@ export const TEMPLATE = 'harness-devbox'
 export const WORKSPACE = 'devbox'
 export const SSH_PORT = 2222
 export const ROOT = '/home/coder/workspace'
+/** The home folder of a docker-dev workspace's user. */
+export const HOME = '/home/coder'
 export const KEY_PARAMETER = 'harness_ssh_key'
 /** The parameter of a template a project workspace can be made of (templates/docker-dev). */
 export const CONTEXT_PARAMETER = 'harness_context'
@@ -278,7 +280,9 @@ export function devboxName (template = TEMPLATE) {
 /**
  * Makes the person's dev box ready for an SSH session with `publicKey`: made when they have
  * none, started when stopped, rebuilt when its key is another, and waited for until its agent is
- * ready. Answers what the harness's SSH environment needs.
+ * ready. Answers what the harness's SSH environment needs: {host, port, user, root, knownHosts,
+ * workspace} for a template that takes the key; {via: 'coder', user, root, workspace} for any
+ * other, which sessions reach through Coder (tunnel.mjs).
  */
 export async function ensureDevbox (api, user, publicKey, { template: templateName = TEMPLATE, name = devboxName(templateName), existing = false, wait = sleep, pollMs = 2_000, deadlineMs = 6 * 60_000, now = Date.now, log = () => {}, reach = tcpOpen, sshWaitMs = 60_000, onStep = () => {} } = {}) {
   if (typeof publicKey !== 'string' || !PUBLIC_KEY.test(publicKey.trim())) throw new CoderError('publicKey must be one ssh-ed25519 public key line.', 400)
@@ -287,12 +291,14 @@ export async function ensureDevbox (api, user, publicKey, { template: templateNa
   const templates = await api.get('/api/v2/templates')
   const template = (Array.isArray(templates) ? templates : []).find((t) => t?.name === templateName && !t.deprecated)
   if (!template) throw new CoderError(`Coder has no ${templateName} template.`, 503)
-  if (templateName !== TEMPLATE) {
-    // Another template than harness-devbox: only one that takes the key (and so runs the sshd) can be a dev box.
+  // A template that takes the key runs the plugin's sshd on the server's network: SSH goes there
+  // straight. Any other is reached through Coder's own connection (tunnel.mjs): no key, no sshd.
+  let direct = templateName === TEMPLATE
+  if (!direct) {
     const versionParams = await api.get(`/api/v2/templateversions/${encodeURIComponent(template.active_version_id)}/rich-parameters`)
-    if (!(Array.isArray(versionParams) ? versionParams : []).some((p) => p?.name === KEY_PARAMETER)) throw new CoderError(`The ${template.display_name || templateName} template cannot be a dev box: it has no ${KEY_PARAMETER} parameter (push it with harness_network set, plugins/coder/templates/README.md).`, 409)
+    direct = (Array.isArray(versionParams) ? versionParams : []).some((p) => p?.name === KEY_PARAMETER)
   }
-  const params = [{ name: KEY_PARAMETER, value: key }]
+  const params = direct ? [{ name: KEY_PARAMETER, value: key }] : []
   const owner = encodeURIComponent(user.username)
   const found = await api.get(`/api/v2/workspaces?q=${encodeURIComponent(`owner:${user.username} template:${templateName}`)}&limit=25`)
   const all = (found?.workspaces ?? []).filter((w) => w?.template_name === templateName || w?.template_id === template.id)
@@ -327,9 +333,9 @@ export async function ensureDevbox (api, user, publicKey, { template: templateNa
   } else {
     await settle()
     // An unknown key is not a wrong key: a failed lookup must not rebuild a box in use.
-    const current = await api.get(`/api/v2/workspacebuilds/${workspace.latest_build.id}/parameters`)
-    const hasKey = (Array.isArray(current) ? current : []).some((p) => p?.name === KEY_PARAMETER && String(p.value ?? '').trim() === key)
-    const fresh = { rich_parameter_values: params, ...(workspace.outdated ? { template_version_id: template.active_version_id } : {}) }
+    const current = direct ? await api.get(`/api/v2/workspacebuilds/${workspace.latest_build.id}/parameters`) : []
+    const hasKey = !direct || (Array.isArray(current) ? current : []).some((p) => p?.name === KEY_PARAMETER && String(p.value ?? '').trim() === key)
+    const fresh = { ...(direct ? { rich_parameter_values: params } : {}), ...(workspace.outdated ? { template_version_id: template.active_version_id } : {}) }
     if (status(workspace) === 'running' && !hasKey) {
       await build('stop')
       await build('start', fresh)
@@ -369,6 +375,14 @@ export async function ensureDevbox (api, user, publicKey, { template: templateNa
     }
   }
   await agentReady()
+  if (!direct) {
+    // Through Coder: its agent's own SSH server, in the folder the workspace opens in.
+    const agent = agentOf(workspace)
+    const folder = existing ? folderOf(await api.get(`/api/v2/workspacebuilds/${workspace.latest_build.id}/parameters`)) : null
+    const dir = typeof agent?.expanded_directory === 'string' && /^\/[^\x00-\x1f]{1,1000}$/.test(agent.expanded_directory) && agent.expanded_directory !== '/' ? agent.expanded_directory : null
+    const root = folder && folder !== HOME ? folder : dir ?? HOME
+    return { via: 'coder', user: 'coder', root, workspace: `${workspace.owner_name}/${workspace.name}` }
+  }
   if (!(await sshAnswers())) {
     // Once: a restart runs the startup script again (a box started by an older template).
     log(`restart ${workspace.owner_name}/${workspace.name}: no sshd on ${SSH_PORT}`)
@@ -392,7 +406,7 @@ export function folderOf (parameters) {
   const value = (n) => String((Array.isArray(parameters) ? parameters : []).find((p) => p?.name === n)?.value ?? '').trim()
   const url = value('repo_url') || (value('repo') && value('repo') !== 'none' ? `https://github.com/${value('repo')}.git` : '')
   const name = url ? url.replace(/\/+$/, '').split('/').pop().replace(/\.git$/, '') : ''
-  return /^[A-Za-z0-9._-]+$/.test(name) && name !== '.' && name !== '..' ? `/home/coder/${name}` : '/home/coder'
+  return /^[A-Za-z0-9._-]+$/.test(name) && name !== '.' && name !== '..' ? `${HOME}/${name}` : HOME
 }
 
 /** Sandboxes of a person that are not deleted, by name. */

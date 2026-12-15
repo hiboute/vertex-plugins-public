@@ -63,8 +63,11 @@ function fakeCoder ({ workspaces = [], parameters = {}, metadata = `[coder-ada-d
     if (route === `GET /api/v2/workspaces/${ws?.id}`) { advance(); return json(view(ws)) }
     if (route === `POST /api/v2/workspaces/${ws?.id}/builds`) {
       const id = `b${seen.length}`
+      // Like Coder: a build keeps the parameters of the one before, but those it is given.
+      const before = state.parameters[ws.latest_build.id] ?? []
       ws.latest_build = { id, status: body.transition === 'start' ? 'starting' : body.transition === 'delete' ? 'deleting' : 'stopping' }
-      if (body.rich_parameter_values) state.parameters[id] = body.rich_parameter_values
+      const given = body.rich_parameter_values ?? []
+      state.parameters[id] = [...before.filter((p) => !given.some((g) => g.name === p.name)), ...given]
       return json({ id })
     }
     const build = /^GET \/api\/v2\/workspacebuilds\/([^/]+)\/parameters$/.exec(route)
@@ -105,14 +108,21 @@ test('ensureDevbox: none yet, so one is made with the key, waited for, and its h
   assert.match(made, /"template_id":"t1","name":"devbox","rich_parameter_values":\[\{"name":"harness_ssh_key","value":"ssh-ed25519 A+ harness"\}\]/)
 })
 
-test('ensureDevbox: a dev box of another template is its own workspace, devbox-<template>; one without the key parameter is refused', async () => {
+test('ensureDevbox: a dev box of another template is its own workspace, devbox-<template>; one without the key parameter is reached through Coder', async () => {
   const coder = fakeCoder({ workspaces: [{ id: 'w9', name: 'devbox', owner_name: 'ada', template_id: 't1', template_name: 'harness-devbox', latest_build: { id: 'b0', status: 'running' } }], metadata: `[coder-ada-devbox-docker-node]:2222 ${HOSTKEY}` })
   const box = await ensureDevbox(apiOf(coder), { username: 'ada' }, KEY, { ...quick, template: 'docker-node' })
   assert.deepEqual(box, { host: 'coder-ada-devbox-docker-node', port: 2222, user: 'coder', root: '/home/coder/workspace', knownHosts: `[coder-ada-devbox-docker-node]:2222 ${HOSTKEY}`, workspace: 'ada/devbox-docker-node' })
   assert.match(coder.seen.find((s) => s.startsWith('POST /api/v2/users/ada/workspaces')), /"template_id":"t2","name":"devbox-docker-node"/)
   // The harness-devbox dev box was left alone.
   assert.ok(!coder.seen.some((s) => s.startsWith('POST /api/v2/workspaces/w9/')))
-  await assert.rejects(ensureDevbox(apiOf(fakeCoder()), { username: 'ada' }, KEY, { ...quick, template: 'docker-go' }), (e) => e.status === 409 && /Go on the NAS template cannot be a dev box/.test(e.message))
+  // docker-go takes no key: made without it, no sshd waited for, no host key read; sessions go through Coder.
+  const go = fakeCoder()
+  let reached = 0
+  const far = await ensureDevbox(apiOf(go), { username: 'ada' }, KEY, { ...quick, reach: async () => { reached++; return true }, template: 'docker-go' })
+  assert.deepEqual(far, { via: 'coder', user: 'coder', root: '/home/coder', workspace: 'ada/devbox-docker-go' })
+  assert.match(go.seen.find((s) => s.startsWith('POST /api/v2/users/ada/workspaces')), /"template_id":"t3","name":"devbox-docker-go","rich_parameter_values":\[\]/)
+  assert.equal(reached, 0)
+  assert.ok(!go.seen.some((s) => /watch-metadata/.test(s)))
   await assert.rejects(ensureDevbox(apiOf(fakeCoder()), { username: 'ada' }, KEY, { ...quick, template: 'docker-rust' }), /Coder has no docker-rust template/)
   await assert.rejects(ensureDevbox(apiOf(fakeCoder()), { username: 'ada' }, KEY, { ...quick, template: '../x' }), /Invalid template name/)
   assert.equal(devboxName(), 'devbox')
@@ -382,4 +392,15 @@ test('the backend: a sandbox of the chosen dev box template', async () => {
   await ask('/sandbox/act', { action: 'create', key: 'k7654321', publicKey: KEY })
   assert.deepEqual(seen.map(([, t]) => t), ['docker-node', 'harness-devbox'])
   assert.equal((await ask('/sandbox/act', { action: 'create', key: 'k0000000', publicKey: KEY, template: '../x' })).status, 400)
+})
+
+test('ensureDevbox: one of the person\'s workspaces of a template without the key: started as it is, never rekeyed, in its project folder', async () => {
+  const coder = fakeCoder({ workspaces: [{ id: 'w5', name: 'classquiz', owner_name: 'ada', template_id: 't3', template_name: 'docker-go', latest_build: { id: 'b5', status: 'stopped' } }], parameters: { b5: [{ name: 'repo', value: 'ada/classquiz' }] } })
+  const box = await ensureDevbox(apiOf(coder), { username: 'ada' }, KEY, { ...quick, template: 'docker-go', name: 'classquiz', existing: true })
+  assert.equal(box.via, 'coder')
+  assert.equal(box.workspace, 'ada/classquiz')
+  assert.equal(box.root, '/home/coder/classquiz')
+  const start = coder.seen.find((s) => s.startsWith('POST /api/v2/workspaces/w5/builds'))
+  assert.equal(start, 'POST /api/v2/workspaces/w5/builds {"transition":"start"}')
+  assert.ok(!coder.seen.some((s) => s.startsWith('POST /api/v2/users/ada/workspaces')))
 })

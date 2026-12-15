@@ -228,8 +228,8 @@ test('Coder workspace card: create, the steps of a start, ready with its buttons
     const pane = page.getByRole('dialog', { name: 'Edit environment' })
     const devbox = pane.getByRole('combobox', { name: 'Dev box' })
     await devbox.waitFor()
-    // Templates that can be a dev box, then the person's workspaces that can (not the NAS one).
-    assert.deepEqual(await devbox.locator('option').allTextContents(), ['Node.js on the VPS + Claude Code', 'harness-devbox', 'my-api (Node.js on the VPS + Claude Code, stopped)'])
+    // Every template, then every workspace of the person's: the NAS ones are reached through Coder.
+    assert.deepEqual(await devbox.locator('option').allTextContents(), ['Node.js on the VPS + Claude Code', 'harness-devbox', 'Python on the NAS + Claude Code', 'my-api (Node.js on the VPS + Claude Code, stopped)', 'nas-lab (Python on the NAS + Claude Code, running)'])
     assert.deepEqual(await devbox.locator('optgroup').evaluateAll((g) => g.map((x) => x.label)), ['A dev box made from a template', 'One of your workspaces'])
     assert.equal(await devbox.inputValue(), 't:harness-devbox')
     await devbox.selectOption('t:docker-node')
@@ -239,7 +239,10 @@ test('Coder workspace card: create, the steps of a start, ready with its buttons
     if (shots) await page.screenshot({ path: join(shots, 'devbox-template-desktop.png') })
     await devbox.selectOption('w:my-api')
     await pane.getByText('Saved. The next session started here uses your workspace my-api.').waitFor()
-    assert.deepEqual(await readDevboxChoice(choiceEnv), { template: 'docker-node', workspace: 'my-api' })
+    assert.deepEqual(await readDevboxChoice(choiceEnv), { template: 'docker-node', workspace: 'my-api', direct: true })
+    await devbox.selectOption('w:nas-lab')
+    await pane.getByText('Saved. The next session started here uses your workspace nas-lab, reached through Coder.').waitFor()
+    assert.deepEqual(await readDevboxChoice(choiceEnv), { template: 'nas-python', workspace: 'nas-lab', direct: false })
     if (shots) await page.screenshot({ path: join(shots, 'devbox-workspace-desktop.png') })
     await page.evaluate(() => document.getElementById('devbox-pane').remove())
 

@@ -232,7 +232,7 @@ test('statusOf: what is set, never the token, and whether Coder takes it', async
   assert.equal(bad.account, undefined)
 })
 
-test('dev box template: the routes list the templates that can be a dev box, keep the choice, refuse others', async () => {
+test('dev box template: the routes list every template, which are reached through Coder, keep the choice, refuse unknown ones', async () => {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'coder-choice-'))
   const env = { HOME: home }
   const routes = {}
@@ -250,34 +250,40 @@ test('dev box template: the routes list the templates that can be a dev box, kee
   }
   const first = await get()
   assert.equal(first.template, 'harness-devbox')
-  assert.deepEqual(first.templates.map((t) => t.name), ['docker-node', 'harness-devbox'])
-  assert.equal((await post({ template: 'nas-node' })).status, 400)
+  assert.deepEqual(first.templates.map((t) => [t.name, t.direct]), [['docker-node', true], ['harness-devbox', true], ['nas-node', false]])
+  assert.equal((await post({ template: 'rust' })).status, 400)
   assert.equal((await post({ template: '../x' })).status, 400)
   assert.equal((await readDevboxTemplate(env)), 'harness-devbox')
-  assert.deepEqual(await post({ template: 'docker-node' }), { status: 200, body: { template: 'docker-node', workspace: null } })
+  assert.deepEqual(await post({ template: 'docker-node' }), { status: 200, body: { template: 'docker-node', workspace: null, direct: true } })
   assert.equal(await readDevboxTemplate(env), 'docker-node')
   assert.equal(fs.statSync(choiceFile(env)).mode & 0o777, 0o600)
   assert.equal((await get()).template, 'docker-node')
   assert.equal((await post({ template: '' })).body.template, 'harness-devbox')
   // Coder not answering: the choice is still said, with why there is no list.
-  // One of the person's existing workspaces, of a template that can be a dev box.
+  // A template on another Docker host: kept, reached through Coder.
+  assert.deepEqual(await post({ template: 'nas-node' }), { status: 200, body: { template: 'nas-node', workspace: null, direct: false } })
+  assert.deepEqual(await readDevboxChoice(env), { template: 'nas-node', workspace: null, direct: false })
+  await post({ template: '' })
+  // One of the person's existing workspaces, of any template.
   const workspaces = async () => [
     { name: 'my-node', template: 'docker-node', templateDisplayName: 'Node.js on the VPS', status: 'stopped', devbox: true, project: true },
     { name: 'nas-thing', template: 'nas-node', templateDisplayName: 'Node.js on the NAS', status: 'running', devbox: false, project: true }
   ]
   let changes = 0
   registerTemplateRoutes({ connection: { fetch: { register: (r) => { routes[r.path] = r } } } }, { list, workspaces, env, onChange: async () => { changes += 1 } })
-  assert.deepEqual((await get()).workspaces.map((w) => w.name), ['my-node'])
-  assert.equal((await post({ workspace: 'nas-thing' })).status, 400)
+  assert.deepEqual((await get()).workspaces.map((w) => [w.name, w.direct]), [['my-node', true], ['nas-thing', false]])
+  assert.equal((await post({ workspace: 'not-mine' })).status, 400)
   assert.equal((await post({ workspace: 'Bad Name' })).status, 400)
-  assert.deepEqual(await post({ workspace: 'my-node' }), { status: 200, body: { template: 'docker-node', workspace: 'my-node' } })
-  assert.deepEqual(await readDevboxChoice(env), { template: 'docker-node', workspace: 'my-node' })
+  assert.deepEqual(await post({ workspace: 'my-node' }), { status: 200, body: { template: 'docker-node', workspace: 'my-node', direct: true } })
+  assert.deepEqual(await readDevboxChoice(env), { template: 'docker-node', workspace: 'my-node', direct: true })
   assert.equal((await get()).workspace, 'my-node')
   // The environment is told at once (what sessions start from, its destination found again).
   assert.equal(changes, 1)
+  assert.deepEqual((await post({ workspace: 'nas-thing' })).body, { template: 'nas-node', workspace: 'nas-thing', direct: false })
+  assert.equal(changes, 2)
   // Choosing a template again drops the workspace.
   await post({ template: 'docker-node' })
-  assert.deepEqual(await readDevboxChoice(env), { template: 'docker-node', workspace: null })
+  assert.deepEqual(await readDevboxChoice(env), { template: 'docker-node', workspace: null, direct: true })
   await post({ template: '' })
   registerTemplateRoutes({ connection: { fetch: { register: (r) => { routes[r.path] = r } } } }, { list: async () => { throw new Error('Coder does not answer') }, env })
   assert.deepEqual(await get(), { template: 'harness-devbox', workspace: null, default: 'harness-devbox', templates: [], workspaces: [], error: 'Coder does not answer' })
