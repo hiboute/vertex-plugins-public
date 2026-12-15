@@ -34,30 +34,42 @@ person's workspaces.
 
 A Coder workspace reached over SSH as an environment of the new-session picker.
 Its template is the person's choice, in the environment's **Edit environment**
-dialog (and in the Settings section of this page): the list holds the
-templates of their Coder that take this plugin's SSH key (parameter
-`harness_ssh_key`), by the name Coder shows. By default it is `harness-devbox`
-(`plugins/coder/templates/harness-devbox`: Docker in a rootless sidecar, sshd on
-2222), the workspace `devbox`; the language templates of
-`plugins/coder/templates/docker-dev` pushed with `harness_network` can be one
-too, each its own workspace `devbox-<template>` (`devbox-docker-python`). A
-template on a Docker host the server cannot reach (another machine) has no
-`harness_ssh_key`, so it is not listed. Switching keeps the other dev box as it
-is in Coder; the next session started there uses the new one. The choice is kept
-in `$DSH_HOME/coder-devbox/devbox.json` (`GET /api/coder-devbox/templates`,
-`POST /api/coder-devbox/devbox-template`).
+dialog (and in the Settings section of this page): the list holds every
+template of their Coder, by the name Coder shows. By default it is
+`harness-devbox` (`plugins/coder/templates/harness-devbox`: Docker in a rootless
+sidecar, sshd on 2222), the workspace `devbox`; any other template is its own
+workspace `devbox-<template>` (`devbox-docker-python`). Switching keeps the other
+dev box as it is in Coder; the next session started there uses the new one. The
+choice is kept in `$DSH_HOME/coder-devbox/devbox.json` (`GET
+/api/coder-devbox/templates`, `POST /api/coder-devbox/devbox-template`).
 
-The same list offers the person's existing Coder workspaces whose template takes
-the key: picking one (`{workspace}`) makes it the dev box as it is, with its
-home folder; it gets the plugin's SSH key at its next start (a running one is
-restarted once for it). Picking a template again goes back to that template's
-own dev box.
+How a session reaches it depends on the template:
+
+- **Directly**, for a template that takes this plugin's SSH key (parameter
+  `harness_ssh_key`): harness-devbox, and the language templates of
+  `plugins/coder/templates/docker-dev` pushed with `harness_network`. They run
+  the plugin's sshd on the server's Docker network.
+- **Through Coder**, for any other (a template on another Docker host, such as
+  the NAS or the nuc): the plugin fetches the coder CLI from the person's Coder
+  (same version, into `$DSH_HOME/coder-devbox/bin`, about 100 MB once) and opens
+  a listener on 127.0.0.1 whose connections go to the workspace agent's own SSH
+  server (`coder ssh --stdio`, tunnel.mjs). The listener serves only
+  connections of the dsh's own account (Linux `/proc/net/tcp`), since the
+  agent's server takes any key. The workspace gets no key and is never
+  restarted for one.
+
+The same list offers the person's existing Coder workspaces: picking one
+(`{workspace}`) makes it the dev box as it is, in its project folder. One of a
+template that takes the key gets it at its next start (a running one is
+restarted once for it); any other is reached through Coder. Picking a template
+again goes back to that template's own dev box.
 
 Where the core gives each session a workspace of its own (sandboxes), that
-workspace is made from the chosen template. With one of the person's workspaces
-chosen, sessions run in that workspace instead, in its project folder
-(`~/<repo>`), and the picker offers Folder only: the workspace already has its
-repository.
+workspace is made from the chosen template when it takes the key, else from
+harness-devbox. With one of the person's workspaces, or a template reached
+through Coder, chosen, sessions run in that one workspace instead. With one of
+the person's workspaces, they open its project folder (`~/<repo>`), and the
+picker offers Folder only: the workspace already has its repository.
 
 ## Sandboxed sessions
 

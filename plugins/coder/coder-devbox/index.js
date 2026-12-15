@@ -8,7 +8,9 @@
 // SSH destination back to the environment. The key pair is this account's own,
 // ~/.ssh/id_vertex_coder, made on first use; only its public half goes to Coder. The dev box's
 // template is the person's choice (harness-devbox by default), kept in
-// $DSH_HOME/coder-devbox/devbox.json and set from the environment's dialog (client.js).
+// $DSH_HOME/coder-devbox/devbox.json and set from the environment's dialog (client.js). A
+// template that takes no key (another Docker host, no sshd of the plugin's) is reached through
+// Coder's own connection: a tunnel on 127.0.0.1 (tunnel.mjs).
 import { execFile } from 'node:child_process'
 import { chmod, mkdir, readFile, rename, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
@@ -20,6 +22,7 @@ import Schema from '@deepseek-ai/schemastery'
 import { BACKEND_URL, createBackend } from './backend.mjs'
 import { TEMPLATE, TEMPLATE_NAME, coderApi, coderMe } from './coder.mjs'
 import { createProjectCard, registerProjectRoutes } from './project.js'
+import { ensureCli, scanHostKey, startTunnel } from './tunnel.mjs'
 
 export const name = 'coder-devbox'
 
@@ -57,7 +60,8 @@ export const ROOT = '/home/coder/workspace'
 export const WAIT_MS = 75_000
 
 const run = promisify(execFile)
-const KNOWN = /^\[(coder-[a-z0-9-]+)\]:(\d{1,5}) ssh-ed25519 [A-Za-z0-9+/]+={0,2}$/
+// The dev box's sshd (coder-<owner>-<name>), or a workspace agent's behind a tunnel (127.0.0.1).
+const KNOWN = /^\[(coder-[a-z0-9-]+|127\.0\.0\.1)\]:(\d{1,5}) (?:ssh-ed25519|ecdsa-sha2-nistp256|ssh-rsa) [A-Za-z0-9+/]+={0,2}$/
 
 const homeOf = (env) => env.HOME || homedir()
 
@@ -173,8 +177,26 @@ export async function askDevbox ({ url, token, publicKey, template, workspace, f
   let body = null
   try { body = await res.json() } catch { /* said below */ }
   if (!res.ok) throw new Error(body?.error ?? `The Coder plugin answered HTTP ${res.status}.`)
-  if (!body || typeof body.host !== 'string' || typeof body.knownHosts !== 'string') throw new Error('The Coder plugin answered no SSH destination.')
+  if (body?.via === 'coder' ? typeof body.workspace !== 'string' || typeof body.root !== 'string' : !body || typeof body.host !== 'string' || typeof body.knownHosts !== 'string') throw new Error('The Coder plugin answered no SSH destination.')
   return body
+}
+
+/**
+ * The SSH destination of a workspace reached through Coder: a tunnel of this process on
+ * 127.0.0.1 (one per workspace, kept in `tunnels`), its host key in known_hosts. The coder CLI
+ * comes from the person's Coder into `dir`.
+ */
+export async function throughCoder ({ box, coder, dir, home, identityFile, tunnels, ensure = ensureCli, start = startTunnel, scan = scanHostKey, log }) {
+  let tunnel = tunnels.get(box.workspace)
+  if (!tunnel) {
+    const cli = await ensure({ url: coder.url, token: coder.token, dir })
+    tunnel = start({ ...cli, workspace: box.workspace, log })
+    tunnels.set(box.workspace, tunnel)
+  }
+  let open
+  try { open = await tunnel } catch (error) { tunnels.delete(box.workspace); throw error }
+  await writeKnownHosts(home, await scan(open.port))
+  return { host: '127.0.0.1', port: open.port, user: box.user || 'coder', root: box.root, identityFile }
 }
 
 /** The route the plugin page's Settings section reads (client.js). */
@@ -204,13 +226,17 @@ export const choiceFile = (env = process.env) => join(env.DSH_HOME || join(homeO
 
 const WORKSPACE_NAME = /^[a-z0-9](?:[a-z0-9-]{0,30}[a-z0-9])?$/
 
-/** The dev box the person chose: {template, workspace} (workspace: one of theirs, else null for the template's own); harness-devbox by default. */
+/**
+ * The dev box the person chose: {template, workspace, direct} (workspace: one of theirs, else null
+ * for the template's own; direct: false when it is reached through Coder); harness-devbox by default.
+ */
 export async function readDevboxChoice (env = process.env) {
+  const none = { template: TEMPLATE, workspace: null, direct: true }
   try {
-    const { template, workspace } = JSON.parse(await readFile(choiceFile(env), 'utf8'))
-    if (typeof template !== 'string' || !TEMPLATE_NAME.test(template)) return { template: TEMPLATE, workspace: null }
-    return { template, workspace: typeof workspace === 'string' && WORKSPACE_NAME.test(workspace) ? workspace : null }
-  } catch { return { template: TEMPLATE, workspace: null } }
+    const { template, workspace, direct } = JSON.parse(await readFile(choiceFile(env), 'utf8'))
+    if (typeof template !== 'string' || !TEMPLATE_NAME.test(template)) return none
+    return { template, workspace: typeof workspace === 'string' && WORKSPACE_NAME.test(workspace) ? workspace : null, direct: direct !== false }
+  } catch { return none }
 }
 
 /** The dev box's template: the person's choice, else harness-devbox. */
@@ -218,23 +244,24 @@ export async function readDevboxTemplate (env = process.env) {
   return (await readDevboxChoice(env)).template
 }
 
-export async function writeDevboxTemplate (template, env = process.env, workspace = null) {
+export async function writeDevboxTemplate (template, env = process.env, workspace = null, direct = true) {
   const file = choiceFile(env)
   await mkdir(join(file, '..'), { recursive: true, mode: 0o700 })
   const tmp = `${file}.${process.pid}.tmp`
-  await writeFile(tmp, JSON.stringify({ template, ...(workspace ? { workspace } : {}), updatedAt: new Date().toISOString() }, null, 2), { mode: 0o600 })
+  await writeFile(tmp, JSON.stringify({ template, ...(workspace ? { workspace } : {}), direct, updatedAt: new Date().toISOString() }, null, 2), { mode: 0o600 })
   await rename(tmp, file)
 }
 
 /**
- * The two routes of the choice: GET answers the templates that can be a dev box, the person's
- * workspaces of them, and the chosen one; POST {template} keeps a template ('' goes back to
- * harness-devbox), POST {workspace} one of those workspaces. The next session start uses it.
+ * The two routes of the choice: GET answers every template of the person's Coder, their
+ * workspaces, and the chosen one (`direct`: reached on the server's network, else through Coder);
+ * POST {template} keeps a template ('' goes back to harness-devbox), POST {workspace} one of
+ * those workspaces. The next session start uses it.
  */
 export function registerTemplateRoutes (ctx, { list, workspaces: listWorkspaces = async () => [], env = process.env, onChange = async () => {} }) {
   const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } })
-  const devboxes = async () => (await list()).filter((t) => t.devbox).map(({ name, displayName, description, icon }) => ({ name, displayName, description, icon }))
-  const boxes = async () => (await listWorkspaces()).filter((w) => w.devbox).map(({ name, template, templateDisplayName, status }) => ({ name, template, templateDisplayName, status }))
+  const devboxes = async () => (await list()).map(({ name, displayName, description, icon, devbox }) => ({ name, displayName, description, icon, direct: name === TEMPLATE || Boolean(devbox) }))
+  const boxes = async () => (await listWorkspaces()).map(({ name, template, templateDisplayName, status, devbox }) => ({ name, template, templateDisplayName, status, direct: template === TEMPLATE || Boolean(devbox) }))
   ctx.connection.fetch.register({
     path: TEMPLATES_PATH,
     methods: ['GET'],
@@ -260,19 +287,20 @@ export function registerTemplateRoutes (ctx, { list, workspaces: listWorkspaces 
         if (typeof input.workspace !== 'string' || !WORKSPACE_NAME.test(input.workspace)) return json({ error: 'Choose one of your workspaces.' }, 400)
         let found
         try { found = (await boxes()).find((w) => w.name === input.workspace) } catch (error) { return json({ error: error?.message ?? String(error) }, 502) }
-        if (!found) return json({ error: `${input.workspace} is not one of your workspaces that can be a dev box.` }, 400)
-        await writeDevboxTemplate(found.template, env, found.name)
+        if (!found) return json({ error: `${input.workspace} is not one of your workspaces.` }, 400)
+        await writeDevboxTemplate(found.template, env, found.name, found.direct)
         await onChange()
-        return json({ template: found.template, workspace: found.name })
+        return json({ template: found.template, workspace: found.name, direct: found.direct })
       }
       const wanted = input?.template === '' || input?.template === null ? TEMPLATE : input?.template
       if (typeof wanted !== 'string' || !TEMPLATE_NAME.test(wanted)) return json({ error: 'Choose a template.' }, 400)
       let offered
       try { offered = await devboxes() } catch (error) { return json({ error: error?.message ?? String(error) }, 502) }
-      if (!offered.some((t) => t.name === wanted)) return json({ error: `The ${wanted} template cannot be a dev box on your Coder.` }, 400)
-      await writeDevboxTemplate(wanted, env)
+      const picked = offered.find((t) => t.name === wanted)
+      if (!picked) return json({ error: `Your Coder has no ${wanted} template.` }, 400)
+      await writeDevboxTemplate(wanted, env, null, picked.direct)
       await onChange()
-      return json({ template: wanted, workspace: null })
+      return json({ template: wanted, workspace: null, direct: picked.direct })
     }
   })
 }
@@ -303,6 +331,9 @@ export function apply (ctx, config = {}, { env = process.env, fetch: doorFetch, 
   const token = 'own'
   const fetchImpl = doorFetch ?? backend.fetch
   const home = homeOf(env)
+  // Workspaces reached through Coder: one tunnel each, for as long as the plugin runs.
+  const tunnels = new Map()
+  const cliDir = join(env.DSH_HOME || join(home, '.dsh'), 'coder-devbox')
 
   const keep = async (environments) => {
     const coder = environments.manage(PLUGIN, { label: 'Coder' })
@@ -310,16 +341,21 @@ export function apply (ctx, config = {}, { env = process.env, fetch: doorFetch, 
     const unsandbox = typeof coder.sandbox === 'function'
       ? coder.sandbox({
         // A workspace of the session's own, of the dev box template the person chose.
-        create: async ({ key, repos, onStep }) => makeSandbox({ url, token, key, repos, template: (await readDevboxChoice(env)).template, home, keygen, fetch: fetchImpl, onStep }),
+        create: async ({ key, repos, onStep }) => {
+          const choice = await readDevboxChoice(env)
+          return makeSandbox({ url, token, key, repos, template: choice.direct ? choice.template : TEMPLATE, home, keygen, fetch: fetchImpl, onStep })
+        },
         remove: async ({ key }) => { await callDoor({ url, token, fetch: fetchImpl, path: '/sandbox/act', body: { action: 'delete', key }, timeoutMs: 90_000 }) },
-        // One of the person's existing workspaces chosen as the dev box: sessions run there (prepare), none of their own.
-        perSession: async () => !(await readDevboxChoice(env)).workspace
+        // One of the person's existing workspaces, or a template reached through Coder, chosen as the
+        // dev box: sessions run there (prepare), in none of their own.
+        perSession: async () => { const choice = await readDevboxChoice(env); return !choice.workspace && choice.direct }
       })
       : () => {}
     const unprepare = coder.prepare(async () => {
       const key = await ensureKey({ home, keygen })
       const choice = await readDevboxChoice(env)
       const box = await askDevbox({ url, token, publicKey: key.publicKey, template: choice.template, workspace: choice.workspace, fetch: fetchImpl })
+      if (box.via === 'coder') return { ssh: await throughCoder({ box, coder: settings, dir: cliDir, home, identityFile: key.identityFile, tunnels, log }) }
       await writeKnownHosts(home, box.knownHosts)
       return { ssh: { host: box.host, port: box.port, user: box.user, root: box.root, identityFile: key.identityFile } }
     })
@@ -328,13 +364,18 @@ export function apply (ctx, config = {}, { env = process.env, fetch: doorFetch, 
     const [existing] = await coder.list()
     // Until its first start the destination is a placeholder: the first start fills it in.
     const ssh = existing?.ssh ?? { host: 'coder-devbox', port: 2222, user: 'coder', root: ROOT, identityFile: join(home, '.ssh', 'id_vertex_coder') }
-    await coder.upsert({ key: KEY, name: existing ? undefined : ENVIRONMENT_NAME, ssh, modes: await modesNow() })
+    // Stale: a tunnel's port is this run's own, so the first command finds the destination again.
+    await coder.upsert({ key: KEY, name: existing ? undefined : ENVIRONMENT_NAME, ssh, modes: await modesNow(), stale: true })
     // Another dev box chosen: what sessions start from, and its destination found again at the next command.
     chosen = async () => {
       const [now] = await coder.list()
       if (now) await coder.upsert({ key: KEY, ssh: now.ssh, modes: await modesNow(), stale: true })
     }
-    return () => { unprepare(); unsandbox(); chosen = async () => {} }
+    return () => {
+      unprepare(); unsandbox(); chosen = async () => {}
+      for (const t of tunnels.values()) t.then((open) => open.close(), () => {})
+      tunnels.clear()
+    }
   }
   let chosen = async () => {}
 

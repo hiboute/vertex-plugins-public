@@ -369,9 +369,10 @@ window.__ModuleLoader__.load({
           const d = await response.json().catch(() => null);
           if (!response.ok) throw new Error((d && d.error) || 'Request failed (' + response.status + ').');
           setData((x) => ({...x, template: d.template, workspace: d.workspace || null}));
-          setNote(d.workspace
-            ? 'Saved. The next session started here uses your workspace ' + d.workspace + '.'
-            : 'Saved. The next session started here uses a ' + templateName(data.templates, d.template) + ' workspace.');
+          setNote((d.workspace
+            ? 'Saved. The next session started here uses your workspace ' + d.workspace
+            : 'Saved. The next session started here uses a ' + templateName(data.templates, d.template) + ' workspace')
+            + (d.direct === false ? ', reached through Coder.' : '.'));
         } catch (e) { setNote(e.message); } finally { setBusy(false); }
       };
       const list = data ? data.templates || [] : [];
@@ -388,9 +389,9 @@ window.__ModuleLoader__.load({
             value ? null : h('option', {value: ''}, 'Choose a template or a workspace'),
             list.length ? h('optgroup', {label: 'A dev box made from a template'}, list.map((t) => h('option', {key: t.name, value: 't:' + t.name}, t.displayName))) : null,
             mine.length ? h('optgroup', {label: 'One of your workspaces'}, mine.map((w) => h('option', {key: w.name, value: 'w:' + w.name}, workspaceLine(w)))) : null)
-            : h('div', {className: 'vcw-err', role: 'alert', style: {marginTop: 0}}, data.error || 'Your Coder has no template that can be a dev box.'),
+            : h('div', {className: 'vcw-err', role: 'alert', style: {marginTop: 0}}, data.error || 'Your Coder has no template.'),
         chosen && chosen.description ? small(chosen.description) : null,
-        list.length || mine.length ? small('A template gets its own dev box workspace, kept when you switch. One of your workspaces is used as it is; it gets this plugin\u2019s SSH key at its next start. Only templates that take that key are listed: harness-devbox, and the language templates pushed with harness_network.') : null,
+        list.length || mine.length ? small('A template gets its own dev box workspace, kept when you switch. One of your workspaces is used as it is, in its own folder. Templates on this server\u2019s network (harness-devbox, and the language templates pushed with harness_network) are reached directly, and a workspace of one gets this plugin\u2019s SSH key at its next start; any other template (another Docker host, such as the NAS) is reached through Coder\u2019s own connection.') : null,
         note ? h('div', {className: 'vcw-note', role: 'status', style: {padding: 0}}, note) : null);
     }
 
