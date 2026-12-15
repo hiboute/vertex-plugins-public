@@ -734,6 +734,14 @@ window.__ModuleLoader__.load({
 						h('p', null, t(`${kind}.instead`)));
 				}
 
+				// What the plugin that keeps an environment adds to its dialog (the Coder dev box: which template):
+				// window.__vxManagedEnvPanes, a Map from the plugin's id (`managed.by`) to {Component}, which the
+				// plugin's own client fills in. The pane saves its own choices; none set, nothing is shown.
+				function managedPane(environment) {
+					const pane = window.__vxManagedEnvPanes?.get?.(environment?.managed?.by);
+					return pane?.Component ? h(pane.Component, { environment }) : null;
+				}
+
 				function EnvironmentDialog({ t, initial, options, onClose, onSaved, onDeleted }) {
 					const editing = Boolean(initial?.id);
 					const [tab, setTab] = useState(initial?.kind ?? 'server');
@@ -854,7 +862,9 @@ window.__ModuleLoader__.load({
 						body = h(React.Fragment, null,
 							h('label', { className: 'env-field' }, h('span', { className: 'env-label' }, t('name')), h('input', { className: 'env-input', value: form.name, onChange: (e) => set({ name: e.target.value }) })),
 							initial?.managed
-								? h('p', { className: 'env-sub' }, `${initial.managed.label ?? initial.managed.by} keeps this machine: it starts it and fills in the connection for each session. Its setup script and variables are yours to edit.`)
+								? h(React.Fragment, null,
+									h('p', { className: 'env-sub' }, `${initial.managed.label ?? initial.managed.by} keeps this machine: it starts it and fills in the connection for each session. Its setup script and variables are yours to edit.`),
+									managedPane(initial))
 								: h(React.Fragment, null, field('host', 'SSH host', 'mac-mini.example.net'), field('user', 'SSH user', 'developer'), field('port', 'SSH port', '22'), field('root', 'Remote workspace', '/Users/developer/repos/app'), field('identityFile', 'Identity file on the Vertex server (optional)', '/home/user/.ssh/id_ed25519')),
 							initial?.managed ? null : h('p', { className: 'env-sub' }, 'Commands and files run on this machine: the usual file and shell tools, plus remote_exec and remote_files. The remote host needs Python 3 and Bash. Install its verified host key in your server account’s known_hosts before connecting; private keys stay on the server.'),
 							rowCard('setup', t('setup'), setupLines ? t('setup.set', { n: setupLines }) : t('setup.none')), rowCard('vars', t('vars'), varsCount ? t('vars.count', { n: varsCount }) : t('vars.none')),

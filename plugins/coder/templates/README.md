@@ -5,8 +5,14 @@ The plugin needs two kinds of templates on your Coder deployment, both in
 
 | Template name | Source | Used by |
 | --- | --- | --- |
-| `harness-devbox` | `harness-devbox` | the Coder dev box of the picker, and sandboxed sessions |
-| `docker-node`, `docker-python`, `docker-go`, `docker-universal` | `docker-dev`, pushed once per stack | the Coder workspace card of a project |
+| `harness-devbox` | `harness-devbox` | the Coder dev box of the picker (by default), and sandboxed sessions |
+| `docker-node`, `docker-python`, `docker-go`, `docker-universal` | `docker-dev`, pushed once per stack | the Coder workspace card of a project, and the dev box when pushed with `harness_network` |
+
+The names are only defaults: the project card lists every template of your
+Coder with the `harness_context` parameter (any push of `docker-dev`, such as
+one per Docker host with `--variable docker_host=...`), and the dev box's
+choice every template with the `harness_ssh_key` parameter, both by the name
+Coder shows (`coder templates edit <name> --display-name ...`).
 
 1. Push them with the Coder CLI, signed in as a template admin
    (`coder login https://coder.example.com`):
@@ -20,9 +26,12 @@ The plugin needs two kinds of templates on your Coder deployment, both in
    # One template per stack. llm_*: an optional Anthropic- and
    # OpenAI-compatible gateway (LiteLLM) for Claude Code, Codex and opencode;
    # leave them out and Claude Code uses each person's own Claude login.
+   # harness_network: as for harness-devbox, so each can be a dev box too.
+   # Leave it out for a Docker host the server cannot reach.
    for stack in node python go universal; do
      coder templates push "docker-$stack" -d docker-dev --yes \
        --variable stack="$stack" \
+       --variable harness_network=vertex_default \
        --variable llm_base_url=https://litellm.example.com \
        --variable llm_model=my-model \
        --variable llm_api_key="$LITELLM_KEY"

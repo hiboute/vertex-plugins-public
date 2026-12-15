@@ -6,11 +6,16 @@
 
 import { connect } from 'node:net'
 
+/** The dev box's template when the person has chosen none, and the template of every sandbox. */
 export const TEMPLATE = 'harness-devbox'
 export const WORKSPACE = 'devbox'
 export const SSH_PORT = 2222
 export const ROOT = '/home/coder/workspace'
 export const KEY_PARAMETER = 'harness_ssh_key'
+/** The parameter of a template a project workspace can be made of (templates/docker-dev). */
+export const CONTEXT_PARAMETER = 'harness_context'
+/** A Coder template name. */
+export const TEMPLATE_NAME = /^[A-Za-z0-9](?:[A-Za-z0-9_-]{0,62}[A-Za-z0-9])?$/
 export const KNOWN_HOSTS_KEY = '1_known_hosts'
 /** Workspaces made for one sandboxed session each: `<repo>-<key>`, or `sbx-<key>` without a repository. */
 export const SANDBOX_PREFIX = 'sbx-'
@@ -224,22 +229,58 @@ export async function readKnownHosts (api, agentId, host, { timeoutMs = 90_000 }
 }
 
 /**
+ * The templates of this Coder that the plugin can use, as the person's token sees them: every one
+ * not deprecated, with what its active version takes. `devbox`: it has the SSH key parameter, so it
+ * can be a dev box (harness-devbox, or a language template pushed with harness_network);
+ * `project`: it has the project context parameter, so a project workspace can be made of it.
+ * Sorted by the name Coder shows.
+ */
+export async function listTemplates (api) {
+  const all = await api.get('/api/v2/templates')
+  const live = (Array.isArray(all) ? all : []).filter((t) => t && !t.deprecated && typeof t.name === 'string' && TEMPLATE_NAME.test(t.name))
+  const out = await Promise.all(live.map(async (t) => {
+    const params = await api.get(`/api/v2/templateversions/${encodeURIComponent(t.active_version_id)}/rich-parameters`).catch(() => null)
+    const names = new Set((Array.isArray(params) ? params : []).map((p) => p?.name).filter(Boolean))
+    return {
+      name: t.name,
+      displayName: String(t.display_name || t.name).slice(0, 120),
+      description: String(t.description ?? '').slice(0, 300),
+      icon: typeof t.icon === 'string' ? t.icon.slice(0, 300) : '',
+      devbox: names.has(KEY_PARAMETER),
+      project: names.has(CONTEXT_PARAMETER)
+    }
+  }))
+  return out.sort((a, b) => a.displayName.localeCompare(b.displayName))
+}
+
+/** The dev box workspace of a template: `devbox` for harness-devbox, `devbox-<template>` for another. */
+export function devboxName (template = TEMPLATE) {
+  return template === TEMPLATE ? WORKSPACE : nameSlug(`${WORKSPACE}-${template}`)
+}
+
+/**
  * Makes the person's dev box ready for an SSH session with `publicKey`: made when they have
  * none, started when stopped, rebuilt when its key is another, and waited for until its agent is
  * ready. Answers what the harness's SSH environment needs.
  */
-export async function ensureDevbox (api, user, publicKey, { name = WORKSPACE, wait = sleep, pollMs = 2_000, deadlineMs = 6 * 60_000, now = Date.now, log = () => {}, reach = tcpOpen, sshWaitMs = 60_000, onStep = () => {} } = {}) {
+export async function ensureDevbox (api, user, publicKey, { template: templateName = TEMPLATE, name = devboxName(templateName), wait = sleep, pollMs = 2_000, deadlineMs = 6 * 60_000, now = Date.now, log = () => {}, reach = tcpOpen, sshWaitMs = 60_000, onStep = () => {} } = {}) {
   if (typeof publicKey !== 'string' || !PUBLIC_KEY.test(publicKey.trim())) throw new CoderError('publicKey must be one ssh-ed25519 public key line.', 400)
   const key = publicKey.trim()
+  if (typeof templateName !== 'string' || !TEMPLATE_NAME.test(templateName)) throw new CoderError('Invalid template name.', 400)
   const templates = await api.get('/api/v2/templates')
-  const template = (Array.isArray(templates) ? templates : []).find((t) => t?.name === TEMPLATE && !t.deprecated)
-  if (!template) throw new CoderError(`Coder has no ${TEMPLATE} template.`, 503)
+  const template = (Array.isArray(templates) ? templates : []).find((t) => t?.name === templateName && !t.deprecated)
+  if (!template) throw new CoderError(`Coder has no ${templateName} template.`, 503)
+  if (templateName !== TEMPLATE) {
+    // Another template than harness-devbox: only one that takes the key (and so runs the sshd) can be a dev box.
+    const versionParams = await api.get(`/api/v2/templateversions/${encodeURIComponent(template.active_version_id)}/rich-parameters`)
+    if (!(Array.isArray(versionParams) ? versionParams : []).some((p) => p?.name === KEY_PARAMETER)) throw new CoderError(`The ${template.display_name || templateName} template cannot be a dev box: it has no ${KEY_PARAMETER} parameter (push it with harness_network set, plugins/coder/templates/README.md).`, 409)
+  }
   const params = [{ name: KEY_PARAMETER, value: key }]
   const owner = encodeURIComponent(user.username)
-  const found = await api.get(`/api/v2/workspaces?q=${encodeURIComponent(`owner:${user.username} template:${TEMPLATE}`)}&limit=25`)
-  const all = (found?.workspaces ?? []).filter((w) => w?.template_name === TEMPLATE || w?.template_id === template.id)
+  const found = await api.get(`/api/v2/workspaces?q=${encodeURIComponent(`owner:${user.username} template:${templateName}`)}&limit=25`)
+  const all = (found?.workspaces ?? []).filter((w) => w?.template_name === templateName || w?.template_id === template.id)
   // The dev box is `devbox`, else the person's other harness-devbox workspace, never a sandbox's;
-  // a sandbox is its own workspace, by name.
+  // a sandbox is its own workspace, by name. A dev box of another template is `devbox-<template>`.
   let workspace = name === WORKSPACE
     ? all.find((w) => w.name === WORKSPACE) ?? all.find((w) => !isSandboxName(w.name))
     : all.find((w) => w.name === name)

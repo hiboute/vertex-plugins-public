@@ -10,6 +10,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import test from 'node:test'
 
+import { readDevboxTemplate, registerTemplateRoutes } from './index.js'
 import { createProjectCard, registerProjectRoutes } from './project.js'
 
 test('Coder workspace card: create, the steps of a start, ready with its buttons, instructions changed, phone', async (t) => {
@@ -40,6 +41,12 @@ test('Coder workspace card: create, the steps of a start, ready with its buttons
   apply(ctx, { home: join(temp, 'state'), projectsHome: join(temp, 'home', 'projects') })
   if (!provided.projectKnowledge) return t.skip('this core does not provide projectKnowledge')
 
+  // The templates of the person's Coder: the VPS and NAS ones take a project, the dev box's does not.
+  const TEMPLATES = [
+    { name: 'docker-node', displayName: 'Node.js on the VPS + Claude Code', description: 'Node.js LTS, npm, pnpm, Yarn.', icon: '', project: true, devbox: true },
+    { name: 'harness-devbox', displayName: 'harness-devbox', description: '', icon: '', project: false, devbox: true },
+    { name: 'nas-python', displayName: 'Python on the NAS + Claude Code', description: 'Same as docker-python, but on the NAS.', icon: '', project: true, devbox: false }
+  ]
   // The plugin's program, stood in for: a workspace that starts in a few reads.
   const coder = { w: null, reads: 0 }
   const view = () => {
@@ -59,12 +66,16 @@ test('Coder workspace card: create, the steps of a start, ready with its buttons
   }
   const door = async (url, init) => {
     const body = JSON.parse(init.body)
+    if (url.endsWith('/templates')) return Response.json({ templates: TEMPLATES })
     if (url.endsWith('/project/state')) { coder.reads += 1; return Response.json(view()) }
     if (body.action === 'create') { coder.w = { ...body }; coder.reads = 0; return Response.json(view()) }
     if (body.context !== undefined) coder.w.context = body.context
     return Response.json(view())
   }
   const git = async (args) => args[0] === '-C' ? { stdout: 'git@github.com:acme/webshop.git\n' } : { stdout: 'abc HEAD' }
+  // The dev box's template routes (index.js), over the same list.
+  const choiceEnv = { HOME: join(temp, 'home'), DSH_HOME: join(temp, 'dsh') }
+  registerTemplateRoutes(ctx, { env: choiceEnv, list: async () => TEMPLATES })
   registerProjectRoutes(ctx, createProjectCard({ knowledge: provided.projectKnowledge, url: 'http://door/coder', token: 'k', env: { DSH_HOME: join(temp, 'dsh'), HARNESS_USER: 'ada' }, fetch: door, git }))
 
   // The core's git-workspace routes, as a person signed in through the server's GitHub App sees them: two pages.
@@ -114,10 +125,15 @@ test('Coder workspace card: create, the steps of a start, ready with its buttons
 
     // No workspace yet: the defaults written out, one button.
     const card = page.getByRole('region', { name: 'Coder workspace' })
-    await card.getByText("acme/webshop · Node · Claude Code on the server's model · instructions, dotfiles").waitFor()
+    await card.getByText("acme/webshop · Node.js on the VPS + Claude Code · Claude Code on the server's model · instructions, dotfiles").waitFor()
     if (shots) await page.screenshot({ path: join(shots, 'card-create-desktop.png') })
     await card.getByRole('button', { name: 'Change' }).click()
-    await card.getByRole('group', { name: 'Template' }).getByRole('button', { name: 'Node' }).waitFor()
+    // The template: the ones of the person's Coder that can hold a project, by the name Coder shows.
+    const template = card.getByRole('combobox', { name: /^Template/ })
+    assert.deepEqual(await template.locator('option').allTextContents(), ['Node.js on the VPS + Claude Code', 'Python on the NAS + Claude Code'])
+    assert.equal(await template.inputValue(), 'docker-node')
+    await template.selectOption('nas-python')
+    await card.getByText('Same as docker-python, but on the NAS.').waitFor()
     if (shots) await page.screenshot({ path: join(shots, 'card-change-desktop.png') })
 
     // The repository: the person's own repositories listed (both pages), filtered as they type, picked with a click.
@@ -164,7 +180,7 @@ test('Coder workspace card: create, the steps of a start, ready with its buttons
     await card.getByRole('button', { name: 'Done' }).click()
     await card.getByRole('button', { name: 'Create workspace' }).click()
     assert.equal(coder.w.repoUrl, 'https://github.com/acme/webshop.git')
-    assert.equal(coder.w.template, 'docker-node')
+    assert.equal(coder.w.template, 'nas-python')
     assert.equal(coder.w.dotfilesUri, 'https://github.com/ada/dotfiles')
     assert.ok(coder.w.context.length > 100)
 
@@ -187,6 +203,27 @@ test('Coder workspace card: create, the steps of a start, ready with its buttons
     if (shots) await page.screenshot({ path: join(shots, 'card-changed-desktop.png') })
     await card.getByRole('button', { name: 'Apply (restart)' }).click()
     await card.getByText(/In sync/).waitFor({ timeout: 30_000 })
+
+    // The dev box's template, as the Coder dev box's Edit environment dialog shows it (runners' managed pane).
+    await page.evaluate(() => {
+      const box = document.createElement('div')
+      box.id = 'devbox-pane'
+      box.setAttribute('role', 'dialog')
+      box.setAttribute('aria-label', 'Edit environment')
+      box.style.cssText = 'position:fixed;right:16px;bottom:16px;width:420px;padding:16px;background:#fff;border:1px solid #ddd;border-radius:12px'
+      document.body.append(box)
+      window.ReactDOM.createRoot(box).render(window.React.createElement(window.__vxManagedEnvPanes.get('coder').Component, { environment: { managed: { by: 'coder' } } }))
+    })
+    const pane = page.getByRole('dialog', { name: 'Edit environment' })
+    const devbox = pane.getByRole('combobox', { name: 'Coder template' })
+    await devbox.waitFor()
+    assert.deepEqual(await devbox.locator('option').allTextContents(), ['Node.js on the VPS + Claude Code', 'harness-devbox'])
+    assert.equal(await devbox.inputValue(), 'harness-devbox')
+    await devbox.selectOption('docker-node')
+    await pane.getByText(/Saved\. The next session started here uses a Node\.js on the VPS \+ Claude Code workspace\./).waitFor()
+    assert.equal(await readDevboxTemplate(choiceEnv), 'docker-node')
+    if (shots) await page.screenshot({ path: join(shots, 'devbox-template-desktop.png') })
+    await page.evaluate(() => document.getElementById('devbox-pane').remove())
 
     await page.setViewportSize({ width: 390, height: 844 })
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true)

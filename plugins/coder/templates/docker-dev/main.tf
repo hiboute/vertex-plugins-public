@@ -73,6 +73,12 @@ variable "docker_host" {
   description = "Docker Engine the workspaces run on: empty for the Coder host's own, or an address such as tcp://other-host:2375."
 }
 
+variable "harness_network" {
+  type        = string
+  default     = ""
+  description = "Docker network of the Vertex (or dsh) server's container. Set, a workspace can be a Coder dev box of the coder-devbox plugin: the template takes the plugin's SSH key (parameter harness_ssh_key) and, when one is given, runs an sshd on 2222 and joins this network as coder-<owner>-<workspace>, the host the server connects to. Empty (a Docker host the server cannot reach, such as another machine): no dev box."
+}
+
 variable "github_repos" {
   type        = list(string)
   default     = []
@@ -290,6 +296,86 @@ data "coder_parameter" "harness_context" {
   order        = 20
 }
 
+# Set by the coder-devbox plugin of Vertex when this workspace is a person's dev
+# box (the "Coder dev box" environment, template chosen in its dialog): the
+# public key of their Vertex account. Only where harness_network is set.
+data "coder_parameter" "harness_ssh_key" {
+  count        = var.harness_network == "" ? 0 : 1
+  name         = "harness_ssh_key"
+  display_name = "Vertex SSH public key"
+  description  = "Filled in by Vertex when this workspace is your Coder dev box. Leave empty."
+  type         = "string"
+  default      = ""
+  icon         = "/icon/terminal.svg"
+  mutable      = true
+  order        = 21
+  validation {
+    regex = "^$|^ssh-(ed25519|rsa) [A-Za-z0-9+/=]+( [^'\\n]*)?$"
+    error = "One OpenSSH public key line (ssh-ed25519 AAAA... comment)."
+  }
+}
+
+locals {
+  # A dev box: the key given, so the sshd runs and the server's network is joined.
+  ssh_key       = var.harness_network == "" ? "" : trimspace(data.coder_parameter.harness_ssh_key[0].value)
+  ssh_on        = local.ssh_key != ""
+  ssh_port      = 2222
+  ssh_host      = "coder-${data.coder_workspace_owner.me.name}-${lower(data.coder_workspace.me.name)}"
+  ssh_workspace = "/home/coder/workspace"
+}
+
+# The dev box's sshd: the coder user on 2222, key login only, the key of the
+# parameter only. Its host key lives in the home volume, so the known_hosts
+# line the plugin reads (agent metadata 1_known_hosts) stays valid across
+# rebuilds. An SSH session has none of the agent's environment: the git
+# identity and credentials, the model gateway and the stack's PATH are written
+# to ~/.ssh/environment for it.
+resource "coder_script" "harness_ssh" {
+  count              = local.ssh_on ? 1 : 0
+  agent_id           = coder_agent.main.id
+  display_name       = "Vertex dev box SSH"
+  icon               = "/icon/terminal.svg"
+  run_on_start       = true
+  start_blocks_login = false
+  script             = <<-EOT
+    set -e
+    missing=""
+    [ -x /usr/sbin/sshd ] || missing="openssh-server"
+    command -v python3 >/dev/null || missing="$missing python3"
+    if [ -n "$missing" ]; then
+      sudo apt-get update -qq
+      sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends $missing
+    fi
+    mkdir -p ~/.sshd ~/.ssh ${local.ssh_workspace} && chmod 700 ~/.sshd ~/.ssh
+    sudo mkdir -p /run/sshd
+    [ -f ~/.sshd/ssh_host_ed25519_key ] || ssh-keygen -q -t ed25519 -N "" -f ~/.sshd/ssh_host_ed25519_key
+    cat > ~/.sshd/sshd_config <<CONF
+    Port ${local.ssh_port}
+    HostKey $HOME/.sshd/ssh_host_ed25519_key
+    PidFile $HOME/.sshd/sshd.pid
+    AuthorizedKeysFile $HOME/.sshd/authorized_keys
+    AllowUsers coder
+    PasswordAuthentication no
+    KbdInteractiveAuthentication no
+    PubkeyAuthentication yes
+    UsePAM no
+    PermitUserEnvironment yes
+    AllowAgentForwarding no
+    X11Forwarding no
+    PrintMotd no
+    CONF
+    printf '%s\n' '${local.ssh_key}' > ~/.sshd/authorized_keys
+    chmod 600 ~/.sshd/authorized_keys
+    {
+      env | grep -E '^(GIT_AUTHOR_|GIT_COMMITTER_|GIT_CONFIG_|OPENAI_|ANTHROPIC_|CLAUDE_CODE_)' || true
+      echo "PATH=$HOME/.local/bin:$HOME/.opencode/bin:$HOME/.npm-global/bin:$HOME/go/bin:/usr/local/go/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+    } > ~/.ssh/environment
+    chmod 600 ~/.ssh/environment
+    [ -f ~/.sshd/sshd.pid ] && kill "$(cat ~/.sshd/sshd.pid)" 2>/dev/null || true
+    /usr/sbin/sshd -f ~/.sshd/sshd_config -E ~/.sshd/sshd.log
+  EOT
+}
+
 resource "coder_agent" "main" {
   arch = data.coder_provisioner.me.arch
   os   = "linux"
@@ -372,6 +458,18 @@ resource "coder_agent" "main" {
     GIT_CONFIG_KEY_1   = "credential.https://github.com.helper"
     GIT_CONFIG_VALUE_1 = local.git_credential_helper
   })
+
+  # The dev box's host key line, which the coder-devbox plugin reads over Coder's API.
+  dynamic "metadata" {
+    for_each = local.ssh_on ? [1] : []
+    content {
+      display_name = "Vertex known_hosts line"
+      key          = "1_known_hosts"
+      script       = "printf '[${local.ssh_host}]:${local.ssh_port} %s\\n' \"$(cut -d' ' -f1,2 ~/.sshd/ssh_host_ed25519_key.pub 2>/dev/null)\""
+      interval     = 60
+      timeout      = 1
+    }
+  }
 
   metadata {
     display_name = "CPU Usage"
@@ -669,6 +767,13 @@ resource "docker_container" "workspace" {
   host {
     host = "host.docker.internal"
     ip   = "host-gateway"
+  }
+  # A dev box: the server reaches its sshd here, by the container name.
+  dynamic "networks_advanced" {
+    for_each = local.ssh_on ? [var.harness_network] : []
+    content {
+      name = networks_advanced.value
+    }
   }
   volumes {
     container_path = "/home/coder"

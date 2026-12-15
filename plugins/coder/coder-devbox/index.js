@@ -6,7 +6,9 @@
 // `vertexEnvironments.manage('coder')`. Each time a session starts in it, it makes, starts or
 // rekeys the person's dev box, writes the box's host key line in ~/.ssh/known_hosts and hands the
 // SSH destination back to the environment. The key pair is this account's own,
-// ~/.ssh/id_vertex_coder, made on first use; only its public half goes to Coder.
+// ~/.ssh/id_vertex_coder, made on first use; only its public half goes to Coder. The dev box's
+// template is the person's choice (harness-devbox by default), kept in
+// $DSH_HOME/coder-devbox/devbox.json and set from the environment's dialog (client.js).
 import { execFile } from 'node:child_process'
 import { chmod, mkdir, readFile, rename, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
@@ -16,7 +18,7 @@ import { promisify } from 'node:util'
 import Schema from '@deepseek-ai/schemastery'
 
 import { BACKEND_URL, createBackend } from './backend.mjs'
-import { coderApi, coderMe } from './coder.mjs'
+import { TEMPLATE, TEMPLATE_NAME, coderApi, coderMe } from './coder.mjs'
 import { createProjectCard, registerProjectRoutes } from './project.js'
 
 export const name = 'coder-devbox'
@@ -155,13 +157,13 @@ export async function makeSandbox ({ url, token, key, repos = [], home, keygen, 
 }
 
 /** Asks the Coder side for the dev box of this dsh's person. */
-export async function askDevbox ({ url, token, publicKey, fetch: fetchImpl = globalThis.fetch, waitMs = WAIT_MS }) {
+export async function askDevbox ({ url, token, publicKey, template, fetch: fetchImpl = globalThis.fetch, waitMs = WAIT_MS }) {
   let res
   try {
     res = await fetchImpl(`${url}/devbox`, {
       method: 'POST',
       headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json', accept: 'application/json' },
-      body: JSON.stringify({ publicKey }),
+      body: JSON.stringify({ publicKey, ...(template ? { template } : {}) }),
       signal: AbortSignal.timeout(waitMs)
     })
   } catch (error) {
@@ -191,6 +193,67 @@ export async function statusOf (settings, { fetch: fetchImpl } = {}) {
   } catch (error) {
     return { ...status, error: error?.message ?? String(error) }
   }
+}
+
+/** The routes of the dev box's template choice (client.js, the pane of the environment's dialog). */
+export const TEMPLATES_PATH = '/api/coder-devbox/templates'
+export const DEVBOX_TEMPLATE_PATH = '/api/coder-devbox/devbox-template'
+
+/** Where the person's choice of dev box template is kept: beside the project card's projects.json. */
+export const choiceFile = (env = process.env) => join(env.DSH_HOME || join(homeOf(env), '.dsh'), 'coder-devbox', 'devbox.json')
+
+/** The dev box's template: the person's choice, else harness-devbox. */
+export async function readDevboxTemplate (env = process.env) {
+  try {
+    const { template } = JSON.parse(await readFile(choiceFile(env), 'utf8'))
+    return typeof template === 'string' && TEMPLATE_NAME.test(template) ? template : TEMPLATE
+  } catch { return TEMPLATE }
+}
+
+export async function writeDevboxTemplate (template, env = process.env) {
+  const file = choiceFile(env)
+  await mkdir(join(file, '..'), { recursive: true, mode: 0o700 })
+  const tmp = `${file}.${process.pid}.tmp`
+  await writeFile(tmp, JSON.stringify({ template, updatedAt: new Date().toISOString() }, null, 2), { mode: 0o600 })
+  await rename(tmp, file)
+}
+
+/**
+ * The two routes of the choice: GET answers the templates that can be a dev box and the chosen one;
+ * POST {template} keeps one of them ('' goes back to harness-devbox). The next session start uses it.
+ */
+export function registerTemplateRoutes (ctx, { list, env = process.env }) {
+  const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } })
+  const devboxes = async () => (await list()).filter((t) => t.devbox).map(({ name, displayName, description, icon }) => ({ name, displayName, description, icon }))
+  ctx.connection.fetch.register({
+    path: TEMPLATES_PATH,
+    methods: ['GET'],
+    requestBody: 'buffered',
+    fetch: async () => {
+      const template = await readDevboxTemplate(env)
+      try {
+        return json({ template, default: TEMPLATE, templates: await devboxes() })
+      } catch (error) {
+        return json({ template, default: TEMPLATE, templates: [], error: error?.message ?? String(error) })
+      }
+    }
+  })
+  ctx.connection.fetch.register({
+    path: DEVBOX_TEMPLATE_PATH,
+    methods: ['POST'],
+    requestBody: 'buffered',
+    fetch: async (request) => {
+      let input
+      try { input = JSON.parse(await request.text()) } catch { return json({ error: 'Send JSON.' }, 400) }
+      const wanted = input?.template === '' || input?.template === null ? TEMPLATE : input?.template
+      if (typeof wanted !== 'string' || !TEMPLATE_NAME.test(wanted)) return json({ error: 'Choose a template.' }, 400)
+      let offered
+      try { offered = await devboxes() } catch (error) { return json({ error: error?.message ?? String(error) }, 502) }
+      if (!offered.some((t) => t.name === wanted)) return json({ error: `The ${wanted} template cannot be a dev box on your Coder.` }, 400)
+      await writeDevboxTemplate(wanted, env)
+      return json({ template: wanted })
+    }
+  })
 }
 
 function registerStatusRoute (ctx, status) {
@@ -231,7 +294,7 @@ export function apply (ctx, config = {}, { env = process.env, fetch: doorFetch, 
       : () => {}
     const unprepare = coder.prepare(async () => {
       const key = await ensureKey({ home, keygen })
-      const box = await askDevbox({ url, token, publicKey: key.publicKey, fetch: fetchImpl })
+      const box = await askDevbox({ url, token, publicKey: key.publicKey, template: await readDevboxTemplate(env), fetch: fetchImpl })
       await writeKnownHosts(home, box.knownHosts)
       return { ssh: { host: box.host, port: box.port, user: box.user, root: box.root, identityFile: key.identityFile } }
     })
@@ -243,6 +306,11 @@ export function apply (ctx, config = {}, { env = process.env, fetch: doorFetch, 
   }
 
   // The "Coder workspace" card of each project (project.js), where the core has projects.
+  // The dev box's template choice (the pane of its environment's dialog, client.js).
+  ctx.inject(['connection'], (sub) => {
+    registerTemplateRoutes(sub, { env, list: async () => (await callDoor({ url, token, fetch: fetchImpl, path: '/templates', body: {} })).templates ?? [] })
+  })
+
   ctx.inject(['projectKnowledge', 'connection'], (sub) => {
     registerProjectRoutes(sub, createProjectCard({ knowledge: sub.projectKnowledge, url, token, env, fetch: fetchImpl }))
   })

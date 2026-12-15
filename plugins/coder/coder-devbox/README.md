@@ -32,9 +32,20 @@ person's workspaces.
 
 ## Coder dev box in the picker
 
-A Coder workspace of the `harness-devbox` template
+A Coder workspace reached over SSH as an environment of the new-session picker.
+Its template is the person's choice, in the environment's **Edit environment**
+dialog (and in the Settings section of this page): the list holds the
+templates of their Coder that take this plugin's SSH key (parameter
+`harness_ssh_key`), by the name Coder shows. By default it is `harness-devbox`
 (`plugins/coder/templates/harness-devbox`: Docker in a rootless sidecar, sshd on
-2222) as an environment of the new-session picker.
+2222), the workspace `devbox`; the language templates of
+`plugins/coder/templates/docker-dev` pushed with `harness_network` can be one
+too, each its own workspace `devbox-<template>` (`devbox-docker-python`). A
+template on a Docker host the server cannot reach (another machine) has no
+`harness_ssh_key`, so it is not listed. Switching keeps the other dev box as it
+is in Coder; the next session started there uses the new one. The choice is kept
+in `$DSH_HOME/coder-devbox/devbox.json` (`GET /api/coder-devbox/templates`,
+`POST /api/coder-devbox/devbox-template`).
 
 ## Sandboxed sessions
 
@@ -57,8 +68,11 @@ sandbox workspaces at a time.
 The Projects page shows a **Coder workspace** card on each project (admins
 only). It makes the workspace `<repo>-<id>` (`webshop-f64551`: the repository's
 name, then 6 hex digits of the project's id; the project's name when it has
-no repository; another id when the name is taken) of a `docker-*` template,
-with:
+no repository; another id when the name is taken) of a template the person
+picks among those of their Coder that take a project's context (parameter
+`harness_context`: the templates of `plugins/coder/templates/docker-dev`, under
+whatever names and Docker hosts they were pushed, such as a VPS and a NAS
+one), listed by the name Coder shows, with:
 
 - the project's GitHub remote as `repo_url` (over https, without credentials),
   or for a project that is a folder of its own, the repository linked to it

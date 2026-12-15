@@ -8,7 +8,14 @@ import path from 'node:path'
 import test from 'node:test'
 import { gunzipSync } from 'node:zlib'
 
-import { createProjectCard, guessTemplate, httpsRemote, MAX_CONTEXT, packContext, registerProjectRoutes, tarOf, workspaceName } from './project.js'
+import { createProjectCard, defaultTemplate, guessTemplate, httpsRemote, MAX_CONTEXT, packContext, registerProjectRoutes, tarOf, workspaceName } from './project.js'
+
+/** The templates the door lists: two take a project's context, the dev box's does not. */
+const TEMPLATES = [
+  { name: 'docker-node', displayName: 'Node.js on the VPS', description: '', icon: '', project: true, devbox: false },
+  { name: 'harness-devbox', displayName: 'harness-devbox', description: '', icon: '', project: false, devbox: true },
+  { name: 'nas-python', displayName: 'Python on the NAS', description: 'On the NAS', icon: '', project: true, devbox: false }
+]
 
 const hasTar = (() => { try { execFileSync('tar', ['--version'], { stdio: 'ignore' }); return true } catch { return false } })()
 
@@ -92,6 +99,7 @@ function harness ({ projects = {}, remote = 'git@github.com:acme/webshop.git' } 
     const p = new URL(url).pathname.replace('/coder', '')
     coder.calls.push([p, body])
     assert.equal(init.headers.authorization, 'Bearer door-key')
+    if (p === '/templates') return Response.json({ templates: TEMPLATES })
     if (p === '/project/state') return Response.json(coder.workspaces.get(body.name) ?? { exists: false, busy: null, lastError: null })
     if (p === '/project/act' && body.action === 'create') {
       if (coder.workspaces.has(body.name) || projects.taken?.includes(body.name)) return Response.json({ error: `You already have a workspace named ${body.name}.` }, { status: 409 })
@@ -122,6 +130,9 @@ test('card: defaults from the project, create, in sync until the instructions ch
   assert.deepEqual(first.defaults, { name: 'webshop-f64551', template: 'docker-node', repoUrl: 'https://github.com/acme/webshop.git', claudeAccount: 'spark', dotfilesUri: 'https://github.com/ada/dotfiles', instructions: true, files: true })
   assert.equal(first.workspace.exists, false)
   assert.deepEqual(first.context.files, ['map'])
+  // The templates a project workspace can be made of, as Coder lists them: never the dev box's.
+  assert.deepEqual(first.templates.map((t) => t.name), ['docker-node', 'nas-python'])
+  assert.equal(first.templates[1].displayName, 'Python on the NAS')
 
   // webshop-f64551 is someone else's... the person's other workspace: the next name is taken.
   const made = await card.act({ projectId: 'p1', action: 'create', choices: { ...first.defaults } })
@@ -149,11 +160,19 @@ test('card: defaults from the project, create, in sync until the instructions ch
   assert.equal(gone.defaults.name, 'webshop-f64551')
 })
 
+test('defaultTemplate: the guess, else one of the same stack, else the first', () => {
+  const list = (...names) => names.map((name) => ({ name }))
+  assert.equal(defaultTemplate('docker-python', list('docker-node', 'docker-python')), 'docker-python')
+  assert.equal(defaultTemplate('docker-python', list('nas-node', 'nas-python')), 'nas-python')
+  assert.equal(defaultTemplate('docker-go', list('nas-node')), 'nas-node')
+  assert.equal(defaultTemplate('docker-go', []), 'docker-go')
+})
+
 test('card: refusals, a workspace deleted in Coder, no remote', async () => {
   const { card, coder, project } = harness({ remote: '' })
   await assert.rejects(card.state('nope'), /Project not found/)
   await assert.rejects(card.act({ projectId: 'p1', action: 'start' }), /no workspace yet/)
-  await assert.rejects(card.act({ projectId: 'p1', action: 'create', choices: { template: 'harness-devbox' } }), /must be one of/)
+  await assert.rejects(card.act({ projectId: 'p1', action: 'create', choices: { template: '' } }), /Choose a template/)
   await assert.rejects(card.act({ projectId: 'p1', action: 'create', choices: { template: 'docker-go', repoUrl: 'ftp://x/y' } }), /https address/)
   assert.equal((await card.state('p1')).defaults.repoUrl, '')
   assert.match((await card.state('p1')).defaults.name, /^webshop-[0-9a-f]{6}$/, 'no repository: the project name')

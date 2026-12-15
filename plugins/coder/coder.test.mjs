@@ -7,7 +7,7 @@ import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 
 import { BACKEND_URL, createBackend } from './coder-devbox/backend.mjs'
-import { CoderError, coderApi, coderMe, ensureDevbox, isSandboxName, readKnownHosts, repoWorkspaceName, sandboxName, sandboxOfKey } from './coder-devbox/coder.mjs'
+import { CoderError, coderApi, coderMe, devboxName, ensureDevbox, listTemplates, isSandboxName, readKnownHosts, repoWorkspaceName, sandboxName, sandboxOfKey } from './coder-devbox/coder.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const KEY = `ssh-ed25519 ${'A'.repeat(68)} harness`
@@ -23,6 +23,8 @@ test('the manifest: no server part; each person\'s own token, never handed out',
   assert.equal(manifest.secrets, undefined)
   assert.ok(!fs.existsSync(path.join(here, 'service.mjs')))
 })
+
+const TEMPLATES = [{ id: 't1', name: 'harness-devbox', active_version_id: 'v2' }, { id: 't0', name: 'other' }, { id: 't2', name: 'docker-node', display_name: 'Node.js on the VPS', active_version_id: 'v3' }, { id: 't3', name: 'docker-go', display_name: 'Go on the NAS', active_version_id: 'v4' }]
 
 function fakeCoder ({ workspaces = [], parameters = {}, metadata = `[coder-ada-devbox]:2222 ${HOSTKEY}`, me = 'active' } = {}) {
   const seen = []
@@ -46,10 +48,13 @@ function fakeCoder ({ workspaces = [], parameters = {}, metadata = `[coder-ada-d
     const byName = /^GET \/api\/v2\/users\/ada\/workspace\/([^/]+)$/.exec(route)
     if (byName) { const w = state.workspaces.find((x) => x.name === byName[1]); return w ? json(view(w)) : json({ message: 'not found' }, 404) }
     if (route.startsWith('GET /api/v2/users/')) return json({ message: 'not found' }, 404)
-    if (route === 'GET /api/v2/templates') return json([{ id: 't1', name: 'harness-devbox', active_version_id: 'v2' }, { id: 't0', name: 'other' }])
+    if (route === 'GET /api/v2/templates') return json(TEMPLATES)
+    // docker-node (v3) was pushed with harness_network: it takes the key; docker-go (v4) does not.
+    const version = /^GET \/api\/v2\/templateversions\/([^/]+)\/rich-parameters$/.exec(route)
+    if (version) return json(({ v2: ['harness_ssh_key'], v3: ['repo', 'harness_context', 'harness_ssh_key'], v4: ['repo', 'harness_context'] }[version[1]] ?? []).map((name) => ({ name })))
     if (route === 'GET /api/v2/workspaces') return json({ workspaces: state.workspaces.map(view) })
     if (route === 'POST /api/v2/users/ada/workspaces') {
-      const ws = { id: `w${state.workspaces.length + 1}`, name: body.name, owner_name: 'ada', template_id: body.template_id, template_name: 'harness-devbox', latest_build: { id: 'b1', status: 'starting' } }
+      const ws = { id: `w${state.workspaces.length + 1}`, name: body.name, owner_name: 'ada', template_id: body.template_id, template_name: TEMPLATES.find((t) => t.id === body.template_id)?.name, latest_build: { id: 'b1', status: 'starting' } }
       state.workspaces.push(ws)
       state.parameters.b1 = body.rich_parameter_values
       return json(view(ws), 201)
@@ -100,6 +105,25 @@ test('ensureDevbox: none yet, so one is made with the key, waited for, and its h
   assert.match(made, /"template_id":"t1","name":"devbox","rich_parameter_values":\[\{"name":"harness_ssh_key","value":"ssh-ed25519 A+ harness"\}\]/)
 })
 
+test('ensureDevbox: a dev box of another template is its own workspace, devbox-<template>; one without the key parameter is refused', async () => {
+  const coder = fakeCoder({ workspaces: [{ id: 'w9', name: 'devbox', owner_name: 'ada', template_id: 't1', template_name: 'harness-devbox', latest_build: { id: 'b0', status: 'running' } }], metadata: `[coder-ada-devbox-docker-node]:2222 ${HOSTKEY}` })
+  const box = await ensureDevbox(apiOf(coder), { username: 'ada' }, KEY, { ...quick, template: 'docker-node' })
+  assert.deepEqual(box, { host: 'coder-ada-devbox-docker-node', port: 2222, user: 'coder', root: '/home/coder/workspace', knownHosts: `[coder-ada-devbox-docker-node]:2222 ${HOSTKEY}`, workspace: 'ada/devbox-docker-node' })
+  assert.match(coder.seen.find((s) => s.startsWith('POST /api/v2/users/ada/workspaces')), /"template_id":"t2","name":"devbox-docker-node"/)
+  // The harness-devbox dev box was left alone.
+  assert.ok(!coder.seen.some((s) => s.startsWith('POST /api/v2/workspaces/w9/')))
+  await assert.rejects(ensureDevbox(apiOf(fakeCoder()), { username: 'ada' }, KEY, { ...quick, template: 'docker-go' }), (e) => e.status === 409 && /Go on the NAS template cannot be a dev box/.test(e.message))
+  await assert.rejects(ensureDevbox(apiOf(fakeCoder()), { username: 'ada' }, KEY, { ...quick, template: 'docker-rust' }), /Coder has no docker-rust template/)
+  await assert.rejects(ensureDevbox(apiOf(fakeCoder()), { username: 'ada' }, KEY, { ...quick, template: '../x' }), /Invalid template name/)
+  assert.equal(devboxName(), 'devbox')
+  assert.equal(devboxName('docker-universal'), 'devbox-docker-universal')
+})
+
+test('listTemplates: what each template of the Coder can be', async () => {
+  const list = await listTemplates(apiOf(fakeCoder()))
+  assert.deepEqual(list.map((t) => [t.name, t.displayName, t.devbox, t.project]), [['docker-go', 'Go on the NAS', false, true], ['harness-devbox', 'harness-devbox', true, false], ['docker-node', 'Node.js on the VPS', true, true], ['other', 'other', false, false]])
+})
+
 test('ensureDevbox: a ready agent whose sshd does not answer is restarted once, then refused in a sentence', async () => {
   const running = [{ id: 'w1', name: 'devbox', owner_name: 'ada', template_name: 'harness-devbox', latest_build: { id: 'b0', status: 'running' } }]
   const params = { b0: [{ name: 'harness_ssh_key', value: KEY }] }
@@ -147,6 +171,13 @@ test('the backend: the dev box of the token\'s account, refusals with their stat
   assert.equal(ok.status, 200)
   assert.equal(ok.body.host, 'coder-ada-devbox')
   assert.equal((await ask('/nothing', {})).status, 404)
+  // The template the person chose goes to ensureDevbox; none means harness-devbox.
+  const chosen = []
+  const choose = askOf(backendOf(coder, { ensure: async (api, user, key, options) => { chosen.push(options.template); return { host: 'h' } } }))
+  await choose('/devbox', { publicKey: KEY })
+  await choose('/devbox', { publicKey: KEY, template: 'docker-node' })
+  assert.deepEqual(chosen, ['harness-devbox', 'docker-node'])
+  assert.equal((await choose('/devbox', { publicKey: KEY, template: 'a b' })).status, 400)
   const bad = await backendOf(coder).fetch(`${BACKEND_URL}/devbox`, { method: 'POST', body: 'not json' })
   assert.equal(bad.status, 400)
   const refused = await askOf(createBackend({ url: 'https://coder.test', token: 'y'.repeat(32), fetch: coder.fetch }))('/devbox', { publicKey: KEY })
