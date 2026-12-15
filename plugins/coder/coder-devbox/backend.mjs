@@ -38,7 +38,7 @@ export function createBackend ({ url, token, fetch: fetchImpl, log = () => {}, e
     if (before && before.publicKey === publicKey && before.template === template && before.name === name) return before.done
     const entry = { publicKey, template, name }
     entry.done = (before ? before.done.catch(() => {}) : Promise.resolve())
-      .then(() => ensure(coder, user, publicKey, { template, name, log }))
+      .then(() => ensure(coder, user, publicKey, { template, name, existing: Boolean(input?.workspace), log }))
       .finally(() => { if (running === entry) running = null })
     running = entry
     return entry.done
@@ -125,9 +125,12 @@ export function createBackend ({ url, token, fetch: fetchImpl, log = () => {}, e
     for (const e of sandboxes.values()) if (!e.error && !e.result) names.add(e.name)
     names.delete(name)
     if (names.size >= maxSandboxes) throw new CoderError(`You already have ${names.size} sandbox workspaces in Coder (at most ${maxSandboxes}): archive sessions you are done with first.`, 409)
+    const template = input.template === undefined || input.template === null || input.template === '' ? TEMPLATE : input.template
+    if (typeof template !== 'string' || !TEMPLATE_NAME.test(template)) throw new CoderError('Invalid template name.', 400)
     const entry = { name, step: 'Making the workspace', detail: null, startedAt: new Date().toISOString() }
     entry.done = ensure(coder, user, input.publicKey, {
       name,
+      template,
       log: (line) => { entry.step = /^create/.test(line) ? 'Building the workspace (about two minutes)' : /^start/.test(line) ? 'Starting the workspace' : entry.step; log(line) },
       onStep: (step, detail) => { entry.step = String(step).slice(0, 120); entry.detail = detail ? String(detail).slice(0, 160) : null }
     })

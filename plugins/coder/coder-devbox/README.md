@@ -53,6 +53,12 @@ home folder; it gets the plugin's SSH key at its next start (a running one is
 restarted once for it). Picking a template again goes back to that template's
 own dev box.
 
+Where the core gives each session a workspace of its own (sandboxes), that
+workspace is made from the chosen template. With one of the person's workspaces
+chosen, sessions run in that workspace instead, in its project folder
+(`~/<repo>`), and the picker offers Folder only: the workspace already has its
+repository.
+
 ## Sandboxed sessions
 
 With the **Sandboxed** switch of the runners plugin (plugins/runners/environments/README.md),
