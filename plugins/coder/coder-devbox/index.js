@@ -55,6 +55,11 @@ export function valuesOf (config, env = process.env) {
 export const PLUGIN = 'coder'
 export const KEY = 'devbox'
 export const ENVIRONMENT_NAME = 'Coder dev box'
+/** The environment's name for the dev box chosen: "Coder dev box", or "Coder dev box · <workspace or template>". */
+export const environmentName = (choice) => {
+  const which = choice?.workspace || (choice?.template && choice.template !== TEMPLATE ? choice.template : '')
+  return which ? `${ENVIRONMENT_NAME} · ${which}` : ENVIRONMENT_NAME
+}
 export const ROOT = '/home/coder/workspace'
 /** The browser's request that starts a session is cut at about 100 s on the way: answer before. */
 export const WAIT_MS = 75_000
@@ -365,11 +370,12 @@ export function apply (ctx, config = {}, { env = process.env, fetch: doorFetch, 
     // Until its first start the destination is a placeholder: the first start fills it in.
     const ssh = existing?.ssh ?? { host: 'coder-devbox', port: 2222, user: 'coder', root: ROOT, identityFile: join(home, '.ssh', 'id_vertex_coder') }
     // Stale: a tunnel's port is this run's own, so the first command finds the destination again.
-    await coder.upsert({ key: KEY, name: existing ? undefined : ENVIRONMENT_NAME, ssh, modes: await modesNow(), stale: true })
+    // Named after the dev box chosen (sessions are grouped under it in the sidebar).
+    await coder.upsert({ key: KEY, name: environmentName(await readDevboxChoice(env)), ssh, modes: await modesNow(), stale: true })
     // Another dev box chosen: what sessions start from, and its destination found again at the next command.
     chosen = async () => {
       const [now] = await coder.list()
-      if (now) await coder.upsert({ key: KEY, ssh: now.ssh, modes: await modesNow(), stale: true })
+      if (now) await coder.upsert({ key: KEY, name: environmentName(await readDevboxChoice(env)), ssh: now.ssh, modes: await modesNow(), stale: true })
     }
     return () => {
       unprepare(); unsandbox(); chosen = async () => {}
