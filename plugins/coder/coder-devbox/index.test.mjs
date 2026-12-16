@@ -9,7 +9,7 @@ import test from 'node:test'
 
 import Schema from '@deepseek-ai/schemastery'
 
-import { Config, DEVBOX_TEMPLATE_PATH, TEMPLATES_PATH, apply, askDevbox, choiceFile, ensureKey, makeSandbox, readDevboxChoice, readDevboxTemplate, registerTemplateRoutes, sandboxRepo, statusOf, valuesOf, writeKnownHosts } from './index.js'
+import { Config, DEVBOX_TEMPLATE_PATH, TEMPLATES_PATH, apply, askDevbox, environmentName, choiceFile, ensureKey, makeSandbox, readDevboxChoice, readDevboxTemplate, registerTemplateRoutes, sandboxRepo, statusOf, valuesOf, writeKnownHosts } from './index.js'
 
 const HOSTKEY = `ssh-ed25519 ${'C'.repeat(68)}`
 const hasKeygen = (() => { try { execFileSync('sh', ['-c', 'command -v ssh-keygen'], { stdio: 'ignore' }); return true } catch { return false } })()
@@ -93,6 +93,10 @@ test('with the core: the picker gets "Coder dev box"; picking starts nothing, th
   for (let i = 0; i < 50 && !(listed = await coder.list()).length; i++) await new Promise((resolve) => setTimeout(resolve, 10))
   assert.equal(listed.length, 1)
   assert.equal(listed[0].name, 'Coder dev box')
+  // Named after the dev box chosen, which the sidebar shows instead of its stand-in address.
+  assert.equal(environmentName({ template: 'harness-devbox', workspace: null }), 'Coder dev box')
+  assert.equal(environmentName({ template: 'nuc-python', workspace: null }), 'Coder dev box · nuc-python')
+  assert.equal(environmentName({ template: 'docker-dev', workspace: 'classquiz' }), 'Coder dev box · classquiz')
   assert.deepEqual(listed[0].managed, { by: 'coder', label: 'Coder' })
   assert.equal(listed[0].ssh.host, 'coder-devbox')
 

@@ -427,8 +427,13 @@ export async function ensureClone(slug, path) {
 	return { cloned: true };
 }
 
-/** Sidebar name of a remote environment's control folder: "rea · Mac mini", "app · deploy@host". */
+/**
+ * Sidebar name of a remote environment's control folder: "rea · Mac mini", "app · deploy@host".
+ * A plugin's machine (the Coder dev box) goes by its name: its address is a stand-in until it
+ * starts, then a local tunnel port.
+ */
 export function sidebarName(env) {
+	if (env.managed) return String(env.name ?? '').slice(0, MAX_NAME);
 	if (env.kind === 'device') return `${env.device.root.split('/').filter(Boolean).pop() ?? env.device.root} · ${env.device.name}`.slice(0, MAX_NAME);
 	if (env.kind === 'ssh') return `${(env.ssh?.root ?? '').split('/').filter(Boolean).pop() || env.name} · ${env.ssh?.user ? `${env.ssh.user}@` : ''}${env.ssh?.host ?? ''}`.slice(0, MAX_NAME);
 	return env.name;
@@ -539,15 +544,16 @@ export function apply(ctx, { hub: givenHub, operation: givenOperation } = {}) {
 		return null;
 	};
 
-	const workspaceFor = async (path, name) => {
+	const workspaceFor = async (path, name, { owned = false } = {}) => {
 		const registry = optional('workspaceRegistry');
 		if (!registry) return null;
 		const base = path.split('/').filter(Boolean).pop() ?? path;
 		const title = name || base;
 		const existing = registry.list().find((w) => resolve(w.path) === path);
 		if (existing) {
-			// A control folder made before it had a name shows its id in the sidebar: give it the environment's name.
-			if (name && existing.title === base && existing.title !== name && typeof registry.rename === 'function') {
+			// A control folder made before it had a name shows its id in the sidebar: give it the environment's
+			// name. A plugin's machine (the Coder dev box) always shows the name its plugin gives it.
+			if (name && (existing.title === base || owned) && existing.title !== name && typeof registry.rename === 'function') {
 				try { await registry.rename(existing.id, name); return { ...existing, title: name }; } catch { /* keep the old title */ }
 			}
 			return existing;
@@ -905,7 +911,7 @@ export function apply(ctx, { hub: givenHub, operation: givenOperation } = {}) {
 			const path = join(store.root, 'control', env.id);
 			await mkdir(path, { recursive: true, mode: 0o700 });
 			// The sidebar groups sessions by workspace: name it like Claude's "x100v · ~/GIT/Perso", never by its id.
-			const workspace = await workspaceFor(path, sidebarName(env));
+			const workspace = await workspaceFor(path, sidebarName(env), { owned: Boolean(env.managed) });
 			env.lastUsedAt = new Date().toISOString(); await store.save();
 			return { environment: view(env), workspaceId: workspace?.id ?? null, path, worktree: false, cloned: [], preflight: checked, ...(checked ? {} : { deferred: true }), ...(gitAnswer ? { git: gitAnswer, pick } : {}) };
 		}
@@ -957,7 +963,7 @@ export function apply(ctx, { hub: givenHub, operation: givenOperation } = {}) {
 		const path = join(store.root, 'control', env.id);
 		await mkdir(path, { recursive: true, mode: 0o700 });
 		// The sidebar groups sessions by workspace: name it like Claude's "x100v · ~/GIT/Perso", never by its id.
-		const workspace = await workspaceFor(path, env.sandbox ? env.name : sidebarName(env));
+		const workspace = await workspaceFor(path, env.sandbox ? env.name : sidebarName(env), { owned: Boolean(env.managed) });
 		return { environment: view(env), workspaceId: workspace?.id ?? null, path, worktree: false, cloned: [], ...extra };
 	};
 	const sandboxes = createSandboxes({
