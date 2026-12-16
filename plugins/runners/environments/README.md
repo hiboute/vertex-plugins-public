@@ -228,7 +228,8 @@ box. Through the `vertexEnvironments` service it calls
   `{ ssh }` to update the connection (a new host or port). If it throws, the
   start fails with its message; if the plugin is off, the start says so.
   The web picker starts it with `defer: true`: the session is bound at once
-  and `fn` runs before its first command or file action instead
+  and `fn` runs before its first command or file action instead, the
+  ordinary bash, read, write, edit, glob and grep tools included
   (`readyForSession`, once per environment at a time, again after 10 minutes),
   so picking the Coder dev box waits for nothing. A "still starting" answer
   is asked again, for up to 15 minutes.

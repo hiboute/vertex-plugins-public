@@ -847,6 +847,33 @@ try {
     assert.deepEqual((await runtime.state()).seams, { environments: false, toolEnvironments: true });
   });
 
+  await test('a Coder dev box session makes its machine ready before bash runs there, and only then', async () => {
+    const on = new Map();
+    const placeholder = { kind: 'ssh', ssh: { host: 'coder-devbox', port: 2222, user: 'coder', root: '/home/coder/workspace' } };
+    const managed = { id: 'env-devbox', kind: 'ssh', managed: { by: 'coder', label: 'Coder' }, sandbox: null };
+    const readied = [];
+    let reached = [];
+    // Until it is ready the dev box's destination is a placeholder; ready, it is the Mac stand-in here.
+    const environments = {
+      runtimeForSession: async (id) => (id === 'session-devbox' ? { environment: managed, runner: placeholder, vars: {}, sessionId: id } : ctx.vertexEnvironments.runtimeForSession(id)),
+      readyForSession: async (id, h) => { readied.push([id, h.id]); return id === 'session-devbox' ? { environment: managed, runner, vars: {}, sessionId: id } : ctx.vertexEnvironments.runtimeForSession(id); },
+    };
+    const seenRunner = (r, request, options) => { reached.push(r.kind === 'ssh' ? r.ssh.host : r.kind); return operation(r, request, options); };
+    await apply({ ...ctx, vertexEnvironments: environments, on: (name, fn) => on.set(name, fn) }, { operation: seenRunner, jobs: createJobs({ root: join(root, 'jobs-devbox') }) });
+    const devbox = { id: 'session-devbox', cwd: control };
+    const tool = (name, args, h = devbox) => on.get('tools/execute')({ name, arguments: args, agent: { session: { header: h } }, signal: AbortSignal.timeout(20_000) }, async () => ({ isError: false, value: 'local' }));
+    const ran = await tool('bash', { description: 'x', command: 'pwd' });
+    assert.equal(ran.value.stdout.text.trim(), workspace);
+    assert.deepEqual(readied, [['session-devbox', 'session-devbox']]);
+    assert.deepEqual(reached, ['device'], 'never the placeholder host');
+    // A Mac session (no plugin machine) is not held by a readiness step.
+    readied.length = 0; reached = [];
+    await tool('bash', { description: 'x', command: 'true' }, header);
+    assert.deepEqual(readied, []);
+    assert.equal((await tool('web_fetch', {})).value, 'local', 'an unrouted tool is not held either');
+    assert.deepEqual(readied, []);
+  });
+
   await test('path mapping and brace expansion', () => {
     assert.equal(remotePath('/srv/control/a/b.md', { root: '/Users/me/app', localCwd: '/srv/control' }), 'a/b.md');
     assert.equal(remotePath('/srv/control', { root: '/Users/me/app', localCwd: '/srv/control' }), '.');

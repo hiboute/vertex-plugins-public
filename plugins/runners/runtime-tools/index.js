@@ -283,11 +283,15 @@ export async function apply(ctx, config = {}) {
     if (!ROUTED_TOOLS.has(exec.name) && !upstream) return next();
     const header = exec.agent?.session?.header;
     if (!header?.id) return next();
-    const selected = await envService(ctx).runtimeForSession(header.id, header);
+    let selected = await envService(ctx).runtimeForSession(header.id, header);
     if (!remote(selected.runner)) return next();
     const host = upstream?.selectionOf?.(exec.agent.session)?.host;
     if (host !== undefined) throw doubleHost(where(selected.runner), host);
     if (!ROUTED_TOOLS.has(exec.name)) return next();
+    // A plugin's machine (the Coder dev box) is made ready before the call runs there: until then
+    // its destination is a placeholder, or the tunnel port of an earlier run.
+    const ready = envService(ctx).readyForSession;
+    if (ready && (selected.environment?.managed || selected.environment?.sandbox)) selected = await ready(header.id, header);
     const id = header.id, signal = exec.signal;
     const io = {
       root: runnerRoot(selected.runner),
