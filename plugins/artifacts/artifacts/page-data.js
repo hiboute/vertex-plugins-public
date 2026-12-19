@@ -155,13 +155,15 @@ export function createPageData({home = process.env.DSH_HOME ?? join(homedir(), '
   const color = PALETTE[parseInt(myId.slice(2, 6), 16) % PALETTE.length];
   const me = {id: myId, name, avatarUrl: initialsAvatar(name || 'You', color), color, email: null, isOwner: true, canEdit: true};
 
-  async function load(id) {
-    if (cache.has(id)) return cache.get(id);
-    let data;
-    try { data = JSON.parse(await readFile(fileOf(id), 'utf8')); } catch { data = null; }
-    if (!data || typeof data !== 'object' || !isObject(data.docs)) data = {rev: 0, docs: {}};
-    cache.set(id, data);
-    return data;
+  // One load per artifact: concurrent callers share the same promise, so they share one object.
+  function load(id) {
+    if (!cache.has(id)) {
+      const loading = readFile(fileOf(id), 'utf8').then((text) => { try { return JSON.parse(text); } catch { return null; } }, () => null).then((data) =>
+        (data && typeof data === 'object' && isObject(data.docs) ? data : {rev: 0, docs: {}}));
+      loading.catch(() => cache.delete(id));
+      cache.set(id, loading);
+    }
+    return cache.get(id);
   }
   async function save(id, data) {
     await mkdir(dir, {recursive: true, mode: 0o700});

@@ -8,7 +8,7 @@ import test from 'node:test';
 import {apply as applyMemory} from '../../projects/project-memory/index.js';
 import {apply} from './index.js';
 import {cleanAnchor, fixPrompt} from './page-comments.js';
-import {checkQuery, compare, merge, pathSegments, personId} from './page-data.js';
+import {checkQuery, compare, createPageData, merge, pathSegments, personId} from './page-data.js';
 import {RUNTIME} from './connectors.js';
 import {PAGE_RUNTIME, renderArtifact} from './render.js';
 
@@ -235,4 +235,40 @@ test('every page gets window.claude (mcp, db, user) and the pin runtime', () => 
   // Both runtimes are plain scripts.
   assert.doesNotThrow(() => new Function(RUNTIME));
   assert.doesNotThrow(() => new Function(PAGE_RUNTIME));
+});
+
+test('a first write and a read at the same time share one copy of the data, so the write is kept', async (t) => {
+  const home = await mkdtemp(join(tmpdir(), 'vertex-page-data-race-'));
+  t.after(() => rm(home, {recursive: true, force: true}));
+  const exists = async () => {};
+  await createPageData({home, exists, login: 'ada'}).handle({id: 'a', op: 'set', path: 'n/zero', data: {v: 0}});
+  const data = createPageData({home, exists, login: 'ada'});
+  const [set] = await Promise.all([data.handle({id: 'a', op: 'set', path: 'n/one', data: {v: 1}}), data.handle({id: 'a', op: 'rev'}), data.handle({id: 'a', op: 'get', path: 'n/one'}),
+    ...[1, 2, 3, 4, 5, 6].map((n) => Promise.resolve().then(async () => { for (let i = 0; i < n; i++) await null; return data.handle({id: 'a', op: 'rev'}); }))]);
+  assert.equal(set.error, undefined);
+  await data.handle({id: 'a', op: 'set', path: 'n/two', data: {v: 2}});
+  const again = createPageData({home, exists, login: 'ada'});
+  const both = await again.handle({id: 'a', op: 'query', path: 'n'});
+  assert.deepEqual(both.result.docs.map((d) => d.id).sort(), ['one', 'two', 'zero']);
+});
+
+test('a read that shows a newer revision refreshes the watchers, even between polls', async () => {
+  // The page runtime against a fake app bridge: the server changes the document, then an unrelated get answers first.
+  let server = {rev: 1, v: 1};
+  const handler = {postMessage: async ({op, data}) => ({result: op === 'db' && data.op === 'get'
+    ? {rev: server.rev, doc: {id: data.path.split('/').pop(), path: data.path, exists: true, data: {v: data.path === 'x/y' ? server.v : 0}}}
+    : {rev: server.rev}})};
+  const win = {webkit: {messageHandlers: {vxConnectors: handler}}, addEventListener() {}};
+  const run = new Function('window', 'document', 'btoa', 'setInterval', 'clearInterval', RUNTIME + '\nreturn window.claude;');
+  const claude = run(win, {hidden: false}, (x) => Buffer.from(x).toString('base64'), () => 1, () => {});
+  const db = await claude.use('db');
+  assert.ok(db, 'the page has a viewer');
+  const seen = [];
+  db.doc('x/y').onSnapshot((snap) => seen.push(snap.data().v));
+  await new Promise((r) => setTimeout(r, 20));
+  assert.deepEqual(seen, [1]);
+  server = {rev: 2, v: 2};
+  await db.doc('other/doc').get();
+  await new Promise((r) => setTimeout(r, 20));
+  assert.deepEqual(seen, [1, 2]);
 });

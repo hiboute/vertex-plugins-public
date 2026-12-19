@@ -102,7 +102,9 @@ function newId() {
   return out;
 }
 var rev = -1, watchers = [], timer = null;
-function db(req) { return send('db', req).then(function (r) { if (r && typeof r.rev === 'number' && r.rev > rev) rev = r.rev; return r; }); }
+// Any answer that shows a newer revision refreshes the watchers, so a read between two polls
+// cannot hide a change from them.
+function db(req) { return send('db', req).then(function (r) { if (r && typeof r.rev === 'number' && r.rev > rev) { var first = rev < 0; rev = r.rev; if (!first && watchers.length) setTimeout(refresh, 0); } return r; }); }
 function body(data) {
   if (!data || typeof data !== 'object' || Array.isArray(data)) return null;
   try { return JSON.parse(JSON.stringify(data)); } catch (e) { return null; }
@@ -148,8 +150,7 @@ function poll() {
   timer = setInterval(function () {
     if (!watchers.length) { clearInterval(timer); timer = null; return; }
     if (document.hidden) return;
-    var was = rev;
-    db({op: 'rev'}).then(function (r) { if (r && r.rev !== was) refresh(); }, function () {});
+    db({op: 'rev'}).then(function () {}, function () {});
   }, 1500);
 }
 function watch(spec, next, error) {
