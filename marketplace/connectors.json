@@ -1,0 +1,495 @@
+{
+ "format": 1,
+ "name": "Vertex",
+ "items": [
+  {
+   "id": "notion",
+   "title": "Notion",
+   "publisher": "Notion",
+   "description": "Search, read and edit pages and databases in your workspace.",
+   "url": "https://mcp.notion.com/mcp",
+   "homepage": "https://www.notion.so",
+   "auth": "oauth",
+   "tags": [
+    "docs",
+    "notes"
+   ]
+  },
+  {
+   "id": "linear",
+   "title": "Linear",
+   "publisher": "Linear",
+   "description": "Find, create and update issues, projects and cycles.",
+   "url": "https://mcp.linear.app/mcp",
+   "homepage": "https://linear.app",
+   "auth": "oauth",
+   "tags": [
+    "issues"
+   ]
+  },
+  {
+   "id": "atlassian",
+   "title": "Jira and Confluence",
+   "publisher": "Atlassian",
+   "description": "Work with Jira issues and Confluence pages.",
+   "url": "https://mcp.atlassian.com/v1/mcp",
+   "homepage": "https://www.atlassian.com",
+   "auth": "oauth",
+   "tags": [
+    "issues",
+    "docs"
+   ]
+  },
+  {
+   "id": "sentry",
+   "title": "Sentry",
+   "publisher": "Sentry",
+   "description": "Look into errors, issues and releases of your projects.",
+   "url": "https://mcp.sentry.dev/mcp",
+   "homepage": "https://sentry.io",
+   "auth": "oauth",
+   "tags": [
+    "monitoring"
+   ]
+  },
+  {
+   "id": "asana",
+   "title": "Asana",
+   "publisher": "Asana",
+   "description": "Read and manage tasks, projects and goals.",
+   "url": "https://mcp.asana.com/v2/mcp",
+   "homepage": "https://asana.com",
+   "auth": "oauth",
+   "tags": [
+    "tasks"
+   ]
+  },
+  {
+   "id": "figma",
+   "title": "Figma",
+   "publisher": "Figma",
+   "description": "Bring design context, variables and components into the chat.",
+   "url": "https://mcp.figma.com/mcp",
+   "homepage": "https://www.figma.com",
+   "auth": "oauth",
+   "tags": [
+    "design"
+   ]
+  },
+  {
+   "id": "canva",
+   "title": "Canva",
+   "publisher": "Canva",
+   "description": "Find, create and export designs.",
+   "url": "https://mcp.canva.com/mcp",
+   "homepage": "https://www.canva.com",
+   "auth": "oauth",
+   "tags": [
+    "design"
+   ]
+  },
+  {
+   "id": "miro",
+   "title": "Miro",
+   "publisher": "Miro",
+   "description": "Read and add to your boards.",
+   "url": "https://mcp.miro.com/",
+   "homepage": "https://miro.com",
+   "auth": "oauth",
+   "tags": [
+    "design"
+   ]
+  },
+  {
+   "id": "stripe",
+   "title": "Stripe",
+   "publisher": "Stripe",
+   "description": "Look up customers, payments and subscriptions.",
+   "url": "https://mcp.stripe.com",
+   "homepage": "https://stripe.com",
+   "auth": "oauth",
+   "tags": [
+    "payments"
+   ]
+  },
+  {
+   "id": "paypal",
+   "title": "PayPal",
+   "publisher": "PayPal",
+   "description": "Manage invoices, orders and transactions.",
+   "url": "https://mcp.paypal.com/mcp",
+   "homepage": "https://www.paypal.com",
+   "auth": "oauth",
+   "tags": [
+    "payments"
+   ]
+  },
+  {
+   "id": "square",
+   "title": "Square",
+   "publisher": "Square",
+   "description": "Work with your Square catalog, orders and payments.",
+   "url": "https://mcp.squareup.com/sse",
+   "homepage": "https://squareup.com",
+   "auth": "oauth",
+   "tags": [
+    "payments"
+   ]
+  },
+  {
+   "id": "vercel",
+   "title": "Vercel",
+   "publisher": "Vercel",
+   "description": "Check projects, deployments and their logs.",
+   "url": "https://mcp.vercel.com",
+   "homepage": "https://vercel.com",
+   "auth": "oauth",
+   "tags": [
+    "deploy"
+   ]
+  },
+  {
+   "id": "supabase",
+   "title": "Supabase",
+   "publisher": "Supabase",
+   "description": "Manage databases, tables and edge functions.",
+   "url": "https://mcp.supabase.com/mcp",
+   "homepage": "https://supabase.com",
+   "auth": "oauth",
+   "tags": [
+    "database"
+   ]
+  },
+  {
+   "id": "neon",
+   "title": "Neon",
+   "publisher": "Neon",
+   "description": "Create branches and query your Postgres databases.",
+   "url": "https://mcp.neon.tech/mcp",
+   "homepage": "https://neon.tech",
+   "auth": "oauth",
+   "tags": [
+    "database"
+   ]
+  },
+  {
+   "id": "prisma",
+   "title": "Prisma",
+   "publisher": "Prisma",
+   "description": "Manage Prisma Postgres databases and migrations.",
+   "url": "https://mcp.prisma.io/mcp",
+   "homepage": "https://www.prisma.io",
+   "auth": "oauth",
+   "tags": [
+    "database"
+   ]
+  },
+  {
+   "id": "cloudflare-bindings",
+   "title": "Cloudflare Workers",
+   "publisher": "Cloudflare",
+   "description": "Work with Workers, KV, R2 and D1 in your account.",
+   "url": "https://bindings.mcp.cloudflare.com/mcp",
+   "homepage": "https://www.cloudflare.com",
+   "auth": "oauth",
+   "tags": [
+    "deploy"
+   ]
+  },
+  {
+   "id": "gitlab",
+   "title": "GitLab",
+   "publisher": "GitLab",
+   "description": "Search projects, issues and merge requests.",
+   "url": "https://gitlab.com/api/v4/mcp",
+   "homepage": "https://gitlab.com",
+   "auth": "oauth",
+   "tags": [
+    "code"
+   ]
+  },
+  {
+   "id": "posthog",
+   "title": "PostHog",
+   "publisher": "PostHog",
+   "description": "Query product analytics, feature flags and errors.",
+   "url": "https://mcp.posthog.com/mcp",
+   "homepage": "https://posthog.com",
+   "auth": "oauth",
+   "tags": [
+    "analytics"
+   ]
+  },
+  {
+   "id": "semgrep",
+   "title": "Semgrep",
+   "publisher": "Semgrep",
+   "description": "Scan code for security issues.",
+   "url": "https://mcp.semgrep.ai/mcp",
+   "homepage": "https://semgrep.dev",
+   "auth": "oauth",
+   "tags": [
+    "security"
+   ]
+  },
+  {
+   "id": "jam",
+   "title": "Jam",
+   "publisher": "Jam",
+   "description": "Read bug reports with their logs and recordings.",
+   "url": "https://mcp.jam.dev/mcp",
+   "homepage": "https://jam.dev",
+   "auth": "oauth",
+   "tags": [
+    "debugging"
+   ]
+  },
+  {
+   "id": "globalping",
+   "title": "Globalping",
+   "publisher": "Globalping",
+   "description": "Run ping, traceroute and DNS checks from probes around the world.",
+   "url": "https://mcp.globalping.dev/mcp",
+   "homepage": "https://globalping.io",
+   "auth": "oauth",
+   "tags": [
+    "network"
+   ]
+  },
+  {
+   "id": "monday",
+   "title": "monday.com",
+   "publisher": "monday.com",
+   "description": "Read and update boards and items.",
+   "url": "https://mcp.monday.com/mcp",
+   "homepage": "https://monday.com",
+   "auth": "oauth",
+   "tags": [
+    "tasks"
+   ]
+  },
+  {
+   "id": "clickup",
+   "title": "ClickUp",
+   "publisher": "ClickUp",
+   "description": "Find and update tasks, docs and lists.",
+   "url": "https://mcp.clickup.com/mcp",
+   "homepage": "https://clickup.com",
+   "auth": "oauth",
+   "tags": [
+    "tasks"
+   ]
+  },
+  {
+   "id": "todoist",
+   "title": "Todoist",
+   "publisher": "Doist",
+   "description": "Add and organise your tasks.",
+   "url": "https://ai.todoist.net/mcp",
+   "homepage": "https://todoist.com",
+   "auth": "oauth",
+   "tags": [
+    "tasks"
+   ]
+  },
+  {
+   "id": "airtable",
+   "title": "Airtable",
+   "publisher": "Airtable",
+   "description": "Read and edit bases, tables and records.",
+   "url": "https://mcp.airtable.com/mcp",
+   "homepage": "https://airtable.com",
+   "auth": "oauth",
+   "tags": [
+    "database"
+   ]
+  },
+  {
+   "id": "hubspot",
+   "title": "HubSpot",
+   "publisher": "HubSpot",
+   "description": "Look up contacts, companies and deals.",
+   "url": "https://mcp.hubspot.com/",
+   "homepage": "https://www.hubspot.com",
+   "auth": "oauth",
+   "tags": [
+    "crm"
+   ]
+  },
+  {
+   "id": "intercom",
+   "title": "Intercom",
+   "publisher": "Intercom",
+   "description": "Search conversations and contacts.",
+   "url": "https://mcp.intercom.com/mcp",
+   "homepage": "https://www.intercom.com",
+   "auth": "oauth",
+   "tags": [
+    "support"
+   ]
+  },
+  {
+   "id": "webflow",
+   "title": "Webflow",
+   "publisher": "Webflow",
+   "description": "Manage sites, pages and CMS collections.",
+   "url": "https://mcp.webflow.com/mcp",
+   "homepage": "https://webflow.com",
+   "auth": "oauth",
+   "tags": [
+    "web"
+   ]
+  },
+  {
+   "id": "box",
+   "title": "Box",
+   "publisher": "Box",
+   "description": "Search and read files in Box.",
+   "url": "https://mcp.box.com",
+   "homepage": "https://www.box.com",
+   "auth": "oauth",
+   "tags": [
+    "files"
+   ]
+  },
+  {
+   "id": "granola",
+   "title": "Granola",
+   "publisher": "Granola",
+   "description": "Search your meeting notes.",
+   "url": "https://mcp.granola.ai/mcp",
+   "homepage": "https://www.granola.ai",
+   "auth": "oauth",
+   "tags": [
+    "notes"
+   ]
+  },
+  {
+   "id": "context7",
+   "title": "Context7",
+   "publisher": "Upstash",
+   "description": "Current documentation and code examples for libraries.",
+   "url": "https://mcp.context7.com/mcp",
+   "homepage": "https://context7.com",
+   "auth": "none",
+   "tags": [
+    "docs"
+   ]
+  },
+  {
+   "id": "deepwiki",
+   "title": "DeepWiki",
+   "publisher": "Cognition",
+   "description": "Ask questions about public GitHub repositories.",
+   "url": "https://mcp.deepwiki.com/mcp",
+   "homepage": "https://deepwiki.com",
+   "auth": "none",
+   "tags": [
+    "code"
+   ]
+  },
+  {
+   "id": "huggingface",
+   "title": "Hugging Face",
+   "publisher": "Hugging Face",
+   "description": "Search models, datasets, papers and Spaces.",
+   "url": "https://huggingface.co/mcp",
+   "homepage": "https://huggingface.co",
+   "auth": "none",
+   "tags": [
+    "ai"
+   ]
+  },
+  {
+   "id": "exa",
+   "title": "Exa",
+   "publisher": "Exa",
+   "description": "Web search and page contents.",
+   "url": "https://mcp.exa.ai/mcp",
+   "homepage": "https://exa.ai",
+   "auth": "none",
+   "tags": [
+    "search"
+   ]
+  },
+  {
+   "id": "cloudflare-docs",
+   "title": "Cloudflare docs",
+   "publisher": "Cloudflare",
+   "description": "Search the Cloudflare documentation.",
+   "url": "https://docs.mcp.cloudflare.com/mcp",
+   "homepage": "https://developers.cloudflare.com",
+   "auth": "none",
+   "tags": [
+    "docs"
+   ]
+  }
+ ],
+ "groups": [
+  {
+   "id": "popular",
+   "title": "Popular",
+   "items": [
+    "notion",
+    "linear",
+    "atlassian",
+    "sentry",
+    "figma",
+    "asana"
+   ]
+  },
+  {
+   "id": "no-sign-in",
+   "title": "No sign-in needed",
+   "items": [
+    "context7",
+    "deepwiki",
+    "huggingface",
+    "exa",
+    "cloudflare-docs"
+   ]
+  },
+  {
+   "id": "developer",
+   "title": "Developer tools",
+   "items": [
+    "vercel",
+    "supabase",
+    "neon",
+    "prisma",
+    "cloudflare-bindings",
+    "gitlab",
+    "posthog",
+    "semgrep",
+    "jam",
+    "globalping"
+   ]
+  },
+  {
+   "id": "work",
+   "title": "Work and planning",
+   "items": [
+    "monday",
+    "clickup",
+    "todoist",
+    "airtable",
+    "granola",
+    "box",
+    "miro",
+    "canva"
+   ]
+  },
+  {
+   "id": "business",
+   "title": "Business",
+   "items": [
+    "stripe",
+    "paypal",
+    "square",
+    "hubspot",
+    "intercom",
+    "webflow"
+   ]
+  }
+ ]
+}

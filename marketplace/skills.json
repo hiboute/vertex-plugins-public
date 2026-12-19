@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "groups": [
+    { "id": "popular", "title": "Popular", "items": ["skill-creator", "frontend-design", "mcp-builder", "webapp-testing"] },
+    { "id": "creative", "title": "Design and writing", "items": ["canvas-design", "algorithmic-art", "theme-factory", "doc-coauthoring", "internal-comms", "web-artifacts-builder", "slack-gif-creator"] }
+  ],
+  "items": [
+    { "id": "skill-creator", "title": "Skill creator", "description": "Create a new skill, or improve one, with evals to check it triggers and works.", "publisher": "anthropics/skills", "repo": "https://github.com/anthropics/skills", "path": "skills/skill-creator", "categories": ["Skills"] },
+    { "id": "frontend-design", "title": "Frontend design", "description": "Distinctive, production-grade web interfaces that avoid generic looks.", "publisher": "anthropics/skills", "repo": "https://github.com/anthropics/skills", "path": "skills/frontend-design", "categories": ["Design", "Code"] },
+    { "id": "mcp-builder", "title": "MCP builder", "description": "Build MCP servers that let a model use an external service well.", "publisher": "anthropics/skills", "repo": "https://github.com/anthropics/skills", "path": "skills/mcp-builder", "categories": ["Code"] },
+    { "id": "webapp-testing", "title": "Web app testing", "description": "Test a local web app with Playwright: screenshots, logs, UI checks.", "publisher": "anthropics/skills", "repo": "https://github.com/anthropics/skills", "path": "skills/webapp-testing", "categories": ["Code", "Testing"] },
+    { "id": "canvas-design", "title": "Canvas design", "description": "Posters and visual art as PNG and PDF from a design philosophy.", "publisher": "anthropics/skills", "repo": "https://github.com/anthropics/skills", "path": "skills/canvas-design", "categories": ["Design"] },
+    { "id": "algorithmic-art", "title": "Algorithmic art", "description": "Generative art with p5.js, seeded and interactive.", "publisher": "anthropics/skills", "repo": "https://github.com/anthropics/skills", "path": "skills/algorithmic-art", "categories": ["Design"] },
+    { "id": "theme-factory", "title": "Theme factory", "description": "Apply a ready-made or new color and font theme to slides, docs and pages.", "publisher": "anthropics/skills", "repo": "https://github.com/anthropics/skills", "path": "skills/theme-factory", "categories": ["Design"] },
+    { "id": "doc-coauthoring", "title": "Doc co-authoring", "description": "Write docs, proposals and specs together through a structured workflow.", "publisher": "anthropics/skills", "repo": "https://github.com/anthropics/skills", "path": "skills/doc-coauthoring", "categories": ["Writing"] },
+    { "id": "internal-comms", "title": "Internal comms", "description": "Status reports, updates, newsletters and FAQs in a company's usual formats.", "publisher": "anthropics/skills", "repo": "https://github.com/anthropics/skills", "path": "skills/internal-comms", "categories": ["Writing"] },
+    { "id": "web-artifacts-builder", "title": "Web artifacts builder", "description": "Multi-component HTML artifacts with React, Tailwind and shadcn/ui.", "publisher": "anthropics/skills", "repo": "https://github.com/anthropics/skills", "path": "skills/web-artifacts-builder", "categories": ["Code", "Design"] },
+    { "id": "slack-gif-creator", "title": "Slack GIF creator", "description": "Animated GIFs sized and tuned for Slack.", "publisher": "anthropics/skills", "repo": "https://github.com/anthropics/skills", "path": "skills/slack-gif-creator", "categories": ["Design"] }
+  ]
+}
