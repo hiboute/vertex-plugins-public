@@ -713,10 +713,17 @@ export function createComments({home = process.env.DSH_HOME ?? join(homedir(), '
   return {
     list: async (docId) => docId.startsWith('@') ? [] : structuredClone((await load())[docId] ?? []),
     stamp: async (docId) => { const list = (await load())[docId] ?? []; return list.length + ':' + list.reduce((m, c) => Math.max(m, ...c.messages.map((x) => Date.parse(x.at) || 0), Date.parse(c.resolvedAt ?? 0) || 0), 0); },
-    add: (docId, {blockId, quote, text, author = 'person', name = ''}) => change((data) => {
+    // A page's comment (page-comments.js) also carries its number on the artifact, the spots it is
+    // pinned to, whether it asks for a change, and the version it was written on.
+    add: (docId, {blockId, quote, text, author = 'person', name = '', anchors, request, version}) => change((data) => {
       const list = data[docId] ??= [];
       if (list.length >= 500) throw bad('This doc has 500 comments: resolve or delete some first.');
       const c = {id: 'c' + randomBytes(5).toString('hex'), blockId: String(blockId ?? '').slice(0, 40), quote: String(quote ?? '').slice(0, 600), resolved: false, createdAt: new Date().toISOString(), messages: [message(author, name, text)]};
+      if (anchors !== undefined || request !== undefined || version !== undefined) {
+        const seq = data['@seq'] ??= {};
+        seq[docId] = Math.max(seq[docId] ?? 0, ...list.map((x) => x.n ?? 0)) + 1;
+        Object.assign(c, {n: seq[docId], anchors: Array.isArray(anchors) ? anchors : [], request: request === true, version: Number(version) || null});
+      }
       list.push(c);
       return structuredClone(c);
     }),
@@ -728,6 +735,7 @@ export function createComments({home = process.env.DSH_HOME ?? join(homedir(), '
       if (resolve === false) { c.resolved = false; delete c.resolvedAt; }
       return structuredClone(c);
     }),
+    setRequest: (docId, commentId, request) => change((data) => { const c = find(data, docId, commentId); c.request = request === true; return structuredClone(c); }),
     remove: (docId, commentId, messageId) => change((data) => {
       const list = data[docId] ?? [];
       const c = find(data, docId, commentId);
@@ -735,7 +743,7 @@ export function createComments({home = process.env.DSH_HOME ?? join(homedir(), '
       else data[docId] = list.filter((x) => x.id !== commentId);
       return {deleted: messageId || commentId};
     }),
-    drop: (docId) => change((data) => { delete data[docId]; if (data['@sessions']) delete data['@sessions'][docId]; return true; }),
+    drop: (docId) => change((data) => { delete data[docId]; if (data['@sessions']) delete data['@sessions'][docId]; if (data['@seq']) delete data['@seq'][docId]; return true; }),
     /** The chat a doc asks (a doc made from the Artifacts page has none until the person first asks). */
     sessionOf: async (docId) => (await load())['@sessions']?.[docId] ?? null,
     sessionsAll: async () => (await load())['@sessions'] ?? {},

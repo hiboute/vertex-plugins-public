@@ -99,3 +99,31 @@ const data = res.payload ?? res.content;                      // structured valu
 - Calls fail with an error whose `code` is `server_not_connected`, `approval_required`, `blocked_by_policy`, `tool_error` or `response_too_large`. Handle each: show a short message and a retry button, and ask for less data on `response_too_large`.
 - Show a loading state, then the data. When the call fails or the page is offline, fall back to a snapshot you put in the page and say how old it is.
 - Never put a token, key or password in a page, and never ask the person to paste one: the viewer makes the calls for the page.
+
+## Saved data and the person in a page
+
+A page can keep data between visits and know who is looking, with the same API as the Claude app:
+
+```js
+const db = await window.claude.use('db');                     // null where it cannot run (a shared link)
+const user = await window.claude.use('user');
+const me = await user.me();                                   // {id, name, avatarUrl, color, isOwner, canEdit}
+const ref = db.doc('votes/total');                            // even segments: a document; odd: a collection
+const off = ref.onSnapshot((s) => render(s.exists ? s.data() : null));
+await ref.set({ count: 1 });                                  // update() merges into an existing document
+await db.collection('notes').add({ text, by: me.id, at: Date.now() });
+const top = await db.collection('notes').where('by', '==', me.id).orderBy('at', 'desc').limit(20).get();
+await db.doc('data/users/' + me.id + '/prefs').set({ theme }); // private to that person
+```
+
+- Always check for `null` and fall back to state kept in the page (for example `localStorage`), saying that nothing is saved.
+- Path segments use letters, digits and `_ . ~ : @ + -`; a document holds up to 256 KiB of JSON. Errors carry `code`: `invalid_argument`, `quota_exceeded`, `resource_exhausted`, `unavailable`.
+- Show who did what with `user.profiles(ids)`; never ask the person for their name.
+- You can read and seed a page's data with the artifact tool: action `data` with `op` `list` (a `prefix`), `get`, `set`, `update` or `delete`, a `path` and `data`. Changes reach an open page within a few seconds.
+
+## Comments on a page
+
+The person can pin comments to spots of a page and mark them as change requests. `read` lists the open ones; action `comments` gives every thread with the element each is pinned to.
+
+- When a message starts with "[Artifact comments]", read the newest version, make every requested change with `update` (label it with the comment numbers, "Fixes #2, #3"), then answer each comment with action `reply` (`comment` is its id or "#2", one sentence on what you did, `resolve: true`). If a request cannot be done, reply why and leave it open.
+- Keep the ids and the text of pinned elements stable when you can, so pins stay where they were.
