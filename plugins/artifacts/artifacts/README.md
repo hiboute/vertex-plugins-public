@@ -174,6 +174,55 @@ Tests: `connectors.test.mjs`, `test.mjs` (store, tool, routes, renderer), `pages
 and `pages-runtime.test.mjs` (pinned dsh with a scripted model and Chromium, a local stand-in
 for the CDNs; `ARTIFACTS_SHOTS=<dir>` saves screenshots).
 
+## Comments pinned to a page (page-comments.js, page-pins.js)
+
+A plain artifact (page, component, diagram, Markdown, SVG, code) has a Comments button in the
+web viewer. A comment can be pinned to one or more spots: "Pin to page" turns the page into a
+picker (Shift-click for several spots, Escape to stop), and the spot is kept as an anchor
+`{selector, text, tag, label, x, y}`: a CSS selector of ids and `:nth-of-type` steps, the
+element's first words (to find it again when the selector stops matching), a label for people
+(`Button "Sign up"`) and where in the element the click was. Pins are drawn in a shadow root on
+the page (`<vx-pins>`), numbered, red for a change request, grey when resolved.
+
+- A comment can be a change request. "Fix with Vertex" (every open request) or "Ask Vertex" (one)
+  sends `[Artifact comments] ...` to the chat that made the artifact, with the numbers, the
+  pinned elements and the threads; the agent updates the artifact, then answers and resolves each
+  comment with the tool's `reply` action. `read` reports open comments; action `comments` lists
+  every thread.
+- Routes: `GET /api/artifacts/comments?id=` (`{comments, open, requests}`), `POST
+  /api/artifacts/comments {id, action}` with `add {text, anchors, request, version}`, `reply`,
+  `resolve`, `reopen`, `request`, `delete`, and `POST /api/artifacts/comments/fix {id, comment?}`.
+- The threads live in the docs comment store (`$DSH_HOME/artifacts/doc-comments.json`) with a
+  per-artifact number `n`. Docs, sheets, slides and the other editors keep their own comments.
+- The idea comes from dropshelf (Apache-2.0); no code was copied.
+
+## Saved data and the person (page-data.js)
+
+As in the Claude app, `await window.claude.use('db')` gives a page a small document store and
+`await window.claude.use('user')` says who is looking, so a page written for Claude (a poll, a
+tracker, a shared list) works unchanged.
+
+- db: `doc(path)` and `collection(path)` (even segments name a document, odd a collection),
+  `get`, `set`, `update` (merges), `delete`, `add`, `where/orderBy/limit` on a collection's direct
+  children, `onSnapshot` (the page polls a revision every 1.5 s; at most 64 watchers) and
+  `acquire` (always granted: one person opens the viewer). Limits: 256 KiB a document, 25,000
+  documents, 32 MiB an artifact. `data/users/<id>/...` is private to that person.
+- user: `me()`, `id()`, `name()`, `avatarUrl()` (initials), `isOwner()`, `canEdit()`, `can()`,
+  `profiles(ids)`, `search(q)`. The person is the server's login (`VERTEX_USER`); the id is a hash
+  of it, never the login itself.
+- The viewer forwards `{op: 'db' | 'me'}` to `POST /api/artifacts/connectors` (the same bridge as
+  connectors, so iPhone, iPad and the Mac get it through ArtifactConnectors.swift unchanged);
+  `POST /api/artifacts/db` and `GET /api/artifacts/me` answer the same for other clients.
+- Each artifact's documents are one file, `$DSH_HOME/artifacts/page-data/<hash>.json` (mode 0600),
+  written atomically; removing the artifact removes it. The agent reads and seeds them with the
+  tool's `data` action; `read` reports how many there are.
+- Where no viewer is around (a page on its own tab, a shared link), `use('db')` and
+  `use('user')` resolve `null`, as Claude does for a capability it cannot offer.
+
+Tests: `page-features.test.mjs` (store, rules, routes, tool) and
+`plugins/artifacts/tests/comments-runtime.test.mjs` (pinned dsh and Chromium: a pin on a button,
+Fix with Vertex through a scripted model, votes that survive a reload, a React component).
+
 ## Data (kinds/data.js, data.client.js)
 
 The `dashboard` tool and the Data editor, as Claude's Data. Its skill is

@@ -29,6 +29,7 @@ export async function apply(ctx) {
   const calls = [];
   const text = (m) => (Array.isArray(m?.content) ? m.content : []).filter((p) => p?.type === 'text').map((p) => p.text).join('\n');
   let made = null;
+  let commentFix = null;
   const adapter = new class extends LlmAdapter {
     async listModels(provider) { return [{ id: 'spark', name: 'Spark', provider }]; }
     async resolveModel(provider, model) { return { provider, id: model, name: 'Spark', context: { contextWindow: 200_000 } }; }
@@ -66,6 +67,22 @@ export async function apply(ctx) {
       const broken = last?.role === 'user' ? /\[Artifact error\][\s\S]*?artifact id ([0-9a-f-]{36})/.exec(text(last)) : null;
       if (tools.includes('artifact') && broken) {
         yield { type: 'tool-call-delta', index: 0, id: 'call-fix-' + calls.length, name: 'artifact', argumentsDelta: JSON.stringify({ action: 'update', id: broken[1], edits: [{ old: 'window.boom();', new: 'document.body.dataset.fixed = "yes";' }], label: 'Fixed the error' }) };
+        yield { type: 'finish', reason: { kind: 'tool-calls' } };
+        return;
+      }
+      // Fix with Vertex (page-comments.js /fix): change the page (the button becomes "Join the beta"),
+      // then answer the first comment and resolve it.
+      const asked = last?.role === 'user' ? /\[Artifact comments\][\s\S]*?artifact id ([0-9a-f-]{36})[\s\S]*?\n#(\d+)/.exec(text(last)) : null;
+      if (tools.includes('artifact') && asked) {
+        commentFix = {id: asked[1], n: asked[2]};
+        yield { type: 'tool-call-delta', index: 0, id: 'call-cfix-' + calls.length, name: 'artifact', argumentsDelta: JSON.stringify({ action: 'update', id: asked[1], edits: [{ old: 'data-state="old">Sign up', new: 'data-state="new">Join the beta' }], label: 'Fixes #' + asked[2] }) };
+        yield { type: 'finish', reason: { kind: 'tool-calls' } };
+        return;
+      }
+      if (tools.includes('artifact') && commentFix && last?.role === 'tool') {
+        const { id, n } = commentFix;
+        commentFix = null;
+        yield { type: 'tool-call-delta', index: 0, id: 'call-creply-' + calls.length, name: 'artifact', argumentsDelta: JSON.stringify({ action: 'reply', id, comment: '#' + n, text: 'Done: the button now says Join the beta.', resolve: true }) };
         yield { type: 'finish', reason: { kind: 'tool-calls' } };
         return;
       }

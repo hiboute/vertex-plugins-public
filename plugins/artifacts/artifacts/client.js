@@ -26,6 +26,22 @@ window.__ModuleLoader__.load({
       + '.vxa-seg{display:inline-flex;border:1px solid var(--dsw-alias-border-l2,rgba(128,128,128,.3));border-radius:8px;overflow:hidden}.vxa-seg button{height:30px;padding:0 10px;border:0;background:transparent;color:inherit;font:inherit;font-size:13px;cursor:pointer}.vxa-seg button[aria-pressed="true"]{background:var(--dsw-alias-interactive-bg-hover,rgba(128,128,128,.16));font-weight:600}'
       + '.vxa-select{height:32px;border:1px solid var(--dsw-alias-border-l2,rgba(128,128,128,.3));border-radius:8px;background:transparent;color:inherit;font:inherit;font-size:13px;padding:0 8px;max-width:220px}'
       + '.vxa-body{flex:1;min-height:0;position:relative;background:#fff}.vxa-body iframe{border:0;width:100%;height:100%;display:block;background:#fff}'
+      // Comments pinned on a page (page-comments.js): a column at the right of the page.
+      + '.vxa-panel.vxa-wnotes{width:min(1180px,82vw)}.vxa-body.notes iframe,.vxa-body.notes>.vxa-note{width:calc(100% - 330px)}.vxa-body.notes .vxa-errbar{right:342px}'
+      + '.vxa-notes{position:absolute;top:0;right:0;bottom:0;width:330px;box-sizing:border-box;display:flex;flex-direction:column;background:var(--dsw-alias-bg-base,#fff);color:var(--dsw-alias-label-primary,#1f1f1f);border-left:1px solid var(--dsw-alias-border-l3,rgba(128,128,128,.2));font-size:13px}'
+      + '@media (max-width:700px){.vxa-panel.vxa-wnotes{width:100vw}.vxa-body.notes iframe,.vxa-body.notes>.vxa-note{width:100%;height:45%}.vxa-notes{top:45%;width:100%;border-left:0;border-top:1px solid var(--dsw-alias-border-l3,rgba(128,128,128,.2))}.vxa-body.notes .vxa-errbar{right:12px;bottom:57%}}'
+      + '.vxa-notes>header{display:flex;align-items:center;gap:6px;padding:8px 8px 8px 14px;border-bottom:1px solid var(--dsw-alias-border-l3,rgba(128,128,128,.2))}.vxa-notes>header b{flex:1;font-size:14px;font-weight:600}'
+      + '.vxa-notes .scroll{flex:1;min-height:0;overflow:auto;padding:10px 12px 16px}.vxa-notes textarea{width:100%;box-sizing:border-box;min-height:56px;resize:vertical;border:1px solid var(--dsw-alias-border-l2,rgba(128,128,128,.3));border-radius:10px;background:transparent;color:inherit;font:inherit;padding:8px 10px}'
+      + '.vxa-notes textarea:focus{outline:2px solid rgba(212,87,42,.35);border-color:#d4572a}.vxa-compose{border:1px solid var(--dsw-alias-border-l3,rgba(128,128,128,.2));border-radius:12px;padding:8px;margin-bottom:12px}.vxa-compose textarea{border:0;min-height:44px;padding:4px}.vxa-compose textarea:focus{outline:0}'
+      + '.vxa-crow{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:6px}.vxa-crow .vxa-btn{height:28px;font-size:12px;padding:0 8px}.vxa-crow .sp{flex:1}.vxa-btn.on{background:rgba(212,87,42,.12);border-color:rgba(212,87,42,.55);color:#b4441d}'
+      + '.vxa-spot{display:flex;align-items:center;gap:6px;margin:2px 0 4px;padding:4px 6px 4px 8px;border-radius:8px;background:rgba(42,98,209,.08);color:#2a62d1;font-size:12px}.vxa-spot span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.vxa-spot .vxa-btn{height:22px;min-width:22px;color:inherit}'
+      + '.vxa-hint{margin:4px 2px 0;font-size:12px;color:var(--dsw-alias-label-secondary,#6b7280)}.vxa-fixbar{display:flex;align-items:center;gap:8px;padding:9px 10px;margin-bottom:12px;border-radius:12px;background:rgba(198,40,40,.07);border:1px solid rgba(198,40,40,.25)}.vxa-fixbar p{flex:1;margin:0;font-size:12.5px}.vxa-fixbar p b{display:block;font-weight:600}.vxa-fixbar.ok{background:rgba(45,164,78,.08);border-color:rgba(45,164,78,.3)}'
+      + '.vxa-thread{border:1px solid var(--dsw-alias-border-l3,rgba(128,128,128,.2));border-radius:12px;padding:9px 10px;margin-bottom:8px;cursor:pointer}.vxa-thread.on{border-color:#d4572a;box-shadow:0 0 0 2px rgba(212,87,42,.18)}.vxa-thread.done{opacity:.7}'
+      + '.vxa-thread .top{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--dsw-alias-label-secondary,#6b7280)}.vxa-thread .top .n{display:inline-grid;place-items:center;min-width:20px;height:20px;padding:0 4px;box-sizing:border-box;border-radius:10px 10px 10px 2px;background:#d4572a;color:#fff;font-weight:600;font-size:11px}.vxa-thread.req .top .n{background:#c62828}.vxa-thread.done .top .n{background:#8a8a8a}'
+      + '.vxa-thread .top .who{font-weight:600;color:var(--dsw-alias-label-primary,#1f1f1f)}.vxa-thread .top .sp{flex:1}.vxa-tag{display:inline-block;padding:1px 7px;border-radius:999px;font-size:11px;background:rgba(198,40,40,.1);color:#b42318}.vxa-tag.ok{background:rgba(45,164,78,.12);color:#1a7f37}'
+      + '.vxa-thread .at{margin:5px 0 0;font-size:11.5px;color:#2a62d1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.vxa-thread .at.miss{color:#b7791f}.vxa-thread .msg{margin:6px 0 0;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.45}.vxa-thread .msg.agent{padding-left:8px;border-left:2px solid rgba(212,87,42,.5)}.vxa-thread .msg i{display:block;font-style:normal;font-size:11.5px;color:var(--dsw-alias-label-tertiary,#8a8f98)}'
+      + '.vxa-thread .acts{display:flex;gap:4px;flex-wrap:wrap;margin-top:8px}.vxa-thread .acts .vxa-btn{height:26px;font-size:11.5px;padding:0 8px}.vxa-thread textarea{min-height:40px;margin-top:8px}.vxa-count{display:inline-grid;place-items:center;min-width:17px;height:17px;padding:0 4px;box-sizing:border-box;border-radius:9px;background:#d4572a;color:#fff;font-size:10.5px;font-weight:600}.vxa-count.req{background:#c62828}'
+      + '.vxa-empty-notes{padding:18px 6px;text-align:center;color:var(--dsw-alias-label-secondary,#6b7280);font-size:12.5px;line-height:1.5}.vxa-showres{margin-top:4px;font-size:12px}'
       + '.vxa-code{margin:0;height:100%;overflow:auto;padding:16px 18px;box-sizing:border-box;background:#1b1b1d;color:#e4e4e7;font:12.5px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace;white-space:pre}'
       + '.vxa-ask{position:absolute;left:12px;right:12px;top:12px;z-index:2;display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:12px 14px;border-radius:12px;border:1px solid var(--dsw-alias-border-l2,rgba(128,128,128,.3));background:var(--dsw-alias-bg-base,#fff);color:var(--dsw-alias-label-primary,#1f1f1f);box-shadow:0 8px 28px rgba(0,0,0,.14)}'
       + '.vxa-ask p{flex:1;min-width:220px;margin:0}.vxa-ask p b{font-weight:600}.vxa-ask p span{display:block;font-size:12px;color:var(--dsw-alias-label-tertiary,#8a8f98)}.vxa-btn.primary{background:var(--dsw-alias-label-primary,#1f1f1f);color:var(--dsw-alias-bg-base,#fff);border-color:transparent}'
@@ -264,6 +280,85 @@ window.__ModuleLoader__.load({
       setTimeout(() => URL.revokeObjectURL(url), 2000);
     }
 
+    const CommentIcon = () => h('svg', {width: 16, height: 16, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 1.8, strokeLinejoin: 'round', 'aria-hidden': 'true'}, h('path', {d: 'M4 5.5A2.5 2.5 0 0 1 6.5 3h11A2.5 2.5 0 0 1 20 5.5v8a2.5 2.5 0 0 1-2.5 2.5H10l-4.5 4v-4h-1A.5.5 0 0 1 4 15.5z'}));
+    const PinIcon = () => h('svg', {width: 14, height: 14, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 1.9, strokeLinecap: 'round', 'aria-hidden': 'true'}, h('path', {d: 'M12 21s-6-5.6-6-11a6 6 0 0 1 12 0c0 5.4-6 11-6 11z'}), h('circle', {cx: 12, cy: 10, r: 2.2}));
+    // Comments pinned on a page (page-comments.js), as dropshelf's and Claude's: the column at the
+    // right of the page. Pins are drawn in the page by its runtime (page-pins.js).
+    function CommentsPanel({item, version, comments, setComments, draft, setDraft, picking, setPicking, active, setActive, missing, showResolved, setShowResolved, onClose}) {
+      const [busy, setBusy] = useState(false);
+      const [error, setError] = useState('');
+      const [replies, setReplies] = useState({});
+      const [asked, setAsked] = useState(null);
+      const open = comments.filter((c) => !c.resolved);
+      const requests = open.filter((c) => c.request);
+      const done = comments.filter((c) => c.resolved);
+      const list = [...open, ...(showResolved ? done : [])];
+      const act = async (input) => {
+        setBusy(true); setError('');
+        try { const d = await post('/comments', {id: item.id, ...input}); setComments(d.comments || []); return true; } catch (e) { setError(e.message); return false; } finally { setBusy(false); }
+      };
+      const add = async () => {
+        if (!draft.text.trim()) return;
+        if (await act({action: 'add', text: draft.text, anchors: draft.anchors, request: draft.request, version})) { setDraft({text: '', anchors: [], request: false}); setPicking(false); }
+      };
+      const fix = async (comment) => {
+        setError('');
+        try {
+          const d = await post('/comments/fix', comment ? {id: item.id, comment} : {id: item.id});
+          setAsked({n: (d.comments || []).length, from: item.version});
+          if (d.sessionId) openChat?.(d.sessionId);
+        } catch (e) { setError(e.message); }
+      };
+      useEffect(() => { if (asked && item.version > asked.from) setAsked((a) => a && {...a, done: item.version}); }, [item.version]);
+      const reply = async (c, resolve) => {
+        const text = replies[c.id] || '';
+        if (!text.trim() && !resolve) return;
+        if (await act({action: 'reply', comment: c.id, text, resolve})) setReplies((r) => ({...r, [c.id]: ''}));
+      };
+      const spot = (a) => a.label || a.tag || 'An element';
+      return h('aside', {className: 'vxa-notes', 'aria-label': 'Comments', 'data-testid': 'artifact-comments'},
+        h('header', null, h('b', null, 'Comments'), h('button', {type: 'button', className: 'vxa-btn icon', 'aria-label': 'Close comments', onClick: onClose}, h(Close))),
+        h('div', {className: 'scroll'},
+          asked ? h('div', {className: 'vxa-fixbar ok', role: 'status', 'data-testid': 'artifact-comments-asked'},
+            h('p', null, h('b', null, asked.done ? 'Vertex made version ' + asked.done : 'Asked Vertex to make the change' + (asked.n > 1 ? 's' : '')), asked.done ? 'It answers in each comment.' : 'The chat reads the comment' + (asked.n > 1 ? 's' : '') + ' and makes a new version.'),
+            h('button', {type: 'button', className: 'vxa-btn icon', 'aria-label': 'Dismiss', onClick: () => setAsked(null)}, h(Close))) : null,
+          requests.length && !asked ? h('div', {className: 'vxa-fixbar', 'data-testid': 'artifact-comments-fixbar'},
+            h('p', null, h('b', null, requests.length === 1 ? '1 change request' : requests.length + ' change requests'), 'Vertex can make the change' + (requests.length > 1 ? 's' : '') + ' and answer.'),
+            h('button', {type: 'button', className: 'vxa-btn primary', 'data-testid': 'artifact-comments-fix', onClick: () => fix(null)}, 'Fix with Vertex')) : null,
+          h('div', {className: 'vxa-compose'},
+            draft.anchors.map((a, i) => h('div', {key: a.selector + i, className: 'vxa-spot', 'data-testid': 'artifact-comment-spot'}, h(PinIcon), h('span', {title: a.selector}, spot(a)),
+              h('button', {type: 'button', className: 'vxa-btn icon', 'aria-label': 'Remove this spot', onClick: () => setDraft((d) => ({...d, anchors: d.anchors.filter((_x, j) => j !== i)}))}, h(Close)))),
+            h('textarea', {value: draft.text, placeholder: draft.anchors.length ? 'Comment on ' + (draft.anchors.length > 1 ? 'these spots' : 'this spot') : 'Add a comment', 'aria-label': 'Comment', 'data-testid': 'artifact-comment-text',
+              onChange: (e) => setDraft({...draft, text: e.target.value}), onKeyDown: (e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); void add(); } }}),
+            h('div', {className: 'vxa-crow'},
+              h('button', {type: 'button', className: 'vxa-btn' + (picking ? ' on' : ''), 'aria-pressed': picking, 'data-testid': 'artifact-comment-pin', title: 'Pick a spot on the page (Shift-click for several)', onClick: () => setPicking(!picking)}, h(PinIcon), picking ? 'Picking\u2026' : draft.anchors.length ? 'Add a spot' : 'Pin to page'),
+              h('button', {type: 'button', className: 'vxa-btn' + (draft.request ? ' on' : ''), 'aria-pressed': draft.request, 'data-testid': 'artifact-comment-request', title: 'Ask for a change: Vertex can fix it', onClick: () => setDraft({...draft, request: !draft.request})}, 'Change request'),
+              h('span', {className: 'sp'}),
+              h('button', {type: 'button', className: 'vxa-btn primary', disabled: busy || !draft.text.trim(), 'data-testid': 'artifact-comment-post', onClick: add}, 'Post')),
+            picking ? h('p', {className: 'vxa-hint', role: 'status'}, 'Click a part of the page. Shift-click to pick several spots. Esc stops.') : null),
+          error ? h('p', {className: 'vxa-hint', role: 'alert', style: {color: '#b42318'}}, error) : null,
+          list.length ? list.map((c) => {
+            const first = c.messages[0] || {};
+            const lost = missing.includes(c.id);
+            return h('div', {key: c.id, className: 'vxa-thread' + (c.request && !c.resolved ? ' req' : '') + (c.resolved ? ' done' : '') + (active === c.id ? ' on' : ''), 'data-testid': 'artifact-comment', 'data-n': c.n, onClick: () => setActive(c.id)},
+              h('div', {className: 'top'}, h('span', {className: 'n'}, c.n), h('span', {className: 'who'}, first.name || 'You'), h('span', null, ago(first.at)), h('span', {className: 'sp'}),
+                c.resolved ? h('span', {className: 'vxa-tag ok'}, 'Resolved') : c.request ? h('span', {className: 'vxa-tag'}, 'Change request') : null),
+              (c.anchors || []).length ? h('p', {className: 'at' + (lost ? ' miss' : ''), title: c.anchors.map((a) => a.selector).join('\n')}, lost ? 'Its spot is not on this version' : c.anchors.map(spot).join(', ')) : null,
+              c.messages.map((m) => h('p', {key: m.id, className: 'msg' + (m.author === 'agent' ? ' agent' : '')}, m.author === 'agent' ? h('i', null, (m.name || 'Vertex') + ' \u00b7 ' + ago(m.at)) : null, m.text)),
+              active === c.id ? h(React.Fragment, null,
+                h('textarea', {value: replies[c.id] || '', placeholder: 'Reply', 'aria-label': 'Reply', onClick: (e) => e.stopPropagation(), onChange: (e) => setReplies((r) => ({...r, [c.id]: e.target.value})),
+                  onKeyDown: (e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); void reply(c, false); } }}),
+                h('div', {className: 'acts', onClick: (e) => e.stopPropagation()},
+                  (replies[c.id] || '').trim() ? h('button', {type: 'button', className: 'vxa-btn primary', disabled: busy, onClick: () => reply(c, false)}, 'Reply') : null,
+                  c.resolved ? h('button', {type: 'button', className: 'vxa-btn', disabled: busy, onClick: () => act({action: 'reopen', comment: c.id})}, 'Reopen')
+                    : h('button', {type: 'button', className: 'vxa-btn', disabled: busy, 'data-testid': 'artifact-comment-resolve', onClick: () => (replies[c.id] || '').trim() ? reply(c, true) : act({action: 'resolve', comment: c.id})}, 'Resolve'),
+                  c.resolved ? null : h('button', {type: 'button', className: 'vxa-btn', disabled: busy, onClick: () => act({action: 'request', comment: c.id, request: !c.request})}, c.request ? 'Not a change request' : 'Change request'),
+                  c.resolved ? null : h('button', {type: 'button', className: 'vxa-btn', 'data-testid': 'artifact-comment-ask', title: 'Send this comment to the chat that made the page', onClick: () => fix(c.id)}, 'Ask Vertex'),
+                  h('button', {type: 'button', className: 'vxa-btn', disabled: busy, onClick: () => act({action: 'delete', comment: c.id})}, 'Delete'))) : null);
+          }) : h('p', {className: 'vxa-empty-notes'}, done.length ? 'No open comments.' : 'Pin a comment to a part of the page, or ask for a change. Vertex reads them and can fix what you ask.'),
+          done.length ? h('button', {type: 'button', className: 'vxa-btn vxa-showres', onClick: () => setShowResolved(!showResolved)}, (showResolved ? 'Hide resolved' : 'Show resolved') + ' (' + done.length + ')') : null));
+    }
+
     function Viewer({open, onClose, embedded = false, onUnpin = null}) {
       const [item, setItem] = useState(null);
       const [version, setVersion] = useState(open.version);
@@ -288,6 +383,32 @@ window.__ModuleLoader__.load({
       const [granted, setGranted] = useState([]);
       const [refused, setRefused] = useState([]);
       const bridge = useRef({waiting: [], refused: new Set()});
+      // Comments pinned on the page (CommentsPanel), and what the page runtime reports about them.
+      const [comments, setComments] = useState([]);
+      const [notes, setNotes] = useState(false);
+      const [picking, setPicking] = useState(false);
+      const [draft, setDraft] = useState({text: '', anchors: [], request: false});
+      const [active, setActive] = useState(null);
+      const [missing, setMissing] = useState([]);
+      const [showResolved, setShowResolved] = useState(false);
+      const [frameStamp, setFrameStamp] = useState(0);
+      const pageEvents = useRef(null);
+      const pickingRef = useRef(false);
+      pickingRef.current = picking;
+      pageEvents.current = (m) => {
+        if (m.type === 'picked' && m.anchor && typeof m.anchor.selector === 'string') {
+          setNotes(true);
+          setDraft((d) => {
+            const has = d.anchors.some((a) => a.selector === m.anchor.selector);
+            const anchors = m.add ? (has ? d.anchors.filter((a) => a.selector !== m.anchor.selector) : [...d.anchors, m.anchor].slice(0, 8)) : [m.anchor];
+            return {...d, anchors};
+          });
+          if (!m.add) setPicking(false);
+        }
+        if (m.type === 'pick-cancel') setPicking(false);
+        if (m.type === 'pin' && typeof m.id === 'string') { setNotes(true); setActive(m.id); }
+        if (m.type === 'pins-missing') setMissing(Array.isArray(m.ids) ? m.ids.filter((x) => typeof x === 'string') : []);
+      };
       useEffect(() => {
         if (!item) return undefined;
         let live = true;
@@ -313,6 +434,7 @@ window.__ModuleLoader__.load({
           const m = e.data;
           if (!frame.current || e.source !== frame.current.contentWindow || !m) return;
           if (m.vxPage === 1) {
+            pageEvents.current?.(m);
             if (m.type === 'error' && typeof m.message === 'string') setPageErrors((list) => list.length >= 8 || list.some((x) => x.message === m.message) ? list : [...list, {message: m.message.slice(0, 2000), where: String(m.where || '').slice(0, 200), kind: m.kind === 'load' ? 'load' : 'error'}]);
             if (m.type === 'svg' && svgWaits.current.has(m.id)) { svgWaits.current.get(m.id)(typeof m.svg === 'string' ? m.svg : null); svgWaits.current.delete(m.id); }
             return;
@@ -366,6 +488,30 @@ window.__ModuleLoader__.load({
         return () => { live = false; clearInterval(t); };
       }, [item?.id, item?.version, version, fixing]);
       const number = version || item?.version || null;
+      // Pages take comments; editable kinds keep their own, and a file has no page to pin to.
+      const commentable = Boolean(item && PLAIN_FIXABLE.has(item.type) && item.type !== 'file');
+      useEffect(() => {
+        setComments([]); setNotes(false); setPicking(false); setDraft({text: '', anchors: [], request: false}); setActive(null); setMissing([]);
+        if (!commentable) return undefined;
+        let live = true;
+        const load = () => get('/comments?id=' + encodeURIComponent(item.id)).then((d) => { if (live) setComments((was) => JSON.stringify(was) === JSON.stringify(d.comments || []) ? was : (d.comments || [])); }, () => {});
+        void load();
+        // The agent answers in the threads: they show up while the viewer is open.
+        const t = setInterval(() => { if (!document.hidden) void load(); }, 4000);
+        return () => { live = false; clearInterval(t); };
+      }, [item?.id, commentable]);
+      useEffect(() => {
+        if (!commentable) return;
+        const win = frame.current?.contentWindow;
+        if (!win) return;
+        const pins = notes ? comments.filter((c) => showResolved || !c.resolved).map((c) => ({id: c.id, n: c.n, anchors: c.anchors || [], request: Boolean(c.request), resolved: Boolean(c.resolved), text: String(c.messages?.[0]?.text || '').slice(0, 140)})) : [];
+        if (notes && draft.anchors.length) pins.push({id: 'draft', n: '+', anchors: draft.anchors, draft: true});
+        try {
+          win.postMessage({vxPage: 1, op: 'pins', pins, active}, '*');
+          win.postMessage({vxPage: 1, op: 'pick', on: notes && picking}, '*');
+        } catch { /* the page went away */ }
+      }, [commentable, comments, notes, picking, draft.anchors, active, showResolved, frameStamp, mode]);
+      useEffect(() => { if (active) { try { frame.current?.contentWindow?.postMessage({vxPage: 1, op: 'focus', id: active}, '*'); } catch { /* gone */ } } }, [active]);
       useEffect(() => {
         if (!item || !number) return undefined;
         let live = true;
@@ -394,7 +540,7 @@ window.__ModuleLoader__.load({
       useEffect(() => {
         if (embedded) return undefined;
         // Escape leaves full screen first (the browser does that); only then it closes the viewer.
-        const key = (e) => { if (e.key === 'Escape' && !document.fullscreenElement) onClose(); };
+        const key = (e) => { if (e.key !== 'Escape' || document.fullscreenElement) return; if (pickingRef.current) { setPicking(false); return; } onClose(); };
         window.addEventListener('keydown', key);
         return () => window.removeEventListener('keydown', key);
       }, [onClose, embedded]);
@@ -476,7 +622,7 @@ window.__ModuleLoader__.load({
       else if (mode === 'changes' && number > 1) body = h(ChangesView, {item, number, against, setAgainst});
       else if (framed) {
         // No allow-same-origin: the page runs without the harness origin, its cookies or its API.
-        body = h('iframe', {key: item.id + ':' + number, ref: frame, title: item.title, srcDoc: themedPage(shown.html), 'data-testid': 'artifact-frame',
+        body = h('iframe', {key: item.id + ':' + number, ref: frame, title: item.title, srcDoc: themedPage(shown.html), 'data-testid': 'artifact-frame', onLoad: () => setFrameStamp((n) => n + 1),
           sandbox: 'allow-scripts allow-popups allow-popups-to-escape-sandbox allow-forms allow-modals allow-downloads', referrerPolicy: 'no-referrer', allow: 'fullscreen; clipboard-write'});
       } else if (shown.kind === 'pdf') body = h('iframe', {key: item.id + ':' + number, title: item.title, src: rawUrl});
       else body = h('div', {className: 'vxa-note'}, 'This file cannot be shown here. ', h('a', {href: rawUrl + '&download=1'}, 'Download it'), '.');
@@ -491,6 +637,8 @@ window.__ModuleLoader__.load({
         framed && shown.kind === 'html' ? ['PDF', printPage, 'artifact-download-pdf', 'Print, then Save as PDF'] : null,
       ] : [];
       const firstError = pageErrors.find((x) => x.kind === 'error') || pageErrors[0];
+      const openNotes = comments.filter((c) => !c.resolved);
+      const showNotes = commentable && framed && notes && mode === 'preview';
       const errorBar = firstError && mode === 'preview' && !(fixing && fixing.message === firstError.message && fixing.sent) ? h('div', {className: 'vxa-errbar' + (firstError.kind === 'load' ? ' load' : ''), role: 'alert', 'data-testid': 'artifact-page-error'},
         h('svg', {width: 16, height: 16, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 2, strokeLinecap: 'round', 'aria-hidden': 'true'}, h('path', {d: 'M12 8v5M12 16.5v.5M10.3 3.9L2.6 17.5A2 2 0 0 0 4.3 20.5h15.4a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z'})),
         h('p', null, h('b', null, firstError.kind === 'load' ? 'Part of this page did not load' : 'This ' + (item?.type === 'react' ? 'component' : item?.type === 'mermaid' ? 'diagram' : 'page') + ' hit an error'),
@@ -502,7 +650,7 @@ window.__ModuleLoader__.load({
         h('button', {type: 'button', className: 'vxa-btn icon', 'aria-label': 'Dismiss', onClick: () => setFixing(null)}, h(Close))) : null;
       return h(React.Fragment, null,
         embedded ? null : h('div', {className: 'vxa-veil', onClick: onClose}),
-        h('section', {className: 'vxa-panel' + (embedded ? ' vxa-embed' : ''), role: embedded ? 'region' : 'dialog', 'aria-label': item ? item.title : 'Artifact', 'data-testid': embedded ? 'artifact-pane' : 'artifact-viewer'},
+        h('section', {className: 'vxa-panel' + (embedded ? ' vxa-embed' : '') + (showNotes ? ' vxa-wnotes' : ''), role: embedded ? 'region' : 'dialog', 'aria-label': item ? item.title : 'Artifact', 'data-testid': embedded ? 'artifact-pane' : 'artifact-viewer'},
           h('div', {className: 'vxa-head'},
             h('span', {className: 'vxa-tile', style: {width: 32, height: 32, borderRadius: 8}}, h(Icon, {type: item?.type, size: 17})),
             h('div', {className: 'vxa-title'}, h('b', null, item ? item.title : 'Artifact'), h('span', null, meta)),
@@ -511,6 +659,8 @@ window.__ModuleLoader__.load({
               refused.filter((server) => !granted.includes(server)).map((server) => h('button', {key: 'r-' + server, type: 'button', className: 'vxa-chip off', title: 'Allow ' + serverLabel(server) + ' for this page', onClick: () => decide(server, true)}, h('i'), serverLabel(server) + ' off')),
               isText ? h('button', {type: 'button', className: 'vxa-btn vxa-wide', onClick: copy}, copied ? 'Copied' : 'Copy') : null,
               h(BarMenu, {label: 'Download', items: downloads, testid: 'artifact-download', wide: true}),
+              commentable && framed && mode === 'preview' ? h('button', {type: 'button', className: 'vxa-btn' + (notes ? ' on' : ''), 'aria-pressed': notes, 'aria-label': 'Comments', title: 'Comments: pin one to the page, ask for a change', 'data-testid': 'artifact-comments-button', onClick: () => { setNotes((v) => !v); setPicking(false); }},
+                h(CommentIcon), openNotes.length ? h('span', {className: 'vxa-count' + (openNotes.some((c) => c.request) ? ' req' : ''), 'data-testid': 'artifact-comments-count'}, openNotes.length) : null) : null,
               item ? h('button', {type: 'button', className: 'vxa-btn', 'aria-expanded': sharing, 'data-testid': 'artifact-share-button', onClick: () => setSharing((v) => !v)}, 'Share') : null,
               item ? h(BarMenu, {label: 'More actions', icon: h(MoreIcon), testid: 'artifact-more', items: [
                 isText ? ['Copy', copy, 'artifact-more-copy'] : null,
@@ -543,12 +693,13 @@ window.__ModuleLoader__.load({
             PLAIN_FIXABLE.has(item.type) ? h('button', {type: 'button', className: 'vxa-btn', 'data-testid': 'artifact-restore', title: 'Make this content the newest version; the versions after it stay in the list', onClick: restore}, 'Restore this version') : null,
             h('button', {type: 'button', className: 'vxa-btn', onClick: () => setVersion(null)}, 'Back to latest')) : null,
           notice ? h('div', {className: 'vxa-older ok', role: 'status'}, h('span', null, notice)) : null,
-          h('div', {className: 'vxa-body', ref: bodyRef},
+          h('div', {className: 'vxa-body' + (showNotes ? ' notes' : ''), ref: bodyRef},
             ask ? h('div', {className: 'vxa-ask', role: 'alertdialog', 'aria-label': 'Allow ' + serverLabel(ask.server), 'data-testid': 'artifact-connector-ask'},
               h('p', null, h('b', null, 'This page wants to use ' + serverLabel(ask.server)), h('span', null, ask.server === 'github' ? 'It reads through your GitHub sign-in, read only. No token is given to the page.' : 'It reads through your ' + serverLabel(ask.server) + ' connector, read only.')),
               h('button', {type: 'button', className: 'vxa-btn', onClick: () => decide(ask.server, false)}, 'Not now'),
               h('button', {type: 'button', className: 'vxa-btn primary', onClick: () => decide(ask.server, true)}, 'Allow')) : null,
             body,
+            showNotes ? h(CommentsPanel, {item, version: number, comments, setComments, draft, setDraft, picking, setPicking, active, setActive, missing, showResolved, setShowResolved, onClose: () => { setNotes(false); setPicking(false); }}) : null,
             errorBar || fixBar)));
     }
     // The types the artifact tool publishes: they restore and take Try fixing (pages.js).
@@ -609,7 +760,9 @@ window.__ModuleLoader__.load({
       // A token the theme leaves unset keeps the page's default for that scheme, not the frame's.
       const base = dark ? '--vx-bg:#1e1e1e;--vx-fg:#e6e6e6;--vx-muted:#bbb;--vx-border:#3a3a3a;--vx-soft:#2a2a2a;--vx-code:#2a2a2a;--vx-link:#8ab4ff;' : '--vx-bg:#fff;--vx-fg:#1f1f1f;--vx-muted:#555;--vx-border:#e2e0da;--vx-soft:#f6f5f2;--vx-code:#f2f1ee;--vx-link:#2a62d1;';
       const rule = ':root{color-scheme:' + (dark ? 'dark' : 'light') + ';' + base + rules.join(';') + '}';
-      return html.replace('</style>', () => rule + '</style>');
+      // The rule goes in the style that carries the mark (a script before it may spell </style>).
+      const at = html.indexOf('</style>', html.indexOf('/*vx-theme*/'));
+      return at < 0 ? html : html.slice(0, at) + rule + html.slice(at);
     }
 
     // The card the `artifact` tool leaves in the chat (tool.call.toolview, key "artifact").

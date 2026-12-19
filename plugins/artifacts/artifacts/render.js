@@ -7,10 +7,11 @@
  * with a CSP sandbox for "Open in a new tab".
  */
 
-import { withRuntime } from './connectors.js';
+import { RUNTIME as CONNECTOR_RUNTIME, withRuntime } from './connectors.js';
 import { docPage, parseDoc } from './docs.js';
 import { HIGHLIGHT_CSS, highlightHtml, highlightLines, languageOf } from './highlight.js';
 import { KIND_PAGES } from './kinds/index.js';
+import { PIN_RUNTIME } from './page-pins.js';
 import { reactPage } from './react-page.js';
 
 const esc = (value) => String(value).replace(/[&<>"']/g, (c) => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'})[c]);
@@ -166,7 +167,8 @@ function mermaidBlock(source) {
  * did not load), prints when the viewer asks (`{vxPage: 1, op: 'print'}`), and answers
  * `{vxPage: 1, op: 'svg', id}` with the page's drawing as SVG text. On the web it talks to the
  * parent frame; on iPhone, iPad and the Mac to the `vxPage` script handler. `window.__vxReport`
- * reports an error the page caught itself (a component's error boundary, a diagram).
+ * reports an error the page caught itself (a component's error boundary, a diagram). It also
+ * picks spots and draws the pins of comments (page-pins.js PIN_RUNTIME: ops pick, pins, focus).
  */
 export const PAGE_RUNTIME = `(function(){
 if (window.__vxReport) return;
@@ -180,6 +182,7 @@ function report(message, where, kind) {
   send({type: 'error', message: message, where: String(where || '').slice(0, 200), kind: kind === 'load' ? 'load' : 'error'});
 }
 window.__vxReport = report;
+${PIN_RUNTIME}
 window.addEventListener('error', function (e) {
   var t = e.target;
   if (t && t !== window && t.tagName === 'SCRIPT') { report('Could not load ' + (t.src || 'a script'), '', 'load'); return; }
@@ -191,6 +194,7 @@ window.addEventListener('unhandledrejection', function (e) { var r = e.reason; r
 window.addEventListener('message', function (e) {
   var m = e.data;
   if (e.source !== window.parent || !m || m.vxPage !== 1) return;
+  if (pinOp(m)) return;
   if (m.op === 'print') { try { window.print(); } catch (x) {} }
   if (m.op === 'svg') { var s = document.querySelector('[data-vx-export] svg') || document.querySelector('body > svg'); send({type: 'svg', id: m.id, svg: s ? new XMLSerializer().serializeToString(s) : null}); }
 });
@@ -235,8 +239,8 @@ export function renderArtifact({bytes, mime, filename, title, date, extra = {}})
   if (kindPage) return {kind: 'html', html: kindPage};
   // A page gets window.claude.use('mcp'): the person's connectors, through the viewer (connectors.js).
   if (mime === 'text/html') return {kind: 'html', html: withRuntime(withPageRuntime(text()))};
-  // A React component (react-page.js): compiled, React inlined, in an error boundary.
-  if (mime === 'text/jsx') return {kind: 'html', html: reactPage(text(), {title, head: '<script>' + PAGE_RUNTIME + '</script>', style: ROOT})};
+  // A React component (react-page.js): compiled, React inlined, in an error boundary; it gets window.claude too.
+  if (mime === 'text/jsx') return {kind: 'html', html: reactPage(text(), {title, head: '<script>' + PAGE_RUNTIME + '</script><script>' + CONNECTOR_RUNTIME + '</script>', style: ROOT})};
   if (mime === 'text/vnd.mermaid') {
     return {kind: 'html', html: page(title, ROOT + MERMAID_STYLE + 'html,body{margin:0;background:var(--vx-bg);color:var(--vx-fg);font:15px/1.5 var(--vx-font)}body{padding:24px clamp(12px,4vw,40px)}.vx-mermaid{margin:0}.vx-src{font:13px/1.55 ui-monospace,Menlo,monospace;background:var(--vx-soft);padding:12px 14px;border-radius:8px;overflow:auto}',
       mermaidBlock(text()), '<script>' + MERMAID_SCRIPT + '</script>')};

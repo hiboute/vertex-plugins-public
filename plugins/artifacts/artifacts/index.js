@@ -25,13 +25,17 @@
  *   POST /api/artifacts/share {id, access}              share by link, or make private again (the old link stops)
  *   GET  /api/artifacts/shared?token=                   the public page of a shared artifact (the gate's /s/<login>/<token>)
  *   /api/artifacts/source, diff, restore, fix, export   the viewer's Code, Changes, Restore, Try fixing and Download as a page (pages.js)
+ *   /api/artifacts/comments, comments/fix                comments pinned on a page, "Fix with Vertex" (page-comments.js)
+ *   POST /api/artifacts/db, GET /api/artifacts/me        a page's saved data and its visitor: claude.use('db' | 'user') (page-data.js)
  *   /api/artifacts/doc*                                  Docs (doc-routes.js): the live editor, comments, the agent in comments
  *   /api/artifacts/chat, ask, start, design-systems...   around every editor (workspace.js): its chat, Ask, Start from a file, design systems
  */
 import { createConnectorBridge } from './connectors.js';
 import { createDocs } from './doc-routes.js';
 import { KIND_MODULES, KIND_PAGES, KIND_TYPES } from './kinds/index.js';
-import { createPages } from './pages.js';
+import { createPages, PLAIN_TYPES } from './pages.js';
+import { createPageComments } from './page-comments.js';
+import { createPageData } from './page-data.js';
 import { createPins } from './pins.js';
 import { loadSkills, registerSkills } from './skills.js';
 import { createWorkspace } from './workspace.js';
@@ -54,7 +58,9 @@ export const DESCRIPTION = 'Publish work the person will keep, read or share as 
   + 'Use it for substantial, self-contained work (more than about 20 lines, or anything meant to be kept); answer short things in the chat. For writing the person will keep editing with you (a plan, spec, report, notes), use the doc tool instead. '
   + 'update with id: edits ({old, new}, each old found exactly once in the newest version) for small changes, content for a rewrite; every update is a new version the person can go back to and restore. read returns the text (and the newest version number); list the artifacts of this chat or project. '
   + 'In a chat opened beside an artifact, when the person asks to change it without naming it, call list first: that artifact is marked openHere; edit it with its own tool. '
-  + 'A page can read the person\'s connectors live (window.claude.use(\'mcp\'), read tools only; the skill shows how). The person sees the artifact as a card in the chat and in the project\'s Artifacts; it is private to the person.';
+  + 'A page can read the person\'s connectors live (window.claude.use(\'mcp\'), read tools only), keep data between visits (window.claude.use(\'db\')) and know who is looking (window.claude.use(\'user\')); the skill shows how. data {id, op: list|get|set|update|delete, path, data} reads and writes a page\'s saved data. '
+  + 'The person can pin comments on a page and ask for changes: comments {id} lists the open ones; fix what they ask with update, then reply {id, comment, text, resolve: true} to each. read says when a page has open comments. '
+  + 'The person sees the artifact as a card in the chat and in the project\'s Artifacts; it is private to the person.';
 
 const OPEN_TOOLS = {doc: 'doc', slides: 'slides', sheet: 'sheet', design: 'design', data: 'dashboard', whiteboard: 'whiteboard'};
 const OPEN_NAMES = {doc: 'doc', slides: 'slide deck', sheet: 'spreadsheet', design: 'design', data: 'data page', whiteboard: 'whiteboard'};
@@ -86,12 +92,12 @@ export function openRefusal(open, action) {
     + 'Only if the person asked for a separate new one, call ' + action + ' again with new: true.';
 }
 
-export function artifactTool(service, where, docs = null) {
+export function artifactTool(service, where, docs = null, pageComments = null, pageData = null) {
   return {
     name: TOOL,
     description: DESCRIPTION,
     parameters: {
-      action: {type: 'string', enum: ['publish', 'update', 'read', 'list', 'guide'], required: true},
+      action: {type: 'string', enum: ['publish', 'update', 'read', 'list', 'guide', 'comments', 'reply', 'data'], required: true},
       skill: {type: 'string', enum: ['artifact-page', 'artifact-doc', 'artifact-slides', 'artifact-sheet', 'artifact-design', 'artifact-design-system', 'artifact-dashboard', 'artifact-whiteboard'], description: 'guide: which guide to read (one per kind of artifact; the same text as that skill).'},
       id: {type: 'string', description: 'update, read: the artifact id.'},
       title: {type: 'string', description: 'publish: a short title (update: a new title, optional).'},
@@ -104,6 +110,12 @@ export function artifactTool(service, where, docs = null) {
       description: {type: 'string', description: 'publish: one sentence on what it is.'},
       version: {type: 'number', description: 'read: a version number (default the newest).'},
       offset: {type: 'number', description: 'read: the character to start from (the answer says where the next part starts).'},
+      all: {type: 'boolean', description: 'comments: also the resolved ones.'},
+      comment: {type: 'string', description: 'reply: the comment id (or its number, such as "#3").'},
+      text: {type: 'string', description: 'reply: your answer, a sentence on what you did.'},
+      resolve: {type: 'boolean', description: 'reply: true when the comment is dealt with.'},
+      op: {type: 'string', enum: ['list', 'get', 'set', 'update', 'delete'], description: 'data: list the documents (under path, a prefix), or get, set (whole document), update (merge) or delete one.'},
+      data: {type: 'object', additionalProperties: true, description: 'data set, update: the document, a JSON object.'},
     },
     output: {schema: {type: 'object', additionalProperties: true}, render: (_args, value) => [{type: 'text', text: JSON.stringify(value)}]},
     execute: async (args, exec) => {
@@ -135,8 +147,27 @@ export function artifactTool(service, where, docs = null) {
         const rest = items.filter((a) => !bound.includes(a.id));
         return {artifacts: [...here, ...rest].slice(0, 50).map((a) => ({id: a.id, title: a.title, type: a.type, version: a.version, updatedAt: a.updatedAt, fromThisChat: a.sessionId === sessionId || bound.includes(a.id), ...(a.id === open ? {openHere: true} : {})}))};
       }
+      if (args.action === 'comments') {
+        if (!pageComments) throw new Error('Comments are not available here.');
+        return pageComments.forAgent(String(args.id ?? ''), args.all === true);
+      }
+      if (args.action === 'reply') {
+        if (!pageComments) throw new Error('Comments are not available here.');
+        if (!String(args.text ?? '').trim() && args.resolve === undefined) throw new Error('reply needs text, resolve, or both.');
+        return pageComments.reply(String(args.id ?? ''), args.comment, args.text, args.resolve);
+      }
+      if (args.action === 'data') {
+        if (!pageData) throw new Error('Saved page data is not available here.');
+        return pageData.agent(String(args.id ?? ''), {op: args.op ?? 'list', path: args.path, prefix: args.path, data: args.data});
+      }
       if (args.action === 'read') {
         const out = await store.artifacts.read(String(args.id ?? ''), args.version, args.offset);
+        if (!args.version && pageComments && PLAIN_TYPES.includes(out.type)) {
+          const open = await pageComments.openCount(out.id);
+          if (open) out.comments = {...open, note: 'The person left comments on it: read them with action comments.'};
+          const saved = await pageData?.summary(out.id).catch(() => null);
+          if (saved) out.savedData = {...saved, note: 'The page keeps data (claude.use(\'db\')): read it with action data.'};
+        }
         // A doc reads as Markdown; its blocks and comments come with the doc tool.
         if (out.type === 'doc' && docs && !args.version) return {...out, text: (await docs.markdownOf(out.id)).markdown, offset: 0, end: undefined, more: false, note: 'This is a doc: read and edit it with the doc tool (block ids, comments).'};
         return out;
@@ -157,7 +188,7 @@ export function artifactTool(service, where, docs = null) {
         const view = await store.artifacts.update({...input, id: String(args.id ?? ''), ...(edits ? {edits} : {}), ...(edits ? {content: undefined, type: undefined} : {})});
         return toolResult(view);
       }
-      throw new Error('Use publish, update, read or list.');
+      throw new Error('Use publish, update, read, list, comments, reply or data.');
     },
   };
 }
@@ -205,6 +236,12 @@ export function apply(ctx) {
   docs.routes(route, body);
   // Code, Changes, Restore, Try fixing and Download as a page, for the artifact tool's types.
   createPages({service, ask: docs.ask}).routes(route, body);
+  // Comments pinned on a page, and a page's saved data and visitor (claude.use('db' | 'user')).
+  const pageComments = createPageComments({service, comments: docs.comments, ask: docs.ask});
+  pageComments.routes(route, body);
+  const pageData = createPageData({exists: async (id) => { const store = service(); if (!store?.artifacts) throw Object.assign(new Error('Artifacts are not available on this server.'), {status: 503}); await store.artifacts.item(id); }});
+  route('/api/artifacts/db', ['POST'], async (request) => pageData.handle(await body(request)));
+  route('/api/artifacts/me', ['GET'], async () => ({me: pageData.me()}));
 
   // The artifact a chat was opened beside (its editor's chat on the left): every turn of that chat
   // tells the agent which one it is, so "change it" edits it instead of making a new one. Prompt
@@ -306,7 +343,14 @@ export function apply(ctx) {
     if (!shown.html) return raw(out, false);
     return new Response(shown.html, {headers: {'content-type': 'text/html; charset=utf-8', 'content-security-policy': SHARED_CSP, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'x-robots-tag': 'noindex, nofollow'}});
   });
-  route('/api/artifacts/connectors', ['POST'], async (request) => connectors.handle(await body(request)));
+  // The page's channel (connectors.js RUNTIME) carries claude.use('db' | 'user') too, so every
+  // viewer that relays it (web, iPhone, iPad, Mac) gives pages their data and visitor.
+  route('/api/artifacts/connectors', ['POST'], async (request) => {
+    const input = await body(request);
+    if (input.op === 'db') return pageData.handle({...(input.data && typeof input.data === 'object' ? input.data : {}), id: input.id});
+    if (input.op === 'me') { await pageData.handle({id: input.id, op: 'rev'}); return {result: pageData.me()}; }
+    return connectors.handle(input);
+  });
   route('/api/artifacts/connectors/grant', ['POST'], async (request) => connectors.grant(await body(request)));
   route('/api/artifacts/connectors/grants', ['GET'], async (_r, url) => connectors.grants(url.searchParams.get('id') ?? ''));
   route('/api/artifacts/list', ['GET'], async (_r, url, store) => {
@@ -348,7 +392,7 @@ export function apply(ctx) {
     try { input = JSON.parse(await request.text()); } catch { return json({error: 'Request must be valid JSON.'}, 400); }
     if (!input || typeof input !== 'object') return json({error: 'Send a JSON object.'}, 400);
     if (input.action === 'rename') return {artifact: await store.artifacts.rename(String(input.id ?? ''), input.title)};
-    if (input.action === 'remove') { const out = await store.artifacts.remove(String(input.id ?? '')); await docs.comments.drop(out.deleted).catch(() => {}); return out; }
+    if (input.action === 'remove') { const out = await store.artifacts.remove(String(input.id ?? '')); await docs.comments.drop(out.deleted).catch(() => {}); await pageData.drop(out.deleted).catch(() => {}); return out; }
     return json({error: 'Unknown action.'}, 400);
   });
 
@@ -356,7 +400,7 @@ export function apply(ctx) {
     registry = child.tools;
     child.effect?.(() => () => { if (registry === child.tools) registry = null; });
     const {defineTool} = await import('@deepseek-ai/dsh-tools');
-    child.tools.register(defineTool(guardOpen(artifactTool(service, where, docs), null)));
+    child.tools.register(defineTool(guardOpen(artifactTool(service, where, docs, pageComments, pageData), null)));
     child.tools.register(defineTool(guardOpen(docs.tool(), 'doc')));
     for (const k of kinds) { const spec = k.tool(); if (spec) child.tools.register(defineTool(guardOpen(spec, k.type))); }
     child.tools.register(defineTool(workspace.tool()));
