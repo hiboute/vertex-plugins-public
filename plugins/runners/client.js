@@ -58,6 +58,8 @@ window.__ModuleLoader__.load({
 				const SANDBOX_KEY = 'vertex.environments.sandboxed';
 				/** The agent preset of a project chat (@local/project-threads). */
 				const PROJECT_CHAT_PRESET = 'coordinator';
+				/** The agent preset of a chat (@local/chat-mode): it talks and works on no files. */
+				const CHAT_PRESET = 'chat';
 				const SANDBOX_POLL_MS = 2000;
 				const SANDBOX_LIMIT_MS = 20 * 60_000;
 				const FOLD = 3;
@@ -1241,10 +1243,11 @@ window.__ModuleLoader__.load({
 						const value = s.byId[sessionId]?.projectionValues?.agentPreset;
 						return typeof value === 'string' ? value : undefined;
 					});
-					// A project chat (project-threads' coordinator preset) stays in its project's folder: no
-					// environment, repository or sandbox is offered or applied there, and the last pick is not
-					// carried over to it (that opened another session in its place).
-					const projectChat = preset === PROJECT_CHAT_PRESET;
+					// A project chat (project-threads' coordinator preset) stays in its project's folder, and a
+					// chat (chat-mode) works on no files: no environment, repository or sandbox is offered or
+					// applied there, and the last pick is not carried over to it (that opened another session
+					// in its place).
+					const fixedPlace = preset === PROJECT_CHAT_PRESET || preset === CHAT_PRESET;
 					const [state, setState] = useState(null);
 					const [binding, setBinding] = useState(undefined);
 					const [open, setOpen] = useState(false);
@@ -1554,7 +1557,7 @@ window.__ModuleLoader__.load({
 					// A fresh blank session in the first folder of the last picked
 					// environment gets it again, like the Claude app keeps its choice.
 					useEffect(() => {
-						if (!blank || binding !== null || !state || typeof cwd !== 'string' || auto.current.has(sessionId) || sandboxOn || preset === undefined || projectChat) return;
+						if (!blank || binding !== null || !state || typeof cwd !== 'string' || auto.current.has(sessionId) || sandboxOn || preset === undefined || fixedPlace) return;
 						const last = readLast();
 						const env = last && state.environments.find((e) => e.id === last);
 						if (!env) return;
@@ -1563,16 +1566,16 @@ window.__ModuleLoader__.load({
 						if (!first || first !== cwd) return;
 						auto.current.add(sessionId);
 						void bind(sessionId, env, env.kind === 'ssh' || env.kind === 'device' ? false : env.kind === 'server' ? env.folders[0]?.worktree : true).then(setBinding, () => {});
-					}, [blank, binding, state, cwd, sessionId, bind, sandboxOn, sources, preset, projectChat]);
+					}, [blank, binding, state, cwd, sessionId, bind, sandboxOn, sources, preset, fixedPlace]);
 
 					// Git on Default kept from last time: the new blank session clones that repository again.
 					useEffect(() => {
-						if (!blank || binding !== null || !state || auto.current.has(sessionId) || sandboxOn || placeId !== undefined || preset === undefined || projectChat) return;
+						if (!blank || binding !== null || !state || auto.current.has(sessionId) || sandboxOn || placeId !== undefined || preset === undefined || fixedPlace) return;
 						const saved = sourceFor(sources.default, modesOf(null, state));
 						if (saved.mode !== 'git' || !saved.repo) return;
 						auto.current.add(sessionId);
 						void pickGit(null, gitBody(saved));
-					}, [blank, binding, state, sessionId, sandboxOn, placeId, sources, pickGit, preset, projectChat]);
+					}, [blank, binding, state, sessionId, sandboxOn, placeId, sources, pickGit, preset, fixedPlace]);
 
 					useEffect(() => {
 						if (!note || note.error !== true) return undefined;
@@ -1581,7 +1584,7 @@ window.__ModuleLoader__.load({
 					}, [note]);
 
 					// Git hides dsh's folder chip: the repository chip takes its place.
-					const showGit = blank && !projectChat && source.mode === 'git';
+					const showGit = blank && !fixedPlace && source.mode === 'git';
 					// Folder on a Mac: its own folder chip, chosen on that Mac, in place of dsh's.
 					const placeDevice = placeEnv?.kind === 'device' && !sandboxOn ? devices.find((d) => d.id === placeEnv.device?.id) ?? { id: placeEnv.device?.id, name: placeEnv.device?.name ?? placeEnv.name, online: true, folders: [], roots: [] } : null;
 					const showMacFolder = blank && !showGit && placeDevice !== null;
@@ -1592,7 +1595,7 @@ window.__ModuleLoader__.load({
 					}, [host, showGit, showMacFolder]);
 
 					const anchor = h('span', { ref: anchorRef, hidden: true });
-					if (!blank || host === null || projectChat) return anchor;
+					if (!blank || host === null || fixedPlace) return anchor;
 					const current = binding?.sandbox ? binding.envId : placeKeyId ?? null;
 					const env = current ? state?.environments.find((e) => e.id === current) : null;
 					const label = placeEnv?.kind === 'device' ? placeName(placeEnv, t, sandboxOn) : binding?.name ?? placeEnv?.name ?? t('chip.default');
@@ -1802,7 +1805,7 @@ window.__ModuleLoader__.load({
 		  factory: (require) => {
 		    const React = require('react'), h = React.createElement;
 		    const { useState, useEffect } = React;
-		    const css = `.vrt{height:100%;overflow:auto;padding:28px;box-sizing:border-box;color:var(--dsw-alias-label-primary);font:14px/1.5 system-ui}.vrt header{display:flex;gap:12px;align-items:center;justify-content:space-between}.vrt h1{font-size:23px;margin:0}.vrt h2{font-size:17px;margin:0 0 12px}.vrt p{color:var(--dsw-alias-label-secondary)}.vrt-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(310px,1fr));gap:18px;margin:20px 0}.vrt-card{border:1px solid var(--dsw-alias-border-l3);background:var(--dsw-alias-bg-base);border-radius:14px;padding:18px}.vrt label{display:grid;gap:6px;margin:10px 0}.vrt input,.vrt select,.vrt textarea{width:100%;box-sizing:border-box;background:var(--dsw-alias-bg-layer-1);border:1px solid var(--dsw-alias-border-l3);border-radius:8px;color:inherit;padding:9px;font:inherit}.vrt textarea{min-height:95px;resize:vertical}.vrt button,.vrt a.vrt-button{background:var(--dsw-alias-bg-layer-1);border:1px solid var(--dsw-alias-border-l3);border-radius:8px;color:inherit;padding:8px 12px;font:inherit;cursor:pointer;text-decoration:none}.vrt button:disabled{opacity:.5;cursor:default}.vrt-row{display:flex;gap:9px;align-items:center;flex-wrap:wrap}.vrt-row strong{flex:1}.vrt-status{font-size:12px;border-radius:20px;padding:3px 9px;background:var(--dsw-alias-bg-layer-1)}.vrt pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:280px;overflow:auto;font-size:12px;background:var(--dsw-alias-bg-layer-1);padding:12px;border-radius:8px}.vrt .vrt-error{color:var(--dsw-alias-state-error-primary)}.vrt small{color:var(--dsw-alias-label-secondary)}.vrt-check{border-top:1px solid var(--dsw-alias-border-l3);padding:9px 0}.vrt-check strong{display:block}.vrt iframe{width:100%;height:500px;border:1px solid var(--dsw-alias-border-l3);background:white}.vrt-empty{padding:15px 0;color:var(--dsw-alias-label-secondary)}@media(max-width:600px){.vrt{padding:16px}.vrt-grid{grid-template-columns:1fr}.vrt iframe{height:350px}}`;
+		    const css = `.vrt{height:100%;overflow:auto;padding:28px max(28px,calc((100% - 1100px)/2));box-sizing:border-box;color:var(--dsw-alias-label-primary);font-size:14px;line-height:1.5}.vrt header{display:flex;gap:12px;align-items:center;justify-content:space-between}.vrt h1{font-size:23px;margin:0}.vrt h2{font-size:17px;margin:0 0 12px}.vrt p{color:var(--dsw-alias-label-secondary)}.vrt-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(310px,1fr));gap:18px;margin:20px 0}.vrt-card{border:1px solid var(--dsw-alias-border-l3);background:var(--dsw-alias-bg-base);border-radius:14px;padding:18px}.vrt label{display:grid;gap:6px;margin:10px 0}.vrt input,.vrt select,.vrt textarea{width:100%;box-sizing:border-box;background:var(--dsw-alias-bg-layer-1);border:1px solid var(--dsw-alias-border-l3);border-radius:8px;color:inherit;padding:9px;font:inherit}.vrt textarea{min-height:95px;resize:vertical}.vrt button,.vrt a.vrt-button{background:var(--dsw-alias-bg-layer-1);border:1px solid var(--dsw-alias-border-l3);border-radius:8px;color:inherit;padding:8px 12px;font:inherit;cursor:pointer;text-decoration:none}.vrt button:disabled{opacity:.5;cursor:default}.vrt-row{display:flex;gap:9px;align-items:center;flex-wrap:wrap}.vrt-row strong{flex:1}.vrt-status{font-size:12px;border-radius:20px;padding:3px 9px;background:var(--dsw-alias-bg-layer-1)}.vrt pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:280px;overflow:auto;font-size:12px;background:var(--dsw-alias-bg-layer-1);padding:12px;border-radius:8px}.vrt .vrt-error{color:var(--dsw-alias-state-error-primary)}.vrt small{color:var(--dsw-alias-label-secondary)}.vrt-check{border-top:1px solid var(--dsw-alias-border-l3);padding:9px 0}.vrt-check strong{display:block}.vrt iframe{width:100%;height:500px;border:1px solid var(--dsw-alias-border-l3);background:white}.vrt-empty{padding:15px 0;color:var(--dsw-alias-label-secondary)}@media(max-width:600px){.vrt{padding:16px}.vrt-grid{grid-template-columns:1fr}.vrt iframe{height:350px}}`;
 		    const call = async (path, body) => {
 		      const response = await fetch(path, { credentials: 'same-origin', cache: 'no-store', ...(body ? { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) } : {}) });
 		      const result = await response.json(); if (!response.ok) throw new Error(result.error ?? `HTTP ${response.status}`); return result;

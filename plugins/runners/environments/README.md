@@ -51,6 +51,8 @@ A project chat (the `coordinator` preset of `@local/project-threads`) is a
 blank session until its first message, but not a new session of the person's:
 the picker shows no chips there and applies no remembered environment,
 repository or sandbox to it, so it stays in its project's folder.
+A chat (the `chat` preset of `@local/chat-mode`) works on no files and is left
+alone the same way, without the line about the folder.
 
 A session's environment is fixed once its first turn has started (409); only a move (below) changes it later.
 SSH destination, variables and setup are snapshotted at bind time. Editing or deleting

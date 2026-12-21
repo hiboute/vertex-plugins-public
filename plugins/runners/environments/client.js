@@ -50,6 +50,8 @@ window.__ModuleLoader__.load({
 		const SANDBOX_KEY = 'vertex.environments.sandboxed';
 		/** The agent preset of a project chat (@local/project-threads). */
 		const PROJECT_CHAT_PRESET = 'coordinator';
+		/** The agent preset of a chat (@local/chat-mode): it talks and works on no files. */
+		const CHAT_PRESET = 'chat';
 		const SANDBOX_POLL_MS = 2000;
 		const SANDBOX_LIMIT_MS = 20 * 60_000;
 		const FOLD = 3;
@@ -1233,10 +1235,11 @@ window.__ModuleLoader__.load({
 				const value = s.byId[sessionId]?.projectionValues?.agentPreset;
 				return typeof value === 'string' ? value : undefined;
 			});
-			// A project chat (project-threads' coordinator preset) stays in its project's folder: no
-			// environment, repository or sandbox is offered or applied there, and the last pick is not
-			// carried over to it (that opened another session in its place).
-			const projectChat = preset === PROJECT_CHAT_PRESET;
+			// A project chat (project-threads' coordinator preset) stays in its project's folder, and a
+			// chat (chat-mode) works on no files: no environment, repository or sandbox is offered or
+			// applied there, and the last pick is not carried over to it (that opened another session
+			// in its place).
+			const fixedPlace = preset === PROJECT_CHAT_PRESET || preset === CHAT_PRESET;
 			const [state, setState] = useState(null);
 			const [binding, setBinding] = useState(undefined);
 			const [open, setOpen] = useState(false);
@@ -1546,7 +1549,7 @@ window.__ModuleLoader__.load({
 			// A fresh blank session in the first folder of the last picked
 			// environment gets it again, like the Claude app keeps its choice.
 			useEffect(() => {
-				if (!blank || binding !== null || !state || typeof cwd !== 'string' || auto.current.has(sessionId) || sandboxOn || preset === undefined || projectChat) return;
+				if (!blank || binding !== null || !state || typeof cwd !== 'string' || auto.current.has(sessionId) || sandboxOn || preset === undefined || fixedPlace) return;
 				const last = readLast();
 				const env = last && state.environments.find((e) => e.id === last);
 				if (!env) return;
@@ -1555,16 +1558,16 @@ window.__ModuleLoader__.load({
 				if (!first || first !== cwd) return;
 				auto.current.add(sessionId);
 				void bind(sessionId, env, env.kind === 'ssh' || env.kind === 'device' ? false : env.kind === 'server' ? env.folders[0]?.worktree : true).then(setBinding, () => {});
-			}, [blank, binding, state, cwd, sessionId, bind, sandboxOn, sources, preset, projectChat]);
+			}, [blank, binding, state, cwd, sessionId, bind, sandboxOn, sources, preset, fixedPlace]);
 
 			// Git on Default kept from last time: the new blank session clones that repository again.
 			useEffect(() => {
-				if (!blank || binding !== null || !state || auto.current.has(sessionId) || sandboxOn || placeId !== undefined || preset === undefined || projectChat) return;
+				if (!blank || binding !== null || !state || auto.current.has(sessionId) || sandboxOn || placeId !== undefined || preset === undefined || fixedPlace) return;
 				const saved = sourceFor(sources.default, modesOf(null, state));
 				if (saved.mode !== 'git' || !saved.repo) return;
 				auto.current.add(sessionId);
 				void pickGit(null, gitBody(saved));
-			}, [blank, binding, state, sessionId, sandboxOn, placeId, sources, pickGit, preset, projectChat]);
+			}, [blank, binding, state, sessionId, sandboxOn, placeId, sources, pickGit, preset, fixedPlace]);
 
 			useEffect(() => {
 				if (!note || note.error !== true) return undefined;
@@ -1573,7 +1576,7 @@ window.__ModuleLoader__.load({
 			}, [note]);
 
 			// Git hides dsh's folder chip: the repository chip takes its place.
-			const showGit = blank && !projectChat && source.mode === 'git';
+			const showGit = blank && !fixedPlace && source.mode === 'git';
 			// Folder on a Mac: its own folder chip, chosen on that Mac, in place of dsh's.
 			const placeDevice = placeEnv?.kind === 'device' && !sandboxOn ? devices.find((d) => d.id === placeEnv.device?.id) ?? { id: placeEnv.device?.id, name: placeEnv.device?.name ?? placeEnv.name, online: true, folders: [], roots: [] } : null;
 			const showMacFolder = blank && !showGit && placeDevice !== null;
@@ -1584,7 +1587,7 @@ window.__ModuleLoader__.load({
 			}, [host, showGit, showMacFolder]);
 
 			const anchor = h('span', { ref: anchorRef, hidden: true });
-			if (!blank || host === null || projectChat) return anchor;
+			if (!blank || host === null || fixedPlace) return anchor;
 			const current = binding?.sandbox ? binding.envId : placeKeyId ?? null;
 			const env = current ? state?.environments.find((e) => e.id === current) : null;
 			const label = placeEnv?.kind === 'device' ? placeName(placeEnv, t, sandboxOn) : binding?.name ?? placeEnv?.name ?? t('chip.default');
