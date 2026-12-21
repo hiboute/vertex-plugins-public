@@ -67,7 +67,11 @@ test('Projects page: new project, instructions, a file, a chat, list and phone',
     const base = 'http://127.0.0.1:' + server.address().port;
     await page.goto(base);
     await page.getByRole('heading', {name: 'No project yet'}).waitFor();
-    // A first project, through the dialog.
+    // A first project, through the dialog; Escape closes it without making one.
+    await page.getByRole('button', {name: '+ New project'}).click();
+    await page.getByRole('dialog', {name: 'New project'}).waitFor();
+    await page.keyboard.press('Escape');
+    await page.getByRole('dialog', {name: 'New project'}).waitFor({state: 'detached'});
     await page.getByRole('button', {name: '+ New project'}).click();
     await page.getByLabel('Name').fill('Infra');
     await page.getByLabel('What it is about (optional)').fill('Server, GPUs and DNS');

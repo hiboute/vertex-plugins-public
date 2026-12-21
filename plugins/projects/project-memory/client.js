@@ -322,6 +322,12 @@ window.__ModuleLoader__.load({
     function ProjectDialog({initial, onSave, onClose, busy}) {
       const [v, setV] = useState({name: initial?.name || '', description: initial?.description || '', icon: initial?.icon || '', color: initial?.color || '', instructions: initial?.instructions || '', repo: initial?.repo || ''});
       const set = (key) => (e) => setV((x) => ({...x, [key]: e.target.value}));
+      useEffect(() => {
+        // Caught before the page: Escape closes the dialog and nothing behind it.
+        const key = (e) => { if (e.key !== 'Escape' || e.isComposing || busy) return; e.stopPropagation(); onClose(); };
+        document.addEventListener('keydown', key, true);
+        return () => document.removeEventListener('keydown', key, true);
+      }, [busy, onClose]);
       return h('div', {className: 'vpj-dim', onClick: (e) => { if (e.target === e.currentTarget) onClose(); }},
         h('form', {className: 'vpj-dialog', role: 'dialog', 'aria-label': initial ? 'Edit project' : 'New project', onSubmit: (e) => { e.preventDefault(); onSave(v); }},
           h('h1', {style: {fontSize: 20}}, initial ? 'Edit project' : 'New project'),
