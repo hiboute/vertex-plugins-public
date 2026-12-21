@@ -9,10 +9,12 @@ down the screen.
   Missions, Automation tasks and Automation tasks addons.
 - More lists every other page with its icon, grouped as Work, Build and Lab
   (a page in none of the groups is under Other), above Shortcut Extensions
-  and Browse other plugins.
+  and Browse other plugins. The pin beside a page keeps it in the sidebar.
 - More -> Customize sidebar… opens a dialog: each page is set to Sidebar or
   More, and Reset to default goes back to the four above. A change shows at
   once.
+- Pinning or unpinning a page with dsh's own buttons counts as the same choice
+  and is saved too.
 - The choice is saved per person (`$DSH_HOME/sidebar-more/state.json`, each
   person runs their own dsh), so the phone and the laptop show the same list.
   The browser keeps a copy so the list is short from the first paint.
@@ -36,8 +38,11 @@ Through public seams of dsh 0.2.2 only; no installed file is edited.
   lowest priority renders) that draws dsh's icon inside a marker, and a style
   rule hides the row holding the marker.
 - dsh's own More rows (`entry-customization`) are shadowed the same way by the
-  same component, given the entries without Plugins and Shortcut
-  Extensions; a row of its own opens Shortcut Extensions.
+  same component, given no entries, so each page is listed once; a row of its
+  own opens Shortcut Extensions.
+- dsh's own pin buttons change only its in-memory store. The Client half
+  follows that store (`hooks.entryPins` of the same registration) and saves a
+  change it did not make itself.
 - A shadow follows the original's order, label and locale, and goes away with
   it.
 

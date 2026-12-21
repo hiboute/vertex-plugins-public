@@ -330,6 +330,12 @@ window.__ModuleLoader__.load({
 		    function ProjectDialog({initial, onSave, onClose, busy}) {
 		      const [v, setV] = useState({name: initial?.name || '', description: initial?.description || '', icon: initial?.icon || '', color: initial?.color || '', instructions: initial?.instructions || '', repo: initial?.repo || ''});
 		      const set = (key) => (e) => setV((x) => ({...x, [key]: e.target.value}));
+		      useEffect(() => {
+		        // Caught before the page: Escape closes the dialog and nothing behind it.
+		        const key = (e) => { if (e.key !== 'Escape' || e.isComposing || busy) return; e.stopPropagation(); onClose(); };
+		        document.addEventListener('keydown', key, true);
+		        return () => document.removeEventListener('keydown', key, true);
+		      }, [busy, onClose]);
 		      return h('div', {className: 'vpj-dim', onClick: (e) => { if (e.target === e.currentTarget) onClose(); }},
 		        h('form', {className: 'vpj-dialog', role: 'dialog', 'aria-label': initial ? 'Edit project' : 'New project', onSubmit: (e) => { e.preventDefault(); onSave(v); }},
 		          h('h1', {style: {fontSize: 20}}, initial ? 'Edit project' : 'New project'),
@@ -2876,7 +2882,7 @@ window.__ModuleLoader__.load({
 		      return value;
 		    };
 		    const button = (label, onClick, disabled) => h('button', { type: 'button', onClick, disabled, style: { padding: '8px 12px', border: '1px solid var(--dsw-alias-border-l2, #7775)', borderRadius: 7, background: 'transparent', color: 'inherit', cursor: disabled ? 'default' : 'pointer' } }, label);
-		    const field = { width: '100%', padding: 9, borderRadius: 6, boxSizing: 'border-box', background: 'var(--dsw-alias-interactive-bg-hover, transparent)', color: 'inherit', border: '1px solid var(--dsw-alias-border-l2, #7775)' };
+		    const field = { width: '100%', padding: 9, borderRadius: 10, boxSizing: 'border-box', background: 'var(--dsw-alias-bg-base, transparent)', color: 'inherit', border: '1px solid var(--dsw-alias-border-l2, #7775)' };
 		    function Page({ openSession }) {
 		      const [state, setState] = useState(null);
 		      const [error, setError] = useState('');
@@ -2891,7 +2897,7 @@ window.__ModuleLoader__.load({
 		      const act = async (body) => { setBusy(true); setError(''); try { const result = await api('act', body); await load(); return result; } catch (e) { setError(e.message); return null; } finally { setBusy(false); } };
 		      const save = async () => { if (await act({ action: 'profile.save', id: edit.id, revision: edit.revision, profile: edit })) setEdit(null); };
 		      const binding = state?.bindings?.[sessionId];
-		      return h('main', { className: 'vcp', style: { maxWidth: 1000, margin: '0 auto', padding: '24px 16px', color: 'var(--dsw-alias-label-primary, inherit)', overflow: 'auto', height: '100%', boxSizing: 'border-box' } },
+		      return h('main', { className: 'vcp', style: { width: '100%', padding: '32px max(16px, min(40px, 5vw), calc((100% - 1100px) / 2)) 60px', color: 'var(--dsw-alias-label-primary, inherit)', overflow: 'auto', height: '100%', boxSizing: 'border-box' } },
 		        h('h1', null, 'Capabilities'),
 		        h('p', null, 'Choose the tools a session may use, and discover connector tools when needed.'),
 		        error && h('p', { role: 'alert', style: { color: '#c44' } }, error),

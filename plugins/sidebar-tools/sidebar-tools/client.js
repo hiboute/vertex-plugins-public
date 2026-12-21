@@ -15,6 +15,10 @@
  * The row follows the registry, so a tool added or removed by another plugin
  * (Steel browser is admin-only) appears or goes away with it.
  *
+ * On a phone the row is left out: it took the whole header and cut the chat's
+ * title to a letter. The right sidebar's own button opens its Start page, which
+ * lists the same tools.
+ *
  * Follows the bundle conventions of this deployment: `window.__ModuleLoader__`,
  * injected services, `--dsw-alias-*` theme tokens.
  */
@@ -36,6 +40,7 @@ window.__ModuleLoader__.load({
 .sbt-btn:hover{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary)}
 .sbt-btn[aria-pressed=true]{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary)}
 .sbt-btn svg{width:16px;height:16px}
+@media (max-width:700px){.sbt{display:none}}
 `;
 
 		/** Stand-in glyph for a tool that registered none. */

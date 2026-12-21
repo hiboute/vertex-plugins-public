@@ -13,7 +13,7 @@ import test from 'node:test';
 
 const here = dirname(fileURLToPath(import.meta.url));
 
-async function run(preset) {
+async function run(preset, source = {mode: 'git', repo: 'acme/infra'}) {
   const deps = process.env.VERTEX_BROWSER_DEPS;
   const require = createRequire(deps ? join(deps, 'vertex-browser-test.cjs') : import.meta.url);
   const {chromium} = require('playwright-core');
@@ -24,7 +24,7 @@ const ctx={effect(fn){fn()},locale:{register(ns,l,d){dicts[l]=d;return()=>{}},bi
 slots:{inject(name,fn){return fn()},register(slot,C){if(slot.name==='conversation.hero.options'){Picker=C;inject=slot.inject}return()=>{}}},
 uiWorkspace:{openWorkspace:async(id)=>{window.opened.push(id)}}};
 window.opened=[];
-localStorage.setItem('vertex.environments.source',JSON.stringify({default:{mode:'git',repo:'acme/infra'}}));
+localStorage.setItem('vertex.environments.source',JSON.stringify({default:${JSON.stringify(source)}}));
 window.__ModuleLoader__={load(def){def.factory((n)=>{if(n==='react')return React;if(n==='react-dom')return ReactDOM;throw Error(n)}).apply(ctx)}};
 window.__mount=()=>{const sessions={byId:{s1:{blank:true,cwd:'/data/home/projects/probe',projectionValues:{agentPreset:${JSON.stringify(preset)}}}}};const useSessions=(sel)=>sel(sessions);
 createRoot(document.getElementById('slot')).render(React.createElement(Picker,{sessionId:'s1',useSessions,...inject()}))};
@@ -56,7 +56,7 @@ createRoot(document.getElementById('slot')).render(React.createElement(Picker,{s
     await page.goto(`http://127.0.0.1:${server.address().port}`);
     for (let i = 0; i < 30 && !starts.length; i++) await page.waitForTimeout(50);
     await page.waitForTimeout(300);
-    const result = {starts, binds, opened: await page.evaluate(() => window.opened), chip: await page.getByTestId('env-chip').count(), folderShown: await page.getByTestId('dsh-folder').isVisible()};
+    const result = {starts, binds, opened: await page.evaluate(() => window.opened), chip: await page.getByTestId('env-chip').count(), folderShown: await page.getByTestId('dsh-folder').isVisible(), line: (await page.locator('.env-line').allTextContents()).join('')};
     assert.deepEqual(errors, []);
     return result;
   } finally {
@@ -80,4 +80,13 @@ test('a blank session in another preset still gets the repository picked last ti
   assert.equal(r.starts.length, 1);
   assert.equal(r.starts[0].git.repo, 'acme/infra');
   assert.deepEqual(r.opened, ['ws-git']);
+});
+
+test('a chat works on no files: no chips, no line about the folder, no repository from last time', async () => {
+  const r = await run('chat');
+  assert.equal(r.chip, 0);
+  assert.deepEqual(r.starts, []);
+  assert.deepEqual(r.opened, []);
+  assert.equal((await run('chat', {mode: 'folder'})).line, '');
+  assert.match((await run('standard', {mode: 'folder'})).line, /^Works in this folder/);
 });

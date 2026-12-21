@@ -102,20 +102,27 @@ function registry() {
 async function client({ stored = null } = {}) {
   const slots = registry();
   const unpinned = new Set();
-  const setPinned = (id, pinned) => { if (id === 'plugins') return; if (pinned) unpinned.delete(id); else unpinned.add(id); };
+  const pinListeners = new Set();
+  const setPinned = (id, pinned) => {
+    if (id === 'plugins' || pinned !== unpinned.has(id)) return;
+    if (pinned) unpinned.delete(id); else unpinned.add(id);
+    for (const fn of [...pinListeners]) fn();
+  };
+  const entryPins = { getSnapshot: () => [...unpinned], subscribe: (fn) => { pinListeners.add(fn); return () => pinListeners.delete(fn); } };
   const panel = (id, label) => slots.register({ name: 'sidebar.panellist', id, label }, function Icon() { return React.createElement('i', { 'data-icon': id }); });
-  slots.register({ name: 'sidebar', inject: () => ({ setPinned, hooks: {} }) }, function SidebarRoot() { return null; });
+  slots.register({ name: 'sidebar', inject: () => ({ setPinned, hooks: { entryPins } }) }, function SidebarRoot() { return null; });
   for (const [id, label] of [['plugins', 'Plugins'], ['schedules', 'Automation tasks'], ['shortcut-ext', 'Shortcut Extensions'], ['workbench', 'Today'], ['automations', 'Automations'], ['studio', 'Studio']]) panel(id, label);
   function EntryMenuContent({ entries }) { return React.createElement('ul', null, entries.filter((e) => !e.pinned).map((e) => React.createElement('li', { key: e.id }, e.label))); }
   const entryInject = () => ({ region: 'sidebar' });
   const registerEntryMenu = () => slots.register({ name: 'sidebar.panellist.actions', id: 'entry-customization', locale: 'entryCustomization', inject: entryInject }, EntryMenuContent);
   let unregisterEntryMenu = registerEntryMenu();
   let plugin;
+  const saved = [];
   const storage = new Map(stored ? [['vx.sidebar-more', JSON.stringify({ sidebar: stored })]] : []);
   const context = vm.createContext({
     window: { __ModuleLoader__: { load: ({ factory }) => { plugin = factory((name) => { if (name === 'react') return React; if (name === 'react-dom') return { createPortal: (x) => x }; throw new Error(name); }); } }, matchMedia: () => ({ matches: false }) },
     localStorage: { getItem: (k) => storage.get(k) ?? null, setItem: (k, v) => storage.set(k, v) },
-    fetch: async () => ({ ok: true, json: async () => ({ sidebar: stored }) }),
+    fetch: async (url, init) => { if (init?.method === 'POST') { saved.push(JSON.parse(init.body).sidebar); return { ok: true, json: async () => ({}) }; } return { ok: true, json: async () => ({ sidebar: stored }) }; },
     document: { head: null, getElementById: () => null, querySelector: () => null },
     console, setTimeout, clearTimeout, queueMicrotask,
   });
@@ -123,7 +130,7 @@ async function client({ stored = null } = {}) {
   const effects = [];
   plugin.apply({ slots, layout: {}, effect: (fn) => effects.push(fn()) });
   await new Promise((resolve) => setTimeout(resolve, 10));
-  return { slots, unpinned, entryInject, EntryMenuContent, unregisterEntryMenu: () => unregisterEntryMenu(), registerEntryMenu: () => { unregisterEntryMenu = registerEntryMenu(); }, dispose: () => effects.forEach((fn) => typeof fn === 'function' && fn()) };
+  return { slots, unpinned, setPinned, pinListeners, saved, panel, entryInject, EntryMenuContent, unregisterEntryMenu: () => unregisterEntryMenu(), registerEntryMenu: () => { unregisterEntryMenu = registerEntryMenu(); }, dispose: () => effects.forEach((fn) => typeof fn === 'function' && fn()) };
 }
 
 const actionEntries = (c) => c.slots.entriesOfSlot('sidebar.panellist').filter((e) => e.options.id !== 'plugins')
@@ -147,7 +154,7 @@ test('dsh\'s Plugins row is shadowed by its own icon inside a marker, which the 
   c.dispose();
 });
 
-test('dsh\'s More rows are shadowed by the same rows without the pages placed here; More lists Shortcut Extensions itself', async () => {
+test('dsh\'s More rows are shadowed by the same rows without any page, so More lists each page once', async () => {
   const c = await client();
   const rows = c.slots.entriesOfSlot('sidebar.panellist.actions');
   const entryMenu = rows.find((e) => e.options.id === 'entry-customization');
@@ -155,7 +162,10 @@ test('dsh\'s More rows are shadowed by the same rows without the pages placed he
   assert.equal(entryMenu.inject, c.entryInject);
   assert.equal(entryMenu.locale, 'entryCustomization');
   const entries = actionEntries(c);
-  assert.equal(renderToStaticMarkup(React.createElement(entryMenu.component, { entries })), '<ul><li>Studio</li></ul>');
+  assert.equal(renderToStaticMarkup(React.createElement(entryMenu.component, { entries })), '<ul></ul>');
+  const pages = renderToStaticMarkup(React.createElement(rows.find((e) => e.options.id === 'sidebar-more-pages').component, { entries }));
+  assert.equal(pages.match(/>Studio</g).length, 1);
+  assert.match(pages, /aria-label="Keep Studio in the sidebar"/);
   const shortcuts = rows.find((e) => e.options.id === 'sidebar-more-shortcuts');
   assert.equal(shortcuts.options.order, -10);
   assert.match(renderToStaticMarkup(React.createElement(shortcuts.component, { entries })), /Shortcut Extensions/);
@@ -172,5 +182,37 @@ test('a shadow follows its original: gone with it, back with it', async () => {
   c.registerEntryMenu();
   assert.equal(shadows().length, 2);
   assert.notEqual(c.slots.entriesOfSlot('sidebar.panellist.actions').find((e) => e.options.id === 'entry-customization').component, c.EntryMenuContent);
+  c.dispose();
+});
+
+test('a pin changed by dsh\'s own button is saved and stays', async () => {
+  const c = await client();
+  c.setPinned('studio', true);
+  assert.deepEqual(c.saved, [['workbench', 'schedules', 'automations', 'studio', 'missions']]);
+  c.setPinned('automations', false);
+  assert.deepEqual(c.saved.at(-1), ['workbench', 'schedules', 'studio', 'missions']);
+  // A page registering later re-applies the choice: the pins above are still there.
+  c.panel('voice-studio', 'Voice');
+  assert.deepEqual([...c.unpinned].sort(), ['automations', 'shortcut-ext', 'voice-studio']);
+  assert.equal(c.saved.length, 2, 'applying the choice is not a change of it');
+  c.dispose();
+  assert.equal(c.pinListeners.size, 0);
+});
+
+test('the pin button of a page in More keeps it in the sidebar', async () => {
+  const c = await client();
+  const Pages = c.slots.entriesOfSlot('sidebar.panellist.actions').find((e) => e.options.id === 'sidebar-more-pages').component;
+  let pin = null;
+  let dismissed = 0;
+  // The rendered tree, walked for the button (no DOM here).
+  let tree = null;
+  function Probe() { tree = Pages({ entries: actionEntries(c), onDismiss: () => { dismissed += 1; } }); return null; }
+  renderToStaticMarkup(React.createElement(Probe));
+  const walk = (node) => { if (Array.isArray(node)) node.forEach(walk); else if (node?.props) { if (node.props['aria-label'] === 'Keep Studio in the sidebar') pin = node.props.onClick; walk(node.props.children); } };
+  walk(tree);
+  pin();
+  assert.equal(dismissed, 1);
+  assert.ok(!c.unpinned.has('studio'));
+  assert.ok(c.saved.at(-1).includes('studio'));
   c.dispose();
 });

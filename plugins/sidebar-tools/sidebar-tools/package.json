@@ -1,6 +1,6 @@
 {
   "name": "@local/sidebar-tools",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "private": true,
   "type": "module",
   "description": "One icon per right-sidebar tool (Workspace files, New terminal, Session Log, ...) in the session header, like the Claude app: click to open that tool, click again to close the sidebar.",
