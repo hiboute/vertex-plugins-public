@@ -31,7 +31,11 @@
  *   shadowed (same id, lower priority: the ui-slots shadowing contract) by its
  *   own icon inside a marker, and a style rule hides the row holding it.
  * - dsh's More rows (`entry-customization`) are shadowed the same way by the
- *   same component, given the entries without the pages handled here.
+ *   same component, given no entries: the pages are this bundle's rows, so only
+ *   dsh's Browse other plugins and Create your plugin remain of its own.
+ * - A page pinned or unpinned with dsh's own button (the sidebar row's menu)
+ *   changes only that in-memory store; the store is followed
+ *   (`hooks.entryPins` of the same registration) and the change is saved.
  *
  * Follows the bundle conventions of this deployment: `window.__ModuleLoader__`,
  * injected services, `--dsw-alias-*` theme tokens.
@@ -45,7 +49,8 @@ window.__ModuleLoader__.load({
 		const { useState, useEffect, useSyncExternalStore } = React;
 		const ReactDOM = require('react-dom');
 		let MenuItemButton = null;
-		try { MenuItemButton = require('@deepseek-ai/dsh-client-ui-primitives').MenuItemButton; } catch { /* plain buttons below */ }
+		let PinIcon = null;
+		try { ({ MenuItemButton = null, IconPinOutlineRegular: PinIcon = null } = require('@deepseek-ai/dsh-client-ui-primitives')); } catch { /* plain buttons below */ }
 
 		const PANELS = 'sidebar.panellist';
 		const ACTIONS = 'sidebar.panellist.actions';
@@ -56,8 +61,8 @@ window.__ModuleLoader__.load({
 		const DEFAULT = ['workbench', 'missions', 'schedules', 'automations'];
 		/** The groups of More and of the dialog, by panel id; a page in none of them is under Other. */
 		const GROUPS = [
-			['Work', ['workbench', 'missions', 'schedules', 'automations', 'project-memory']],
-			['Build', ['runtime-tools', 'capability-profiles', 'compute-lab', 'spark-console', 'studio']],
+			['Work', ['workbench', 'projects', 'artifacts', 'missions', 'schedules', 'automations', 'project-memory']],
+			['Build', ['runtime-tools', 'capability-profiles', 'compute-lab', 'spark-console', 'studio', 'train']],
 			['Lab', ['redteam', 'investigation-lab', 'voice-studio']],
 		];
 		/** dsh's Plugins page: never unpinned by dsh; its row is hidden (shadowed below). */
@@ -66,7 +71,7 @@ window.__ModuleLoader__.load({
 		const SHORTCUTS = 'shortcut-ext';
 		/** Pages this bundle places itself: never in the list, the dialog or the page groups of More. */
 		const SKIP = new Set([PLUGINS, SHORTCUTS]);
-		/** dsh's own More rows (dsh-client-ui-entry-customization), shadowed to leave out SKIP. */
+		/** dsh's own More rows (dsh-client-ui-entry-customization), shadowed to leave out the pages. */
 		const ENTRY_MENU = 'entry-customization';
 		/** Marks the shadowed Plugins icon; the rule in CSS hides the sidebar row holding it. */
 		const HIDDEN_MARK = 'data-vx-sidebar-hidden';
@@ -76,6 +81,12 @@ window.__ModuleLoader__.load({
 .vsm-sep{height:1px;margin:6px 4px;background:var(--dsw-alias-border-l3,rgba(128,128,128,.25))}
 .vsm-row{display:flex;align-items:center;gap:8px;width:100%;padding:7px 10px;border:0;border-radius:8px;background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer}
 .vsm-row:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(128,128,128,.12))}
+.vsm-page{position:relative}
+.vsm-page .vsm-name{display:block;padding-right:28px;overflow-wrap:anywhere;white-space:normal}
+.vsm-pin{position:absolute;right:6px;top:0;bottom:0;margin:auto;display:flex;align-items:center;justify-content:center;width:24px;height:24px;padding:0;border:0;border-radius:6px;background:transparent;color:var(--dsw-alias-label-tertiary,#8a8f98);cursor:pointer}
+.vsm-pin:hover{color:var(--dsw-alias-label-primary,#202124)}
+.vsm-pin:focus-visible{outline:2px solid var(--dsw-alias-state-business-primary,#4d6bfe);outline-offset:-1px}
+@media (hover:hover){.vsm-pin{opacity:0}.vsm-page:hover .vsm-pin,.vsm-page:focus-within .vsm-pin{opacity:1}}
 .vsm-glyph{display:inline-flex;width:16px;height:16px;align-items:center;justify-content:center;flex:none}
 .vsm-dim{position:fixed;inset:0;z-index:1000;background:rgba(0,0,0,.36);display:flex;align-items:center;justify-content:center;padding:16px}
 .vsm-dlg{width:min(520px,100%);max-height:min(86vh,760px);overflow:auto;box-sizing:border-box;padding:22px 24px;border-radius:16px;background:var(--dsw-alias-bg-base,#fff);color:var(--dsw-alias-label-primary,#202124);box-shadow:0 20px 60px rgba(0,0,0,.3);font-size:14px;line-height:1.45}
@@ -84,9 +95,9 @@ window.__ModuleLoader__.load({
 .vsm-group{margin:14px 0 2px;font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--dsw-alias-label-tertiary,#8a8f98)}
 .vsm-item{display:flex;align-items:center;gap:12px;padding:7px 2px;border-bottom:1px solid var(--dsw-alias-border-l3,rgba(128,128,128,.18))}
 .vsm-item>span:nth-child(2){flex:1;min-width:0;overflow-wrap:anywhere}
-.vsm-seg{display:inline-flex;flex:none;padding:2px;border-radius:8px;background:color-mix(in srgb,currentColor 8%,transparent)}
+.vsm-seg{display:inline-flex;flex:none;gap:2px}
 .vsm-seg button{border:0;background:transparent;color:var(--dsw-alias-label-secondary,#6b7280);font:inherit;font-size:12px;padding:3px 10px;border-radius:6px;cursor:pointer}
-.vsm-seg button[aria-pressed=true]{background:var(--dsw-alias-bg-base,#fff);color:var(--dsw-alias-label-primary,#202124);font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,.14)}
+.vsm-seg button[aria-pressed=true]{color:var(--dsw-alias-label-primary,#202124);box-shadow:inset 0 0 0 1px var(--dsw-alias-border-l2,rgba(128,128,128,.4))}
 .vsm-seg button:focus-visible,.vsm-foot button:focus-visible{outline:2px solid var(--dsw-alias-state-business-primary,#4d6bfe);outline-offset:1px}
 .vsm-foot{display:flex;align-items:center;gap:8px;margin-top:16px}
 .vsm-foot button{font:inherit;font-weight:500;padding:7px 14px;border-radius:10px;border:1px solid var(--dsw-alias-border-l2,rgba(128,128,128,.4));background:transparent;color:inherit;cursor:pointer}
@@ -165,6 +176,11 @@ nav:has([aria-haspopup="menu"])>:has([${HIDDEN_MARK}]){display:none!important}
 				h('span', { className: 'vsm-glyph' }, icon), children);
 		}
 
+		function PinGlyph({ size }) {
+			return h('svg', { viewBox: '0 0 24 24', width: size, height: size, fill: 'none', stroke: 'currentColor', strokeWidth: 1.7, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true },
+				h('path', { d: 'M9 4h6l-1 6 3 3H7l3-3-1-6ZM12 13v7' }));
+		}
+
 		function apply(ctx) {
 			installCss();
 			const choice = createChoice();
@@ -184,36 +200,68 @@ nav:has([aria-haspopup="menu"])>:has([${HIDDEN_MARK}]){display:none!important}
 
 			// dsh's pin store: an unpinned page leaves the list and stays in More.
 			let seenPinnedChange = null;
-			function pinSetter() {
+			function pinStore() {
 				for (const entry of ctx.slots.entries?.('sidebar') ?? []) {
 					try {
-						const setPinned = entry.inject?.()?.setPinned;
-						if (typeof setPinned === 'function') return setPinned;
+						const injected = entry.inject?.();
+						if (typeof injected?.setPinned === 'function') return { setPinned: injected.setPinned, unpinned: injected.hooks?.entryPins };
 					} catch { /* another occupant */ }
 				}
-				return seenPinnedChange;
+				return seenPinnedChange && { setPinned: seenPinnedChange };
+			}
+			/** Save the list of pages in the sidebar; ids of pages not registered now (a switched-off module) keep their place. */
+			function keep(ids, known) {
+				return choice.set([...ids, ...[...choice.shown()].filter((id) => !known.includes(id))], true);
+			}
+			const put = (id, inSidebar) => {
+				const known = pages().map((page) => page.id);
+				const shown = choice.shown();
+				return keep(known.filter((other) => (other === id ? inSidebar : shown.has(other))), known);
+			};
+			// A pin changed by dsh's own button: saved like a choice of the dialog.
+			let applying = false;
+			let followed = null;
+			let unfollow = null;
+			function followPins(store) {
+				if (followed === store) return;
+				unfollow?.();
+				followed = store;
+				unfollow = typeof store?.subscribe !== 'function' ? null : store.subscribe(() => {
+					if (applying) return;
+					const unpinned = new Set(store.getSnapshot());
+					const shown = choice.shown();
+					const known = pages().map((page) => page.id);
+					const next = known.filter((id) => !unpinned.has(id));
+					if (known.every((id) => shown.has(id) === !unpinned.has(id))) return;
+					keep(next, known).catch((error) => console.error('sidebar-more: the pin is not saved to the account', error));
+				});
 			}
 			let attempts = 0;
 			let retry = null;
 			function sync() {
-				const setPinned = pinSetter();
-				if (!setPinned) {
+				const pins = pinStore();
+				if (!pins) {
 					if (retry !== null) return;
 					if (attempts < 100) { attempts += 1; retry = setTimeout(() => { retry = null; sync(); }, 50); }
 					else if (attempts === 100) { attempts += 1; console.error('sidebar-more: dsh pin store not found; the sidebar keeps every row'); }
 					return;
 				}
+				followPins(pins.unpinned);
 				const shown = choice.shown();
-				for (const entry of ctx.slots.entriesOfSlot(PANELS)) {
-					const id = entry.options?.id;
-					if (id && id !== PLUGINS) setPinned(id, !SKIP.has(id) && shown.has(id));
-				}
+				applying = true;
+				try {
+					for (const entry of ctx.slots.entriesOfSlot(PANELS)) {
+						const id = entry.options?.id;
+						if (id && id !== PLUGINS) pins.setPinned(id, !SKIP.has(id) && shown.has(id));
+					}
+				} finally { applying = false; }
 			}
 			sync();
 			ctx.effect?.(() => ctx.slots.subscribe(PANELS, sync), 'sidebar-more: panel entries');
 			ctx.effect?.(() => ctx.slots.subscribe('sidebar', sync), 'sidebar-more: sidebar registration');
 			ctx.effect?.(() => choice.subscribe(sync), 'sidebar-more: choice');
 			ctx.effect?.(() => () => { if (retry !== null) clearTimeout(retry); }, 'sidebar-more: retry');
+			ctx.effect?.(() => () => { unfollow?.(); unfollow = null; }, 'sidebar-more: pins');
 			choice.load();
 
 			// Another plugin's entry, replaced in its own cell: `wrap` makes the
@@ -247,8 +295,8 @@ nav:has([aria-haspopup="menu"])>:has([${HIDDEN_MARK}]){display:none!important}
 			shadow(PANELS, PLUGINS, (Icon) => function HiddenPanelIcon(props) {
 				return h('span', { [HIDDEN_MARK]: '', style: { display: 'contents' } }, h(Icon, props));
 			});
-			shadow(ACTIONS, ENTRY_MENU, (Rows) => function EntryMenuWithoutHarnessPages(props) {
-				return h(Rows, { ...props, entries: (props.entries || []).filter((entry) => !SKIP.has(entry.id)) });
+			shadow(ACTIONS, ENTRY_MENU, (Rows) => function EntryMenuWithoutPages(props) {
+				return h(Rows, { ...props, entries: [] });
 			});
 
 			let openDialog = () => {};
@@ -258,7 +306,7 @@ nav:has([aria-haspopup="menu"])>:has([${HIDDEN_MARK}]){display:none!important}
 				return open ? h(Customize, { onClose: () => setOpen(false) }) : null;
 			}
 			function Customize({ onClose }) {
-				const value = useSyncExternalStore(choice.subscribe, choice.get);
+				const value = useSyncExternalStore(choice.subscribe, choice.get, choice.get);
 				const [error, setError] = useState('');
 				const shown = new Set(value.sidebar ?? DEFAULT);
 				const list = pages();
@@ -267,13 +315,8 @@ nav:has([aria-haspopup="menu"])>:has([${HIDDEN_MARK}]){display:none!important}
 					document.addEventListener('keydown', onKey, true);
 					return () => document.removeEventListener('keydown', onKey, true);
 				}, [onClose]);
-				const save = (next) => { setError(''); choice.set(next, true).catch((e) => setError(`Not saved to your account: ${e.message}. This browser keeps it.`)); };
-				const place = (id, inSidebar) => {
-					const next = list.map((page) => page.id).filter((pid) => (pid === id ? inSidebar : shown.has(pid)));
-					// Ids of pages not on this page now (a switched-off module) keep their place.
-					for (const pid of shown) if (!list.some((page) => page.id === pid)) next.push(pid);
-					save(next);
-				};
+				const told = (saving) => { setError(''); saving.catch((e) => setError(`Not saved to your account: ${e.message}. This browser keeps it.`)); };
+				const place = (id, inSidebar) => told(put(id, inSidebar));
 				const rows = [];
 				let group = '';
 				for (const page of list) {
@@ -294,7 +337,7 @@ nav:has([aria-haspopup="menu"])>:has([${HIDDEN_MARK}]){display:none!important}
 						...rows,
 						error ? h('p', { className: 'vsm-note', role: 'alert' }, error) : null,
 						h('div', { className: 'vsm-foot' },
-							h('button', { type: 'button', disabled: value.sidebar === null, onClick: () => save(null) }, 'Reset to default'),
+							h('button', { type: 'button', disabled: value.sidebar === null, onClick: () => told(choice.set(null, true)) }, 'Reset to default'),
 							h('button', { type: 'button', className: 'vsm-done', onClick: onClose }, 'Done'))));
 				return ReactDOM.createPortal(dialog, document.body);
 			}
@@ -302,7 +345,7 @@ nav:has([aria-haspopup="menu"])>:has([${HIDDEN_MARK}]){display:none!important}
 			// More: the pages not in the list, by group, then a line.
 			function HiddenPages({ entries, onOpen, onPinnedChange, onDismiss }) {
 				if (typeof onPinnedChange === 'function' && seenPinnedChange !== onPinnedChange) { seenPinnedChange = onPinnedChange; queueMicrotask(sync); }
-				useSyncExternalStore(choice.subscribe, choice.get);
+				useSyncExternalStore(choice.subscribe, choice.get, choice.get);
 				const off = switchedOff();
 				const hidden = (entries || [])
 					.filter((entry) => !entry.pinned && !SKIP.has(entry.id) && !off.has(entry.label))
@@ -313,12 +356,15 @@ nav:has([aria-haspopup="menu"])>:has([${HIDDEN_MARK}]){display:none!important}
 				for (const entry of hidden) {
 					const name = groupOf(entry.id);
 					if (name !== group) { group = name; out.push(h('div', { key: `g-${name}`, className: 'vsm-head', role: 'presentation' }, name)); }
-					out.push(h(MenuRow, {
-						key: entry.id,
+					out.push(h('div', { key: entry.id, className: 'vsm-page' }, h(MenuRow, {
 						icon: iconOf(entry.id),
 						current: entry.active === true,
 						onSelect: () => { onDismiss?.(); onOpen?.(entry.id); closeDrawerOnPhone(ctx.layout); },
-					}, entry.label));
+					}, h('span', { className: 'vsm-name' }, entry.label)),
+					h('button', {
+						type: 'button', role: 'menuitem', className: 'vsm-pin', title: 'Keep in the sidebar', 'aria-label': `Keep ${entry.label} in the sidebar`,
+						onClick: () => { onDismiss?.(); put(entry.id, true).catch((error) => console.error('sidebar-more: the pin is not saved to the account', error)); },
+					}, h(PinIcon ?? PinGlyph, { size: 14 }))));
 				}
 				out.push(h('div', { key: 'sep', className: 'vsm-sep', role: 'separator' }));
 				return h(React.Fragment, null, ...out);
