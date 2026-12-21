@@ -14,6 +14,8 @@ at the top of a Claude app thread.
   each time.
 - Click the tool the sidebar is showing: the sidebar closes.
 - The tool on screen is highlighted.
+- On a phone (700 px or less) the row is left out so the chat's title has room;
+  the sidebar's own button opens its Start page, which lists the same tools.
 
 The sidebar's own toggle and its Start page are unchanged.
 
