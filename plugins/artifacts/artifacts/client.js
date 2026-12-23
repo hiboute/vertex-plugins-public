@@ -369,6 +369,8 @@ window.__ModuleLoader__.load({
       close.current = onClose;
       useEffect(() => {
         if (!active) return undefined;
+        // Only a chat opened from this artifact keeps it open: a chat of an artifact opened before does not.
+        window.__vxArtifactChats = new Set();
         const info = layoutRef?.panelInfo;
         let panel = info?.getSnapshot?.()?.activePanelId ?? null;
         const offPanel = info?.subscribe?.(() => {
