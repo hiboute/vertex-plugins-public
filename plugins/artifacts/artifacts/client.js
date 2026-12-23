@@ -360,7 +360,34 @@ window.__ModuleLoader__.load({
           done.length ? h('button', {type: 'button', className: 'vxa-btn vxa-showres', onClick: () => setShowResolved(!showResolved)}, (showResolved ? 'Hide resolved' : 'Show resolved') + ' (' + done.length + ')') : null));
     }
 
+    // Leaving closes the artifact, as in the Claude app: choosing another page (Plugins, Today,
+    // the Artifacts list...) or another chat. The artifact's own chat (openChat) does not count.
+    let layoutRef = null;
+    const currentSession = () => { try { return JSON.parse(localStorage.getItem('dsh.sessions.current') || 'null')?.sessionId ?? null; } catch { return null; } };
+    function useCloseOnLeave(onClose, active) {
+      const close = useRef(onClose);
+      close.current = onClose;
+      useEffect(() => {
+        if (!active) return undefined;
+        const info = layoutRef?.panelInfo;
+        let panel = info?.getSnapshot?.()?.activePanelId ?? null;
+        const offPanel = info?.subscribe?.(() => {
+          const next = info.getSnapshot()?.activePanelId ?? null;
+          if (next !== panel && next !== null) close.current();
+          panel = next;
+        });
+        let base = currentSession();
+        const tick = setInterval(() => {
+          const now = currentSession();
+          if (!now || now === base) return;
+          if (window.__vxArtifactChats?.has(now)) { base = now; return; }
+          close.current();
+        }, 500);
+        return () => { clearInterval(tick); if (typeof offPanel === 'function') offPanel(); };
+      }, [active]);
+    }
     function Viewer({open, onClose, embedded = false, onUnpin = null}) {
+      useCloseOnLeave(onClose, !embedded);
       const [item, setItem] = useState(null);
       const [version, setVersion] = useState(open.version);
       const [shown, setShown] = useState(null);
@@ -1923,6 +1950,7 @@ window.__ModuleLoader__.load({
       }, [onClose, embedded]);
       ensureDocStyle(); ensureWslStyle();
       const ws = useWorkspaceLayout(!embedded);
+      useCloseOnLeave(onClose, !embedded);
       const narrow = narrowScreen();
       const chatButton = embedded ? null : h('button', {type: 'button', className: 'vxa-btn', 'data-testid': 'artifact-chat-toggle', 'aria-pressed': ws.chat && !ws.max, title: ws.chat && !ws.max ? 'Hide the chat' : 'Show the chat',
         onClick: () => setWsl(ws.max ? {max: false, chat: true} : {chat: !ws.chat})}, h(PanelIcon, {off: !ws.chat || ws.max}), ws.chat && !ws.max ? 'Hide chat' : 'Show chat');
@@ -8623,6 +8651,7 @@ window.__ModuleLoader__.load({
     function PageIcon() { return h('svg', {width: 18, height: 18, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 1.7, strokeLinejoin: 'round'}, h('rect', {x: 4, y: 4, width: 11, height: 11, rx: 2}), h('path', {d: 'M9 19h9a2 2 0 0 0 2-2V8'})); }
 
     function apply(ctx) {
+      layoutRef = ctx.layout ?? null;
       window.__vxOpenArtifact = openArtifact;
       window.__vxArtifactPane = mountPane;
       openChat = (sessionId) => { try { (window.__vxArtifactChats ??= new Set()).add(sessionId); ctx.uiWorkspace?.openSession?.(sessionId); } catch (e) { console.error('[artifacts] open chat', e?.message ?? String(e)); } };
