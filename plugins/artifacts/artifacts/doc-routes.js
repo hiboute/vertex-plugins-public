@@ -72,6 +72,20 @@ export function createDocs({service, where, optional, home = process.env.DSH_HOM
     return view;
   }
 
+  /** The newest blank doc of a project (or of Chats) that was never edited, never commented and belongs to no chat. */
+  async function unusedBlank(projectId) {
+    const isEmpty = (doc) => allTabs(doc).length === 1 && allTabs(doc)[0].blocks.every((b) => b.t === 'p' && !String(b.html ?? '').replace(/<br\s*\/?>/gi, '').trim());
+    const rows = (await store().list({projectId})).filter((a) => a.type === 'doc' && a.title === 'Untitled document' && a.revision === 1 && !a.sessionId);
+    for (const row of rows.slice(0, 5)) {
+      try {
+        const out = await store().bytes(row.id);
+        if (!isEmpty(parseDoc(out.bytes.toString('utf8'))) || (await comments.list(row.id)).length || await comments.sessionOf(row.id)) continue;
+        return out.artifact;
+      } catch { /* removed meanwhile: look at the next one */ }
+    }
+    return null;
+  }
+
   // ------------------------------------------------------------- asking the agent
 
   async function workspaceFor(projectId) {
@@ -203,7 +217,12 @@ export function createDocs({service, where, optional, home = process.env.DSH_HOM
     });
     route('/api/artifacts/doc/create', ['POST'], async (request) => {
       const input = await body(request);
-      const view = await create({title: input.title, markdown: typeof input.markdown === 'string' ? input.markdown : '', tabs: input.tabs, projectId: typeof input.projectId === 'string' ? input.projectId : '', author: 'person'});
+      const projectId = typeof input.projectId === 'string' ? input.projectId : '';
+      // A blank doc (the Docs tile, the + button) reuses the place's blank doc nobody has
+      // written in yet, as Claude's New doc does, instead of leaving one more "Untitled document".
+      const blank = !oneLine(input.title, 160) && !(typeof input.markdown === 'string' && input.markdown.trim()) && !(Array.isArray(input.tabs) && input.tabs.length);
+      const reused = blank ? await unusedBlank(projectId) : null;
+      const view = reused ?? await create({title: input.title, markdown: typeof input.markdown === 'string' ? input.markdown : '', tabs: input.tabs, projectId, author: 'person'});
       const {doc} = await load(view.id);
       return {artifact: view, doc, stamp: await stampOf(view)};
     });
