@@ -20,7 +20,7 @@ window.__ModuleLoader__.load({
       let rows = [];
       try {
         const snap = list?.getSnapshot?.();
-        rows = (snap?.ids ?? []).map((id) => snap.byId?.[id]).filter((row) => row && row.id && !row.blank).slice(0, 60);
+        rows = (snap?.ids ?? []).map((id) => snap.byId?.[id]).filter((row) => row && row.id && !row.blank);
       } catch { rows = []; /* no session list: only the current value stays */ }
       const known = rows.some((row) => row.id === value);
       const titleOf = (row) => row.displayTitle || row.title || "Untitled chat";
