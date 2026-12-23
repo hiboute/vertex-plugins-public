@@ -4,6 +4,35 @@ window.__ModuleLoader__.load({
     const React = require('react');
     const h = React.createElement;
     const {useState, useEffect, useCallback} = React;
+
+    // A session field lists chats by title, as Claude's pickers do; the value stays the session id.
+    // Set by apply from the injected sessions service.
+    let sessionsService = null;
+    function SessionSelect({ value, onChange, none = "Choose a chat" }) {
+      const list = sessionsService?.list;
+      const [, setTick] = useState(0);
+      useEffect(() => {
+        try {
+          const off = list?.subscribe?.(() => setTick((n) => n + 1));
+          return typeof off === "function" ? off : undefined;
+        } catch { return undefined; /* without updates the list shows what it had */ }
+      }, [list]);
+      let rows = [];
+      try {
+        const snap = list?.getSnapshot?.();
+        rows = (snap?.ids ?? []).map((id) => snap.byId?.[id]).filter((row) => row && row.id && !row.blank).slice(0, 60);
+      } catch { rows = []; /* no session list: only the current value stays */ }
+      const known = rows.some((row) => row.id === value);
+      const titleOf = (row) => row.displayTitle || row.title || "Untitled chat";
+      const seen = {};
+      for (const row of rows) seen[titleOf(row)] = (seen[titleOf(row)] ?? 0) + 1;
+      // Two chats with the same title are told apart by when they last changed.
+      const labelOf = (row) => titleOf(row) + (seen[titleOf(row)] > 1 && row.updatedAt ? ` · ${new Date(row.updatedAt).toLocaleString([], { dateStyle: "short", timeStyle: "short" })}` : "");
+      return h("select", { value: value || "", onChange: (event) => onChange(event.target.value) },
+        h("option", { value: "" }, none),
+        value && !known ? h("option", { value }, value) : null,
+        rows.map((row) => h("option", { key: row.id, value: row.id }, (row.running ? "Running: " : "") + labelOf(row))));
+    }
     let createRoot = null;
     try { createRoot = require('react-dom/client').createRoot; } catch { /* Delete project then asks for a reload */ }
     const BASE = '/api/project-memory';
@@ -53,7 +82,7 @@ window.__ModuleLoader__.load({
           h('label', null, 'Source type', h('select', {value: value.source.type, onChange: (e) => change('source', {...value.source, type: e.target.value})}, ['note', 'file', 'url', 'session', 'vault'].map((k) => h('option', {key: k, value: k}, k === 'vault' ? 'vault note' : k)))),
           field(value.source.type === 'file' ? 'File relative to project' : 'Source or citation', {value: value.source.value, onChange: (e) => change('source', {...value.source, value: e.target.value}), required: true, maxLength: 2000, placeholder: value.source.type === 'file' ? 'README.md' : value.source.type === 'vault' ? 'infra:projects/harness.md' : 'Where this was established'})),
         h('details', null, h('summary', null, 'Session and revision tracking'),
-          h('div', {className: 'vkm-fields'}, field('Session (optional)', {list: 'vx-sessions', placeholder: 'Pick a recent session, or paste its id', value: value.sessionId || '', onChange: (e) => {change('sessionId', e.target.value); change('source', {...value.source, sessionId: e.target.value || undefined});}}), field('Task ID (optional)', {value: value.taskId || '', onChange: (e) => change('taskId', e.target.value)})),
+          h('div', {className: 'vkm-fields'}, h('label', null, 'Session (optional)', h(SessionSelect, {value: value.sessionId || '', none: 'None', onChange: (id) => {change('sessionId', id); change('source', {...value.source, sessionId: id || undefined});}})), field('Task ID (optional)', {value: value.taskId || '', onChange: (e) => change('taskId', e.target.value)})),
           h('label', {className: 'vkm-inline'}, h('input', {type: 'checkbox', checked: value.revisionBound, onChange: (e) => change('revisionBound', e.target.checked)}), 'Recheck whenever the repository revision changes')),
         !initial ? h('label', {className: 'vkm-inline'}, h('input', {type: 'checkbox', checked: propose, onChange: (e) => setPropose(e.target.checked)}), 'Propose for review before agents use it') : h('p', {className: 'vkm-sub'}, 'Corrections return to review. The previous verification no longer applies.'),
         h('div', {className: 'vkm-actions'}, h('button', {type: 'submit', disabled: busy, className: 'vkm-primary'}, initial ? 'Save correction' : propose ? 'Propose memory' : 'Save verified memory'), button('Cancel', onCancel)));
@@ -691,6 +720,7 @@ window.__ModuleLoader__.load({
     function ProjectsIcon() { return h('svg', {width: 18, height: 18, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 1.7, strokeLinejoin: 'round'}, h('path', {d: 'M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z'})); }
     function Icon() { return h('svg', {width: 18, height: 18, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 1.7}, h('path', {d: 'M4 4h6a3 3 0 0 1 3 3v14a4 4 0 0 0-4-3H4zM13 7a3 3 0 0 1 3-3h4v14h-3a4 4 0 0 0-4 3'})); }
     function apply(ctx) {
+      sessionsService = ctx.sessions ?? null;
       const openSession = (id) => ctx.uiWorkspace.openSession(id);
       // Project settings (Advanced) opens the same dialog; a deleted project leaves for the Projects page.
       // The project page is the project's settings: title, composer, Instructions, Files, Memories.
