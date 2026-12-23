@@ -72,14 +72,17 @@ export function createDocs({service, where, optional, home = process.env.DSH_HOM
     return view;
   }
 
-  /** The newest blank doc of a project (or of Chats) that was never edited, never commented and belongs to no chat. */
+  /**
+   * The newest blank doc of a project (or of Chats) that was never edited or commented and was
+   * not made by a chat. The chat the viewer opens for it on its own is kept with it.
+   */
   async function unusedBlank(projectId) {
     const isEmpty = (doc) => allTabs(doc).length === 1 && allTabs(doc)[0].blocks.every((b) => b.t === 'p' && !String(b.html ?? '').replace(/<br\s*\/?>/gi, '').trim());
     const rows = (await store().list({projectId})).filter((a) => a.type === 'doc' && a.title === 'Untitled document' && a.revision === 1 && !a.sessionId);
     for (const row of rows.slice(0, 5)) {
       try {
         const out = await store().bytes(row.id);
-        if (!isEmpty(parseDoc(out.bytes.toString('utf8'))) || (await comments.list(row.id)).length || await comments.sessionOf(row.id)) continue;
+        if (!isEmpty(parseDoc(out.bytes.toString('utf8'))) || (await comments.list(row.id)).length) continue;
         return out.artifact;
       } catch { /* removed meanwhile: look at the next one */ }
     }

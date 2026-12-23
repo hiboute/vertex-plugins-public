@@ -88,6 +88,8 @@ async function world(t) {
 test('the Docs tile reuses the blank doc nobody wrote in, and makes a new one once it is written in', async (t) => {
   const w = await world(t);
   const a = await w.call('/api/artifacts/doc/create', {title: ''});
+  // Opening it makes its chat: that alone does not count as using it.
+  assert.equal((await w.call('/api/artifacts/chat', {id: a.body.artifact.id})).status, 200);
   const b = await w.call('/api/artifacts/doc/create', {title: ''});
   assert.equal(b.body.artifact.id, a.body.artifact.id);
   const named = await w.call('/api/artifacts/doc/create', {title: 'Plan'});
