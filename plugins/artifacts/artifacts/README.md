@@ -16,6 +16,8 @@ at the same time uses one chat for that artifact.
   Copy, Download and Open.
 - As in the Claude app, an open artifact (viewer or editor) closes when the
   person goes to another page or another chat; the artifact's own chat keeps it.
+- The Docs tile (and the + button) opens the place's blank doc if one was never
+  written in, so clicking it again does not leave another "Untitled document".
 - A project lists the artifacts of its chats in an Artifacts row and tab; the
   Artifacts page lists every artifact of the person. Artifacts are private to the
   person by default.
