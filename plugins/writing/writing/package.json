@@ -1,0 +1,39 @@
+{
+  "name": "@local/writing",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Writing help for the Vertex keyboard: fix mistakes, improve, rewrite, change the tone, fluent English, translate and ask, answered by the person's own models.",
+  "keywords": [
+    "dsh-plugin",
+    "dsh",
+    "deepseek-harness",
+    "vertex"
+  ],
+  "license": "MIT",
+  "author": "Vertex contributors",
+  "homepage": "https://github.com/hiboute/vertex-plugins-public/tree/main/plugins/writing/writing#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/hiboute/vertex-plugins-public.git",
+    "directory": "plugins/writing/writing"
+  },
+  "engines": {
+    "dsh": ">=0.2.2-rc.5 <0.2.3-beta.0"
+  },
+  "exports": {
+    ".": "./index.js",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "index.js",
+    "prompts.js",
+    "cordis.patch.yml",
+    "README.md"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  }
+}

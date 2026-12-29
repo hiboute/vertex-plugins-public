@@ -1,0 +1,8 @@
+{
+  "id": "writing",
+  "name": "Writing help",
+  "description": "Fixes, improves, rewrites, translates and changes the tone of what you write, with your own models. The Vertex keyboard on iPhone and iPad uses it in every app. Needs nothing else.",
+  "bundles": [
+    "writing"
+  ]
+}
