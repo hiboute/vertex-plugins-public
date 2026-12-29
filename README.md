@@ -22,6 +22,7 @@ each person picks the ones they want.
 | Coder dev box | A Coder workspace with its own Docker for sessions, and a Coder card on each project | a Coder server with [its templates](plugins/coder/templates), a Coder token, Runners & environments | `plugins/coder` |
 | MCP connectors | A Connectors tab in Plugins: MCP servers from a marketplace or by address, their sign-in and tool permissions, and a built-in GitHub connector | a Vertex server; GitHub: a GitHub sign-in | `plugins/mcp-connectors` |
 | Skills | A Skills tab in Plugins: create, upload and edit your skills with earlier versions, and install skills from marketplaces (the built-in Vertex list or any GitHub repository) | nothing; private marketplace repositories: a GitHub sign-in | `plugins/skills` |
+| Writing help | Fix, improve, rewrite, tone, fluent English, translate and ask, with your own models: what the Vertex keyboard on iPhone and iPad uses in every app | nothing | `plugins/writing` |
 
 "A Vertex server" means the bundle uses Vertex's kit (`@local/vertex-kit`),
 which the server links into every profile: on a plain `dsh web` it does not

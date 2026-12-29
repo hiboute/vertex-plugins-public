@@ -1,0 +1,11 @@
+# writing: writing help for the Vertex keyboard (fix, improve, rewrite, tone,
+# fluent English, translate, ask). See README.md.
+#
+# Config keys (all optional):
+#   provider, model   the model it uses when the request names none; left out,
+#                     the person's default model
+#   maxInputChars     the longest text it takes (default 8000)
+#   timeoutMs         how long one answer may take (default 60000)
+- insert:
+    - id: writing
+      name: '@local/writing'
