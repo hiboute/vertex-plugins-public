@@ -23,6 +23,16 @@ coordinator starts, follows and reports on. The person can open any thread and t
   `GET /hosts?projectId=[&sessionId=]` (hosts, and where that thread runs and its last move),
   `POST /act` (`coordinator.ensure`, `thread.new` with `host`/`folder`, `thread.move`
   `{sessionId, to: 'cloud' | <computer>, folder?}`, `thread.resolve`).
+- **Talk mode** (`talk.js`, `socket.js`): a live voice conversation in the project chat. A button in
+  the message box turns it into a voice bar (mute, type instead, end). The voice service (OpenAI
+  Realtime protocol, PCM 24 kHz) hears the person, answers aloud and calls the coordinator's tools;
+  what is said on both sides, the threads it starts and their reports are written in the project
+  chat, because the voice stands in for the chat's model while it is open. `GET /talk` says whether
+  it is available; `WS /talk?projectId=` is the conversation (its messages are listed at the top of
+  `talk.js`). It needs `VERTEX_TALK_URL` and `VERTEX_TALK_TOKEN`, which Vertex gives when its
+  `TALK_BASE_URL` is set; without them there is no button. When the service lists its voices (`GET /realtime/voices`), the +
+  of the bar also chooses the one that answers: `GET /talk/voices`, act `talk.voice`, kept for the
+  person. One conversation at a time for a person; it ends after ten minutes of silence.
 - Web: a project opens on its project chat; the right sidebar has a Threads tab (Threads,
   Artifacts, Project); the strip above the composer shows the project chat's counts, or in a
   thread a way back and the progress pill. iPhone, iPad and Mac: `ios/Harness/UI/ThreadsView.swift`,

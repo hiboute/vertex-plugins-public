@@ -25,6 +25,9 @@
  *   GET  /api/project-threads/scheduled?projectId= the project's scheduled tasks (Automations with its projectId)
  *   GET  /api/project-threads/thread?sessionId=    one thread: its row, steps and conversation (the panel)
  *   GET  /api/project-threads/links?sessionId=     per turn of a project chat, the threads it touched (links under replies)
+ *   GET  /api/project-threads/talk                 {available}: whether a live voice conversation can be started here
+ *   GET  /api/project-threads/talk/voices          {voices: [{id, name, language}], voice}: those the person can choose (act `talk.voice`), none when the service lists none
+ *   WS   /api/project-threads/talk?projectId=      a live voice conversation in the project chat (talk.js, TALK in README.md)
  *   GET  /api/project-threads/reactions?sessionId= the coordinator's emoji under the person's messages
  *
  * Project settings (projectSettings service, when installed): a paused project
@@ -53,10 +56,14 @@ import { join } from 'node:path';
 import { createStore, InputError } from '@local/vertex-kit/store';
 import { redact } from '@local/vertex-kit/redact';
 import { inspectSession } from '@local/vertex-kit/session-inspect';
+import { toolSchemas } from '@local/vertex-kit/tools';
 import {
   COORDINATOR_PRESET, REPORT_SOURCE, REPORTS_PER_HOUR, briefText, clip, countStates, eventText, lastSpeaker, oneLine,
   conversationOf, turnLinks, REACTIONS, lastPersonKey, parseProgress, presetOf, progressSummary, pullRequestsIn, reportText, sortThreads, threadView, titleOf,
 } from './model.js';
+
+import { acceptSocket, refuseUpgrade } from './socket.js';
+import { TALK_TOOLS, createTalk, listVoices, talkInstructions } from './talk.js';
 
 export * from './model.js';
 export const inject = ['connection'];
@@ -1055,6 +1062,12 @@ export function apply(ctx, config = {}) {
         return {sent: true, mode};
       }
       case 'thread.rename': return renameThread(text(input.sessionId, 'sessionId', 200), text(input.title, 'title', 120));
+      case 'talk.voice': {
+        const chosen = text(input.voice, 'voice', 200);
+        await change((data) => { data.talkVoice = chosen; });
+        for (const talk of talks.values()) talk.voice(chosen);
+        return {voice: chosen};
+      }
       case 'thread.pin': return pinThread(text(input.sessionId, 'sessionId', 200), input.pinned !== false);
       case 'thread.remind': return remindThread(text(input.sessionId, 'sessionId', 200), input.at === null ? null : text(input.at, 'at', 40));
       case 'thread.delete': return deleteThread(text(input.sessionId, 'sessionId', 200));
@@ -1121,6 +1134,78 @@ export function apply(ctx, config = {}) {
       default: throw new InputError('Unknown action.');
     }
   });
+
+  // ------------------------------------------------------------ talk mode (talk.js)
+
+  const voice = {url: config.talkUrl ?? process.env.VERTEX_TALK_URL ?? '', token: config.talkToken ?? process.env.VERTEX_TALK_TOKEN ?? ''};
+  const talks = new Map(); // project chat -> its live conversation
+  route(`${BASE}/talk`, ['GET'], async () => ({available: Boolean(voice.url) && Boolean(optional('webServer'))}));
+  const chosenVoice = async (list) => {
+    const wanted = (await load()).talkVoice;
+    const find = (x) => x && list.voices.find((v) => v.id === x || v.name === x);
+    return (find(wanted) ?? find(list.default))?.id ?? '';
+  };
+  route(`${BASE}/talk/voices`, ['GET'], async () => {
+    const list = voice.url ? await listVoices(voice) : null;
+    return list ? {voices: list.voices, voice: await chosenVoice(list)} : {voices: [], voice: ''};
+  });
+  // The voice stands in for the chat's model while they talk. Titles and summaries have a purpose: they are not the conversation.
+  ctx.on?.('llm/stream', (options, next) => {
+    const talk = options?.sessionId && !options.purpose ? talks.get(options.sessionId) : null;
+    if (!talk || talk.over) return next();
+    return (async function* () {
+      let answered = false;
+      for await (const chunk of talk.answer(options)) { answered = true; yield chunk; }
+      if (!answered) yield* next();
+    })();
+  });
+  async function startTalk(projectId, client) {
+    const sessionId = await ensureCoordinator(projectId);
+    const resolved = await sc()?.resolveAgent(sessionId).catch(() => null);
+    const agent = resolved?.agent;
+    if (!agent) throw new InputError('The project chat could not be opened.', 503);
+    const project = await projectInfo(projectId);
+    let events = [];
+    try { events = (await inspectSession(ctx, sessionId, AbortSignal.timeout(10_000))).events ?? []; } catch { /* a new chat */ }
+    const tools = toolSchemas(agent.ctx.tools, agent).filter((t) => TALK_TOOLS.includes(t.name))
+      .map((t) => ({type: 'function', name: t.name, description: clip(t.description, 1000), parameters: t.parameters ?? {type: 'object', properties: {}}}));
+    // One voice per person: the window they open now is the one they want.
+    for (const other of talks.values()) other.end('replaced');
+    const talk = createTalk({
+      ...voice, client,
+      session: {instructions: talkInstructions({projectName: project.name, description: project.description, instructions: project.instructions, conversation: conversationOf(events)}), tools, voice: (await load()).talkVoice},
+      post: async (words) => {
+        const row = (await rowsOf()).find((r) => r.sessionId === sessionId);
+        await sc().prompt({requestId: randomUUID(), sessionId, mode: row?.running ? 'steer' : 'queue', content: [{type: 'text', text: words}]}, AbortSignal.timeout(30_000));
+      },
+      onEnd: () => { if (talks.get(sessionId) === talk) talks.delete(sessionId); },
+    });
+    talks.set(sessionId, talk);
+    return talk;
+  }
+  if (voice.url) ctx.inject?.(['connection', 'webServer'], (webCtx) => {
+    if (typeof webCtx.webServer?.registerUpgrade !== 'function' || typeof webCtx.connection?.admitConnection !== 'function') return;
+    webCtx.effect(() => webCtx.webServer.registerUpgrade({path: `${BASE}/talk`, handler: (req, socket, head) => {
+      const admission = webCtx.connection.admitConnection(req);
+      if ('rejection' in admission) return refuseUpgrade(socket, admission.rejection);
+      const release = () => { Promise.resolve(admission.release()).catch(() => {}); };
+      if (socket.destroyed) return release();
+      socket.once('close', release);
+      let talk = null, gone = false;
+      const client = acceptSocket(req, socket, head, {
+        message: (data) => talk?.receive(data),
+        close: () => { gone = true; talk?.end('ended'); },
+      });
+      if (!client) return;
+      const projectId = new URL(req.url, 'http://x').searchParams.get('projectId') ?? '';
+      startTalk(projectId, client).then((started) => { talk = started; if (gone) talk.end('ended'); }, (error) => {
+        if (!(error instanceof InputError)) console.error('[project-threads] talk:', error?.message ?? error);
+        client.send(JSON.stringify({type: 'ended', reason: 'failed', message: error instanceof InputError ? error.message : 'The conversation could not be started.'}));
+        client.close(1011, 'failed');
+      });
+    }}), 'project-threads: talk WebSocket');
+  });
+  ctx.effect?.(() => () => { for (const talk of [...talks.values()]) talk.end('ended'); talks.clear(); }, 'project-threads: talks');
 
   ctx.effect?.(() => () => { clearInterval(reminders); for (const q of queues.values()) clearTimeout(q.timer); queues.clear(); waiting.clear(); }, 'project-threads: timers');
   return {ensureCoordinator, startThread, threadsOf, flush};
