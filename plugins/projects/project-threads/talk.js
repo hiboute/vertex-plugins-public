@@ -27,6 +27,9 @@ export const TALK_TOOLS = ['start_thread', 'message_thread', 'read_thread', 'lis
   'schedule_task', 'list_scheduled_tasks', 'change_scheduled_task', 'web_search', 'web_fetch'];
 /** A conversation nobody speaks in ends by itself: the voice service holds few at a time. */
 export const IDLE_MS = 10 * 60_000;
+/** The sound settings of a session. The rate is always stated: a service may assume another one without it. */
+const PCM = {type: 'audio/pcm', rate: 24_000};
+const sound = (voice) => ({input: {format: PCM}, output: {format: PCM, ...(voice ? {voice} : {})}});
 const ENDED = {
   busy: 'The voice is in another conversation. Try again when it has ended.',
   starting: 'The voice service is starting. Try again in a minute.',
@@ -157,7 +160,7 @@ export function createTalk({url, token, client, session, post, onEnd, idleMs = I
     say({type: 'session.update', session: {
       type: 'realtime', instructions: session.instructions, tools: session.tools, tool_choice: 'auto',
       extensions: ['speech_to_speech.input_audio_transcription.snapshot'],
-      audio: {input: {format: {type: 'audio/pcm', rate: 24_000}}, output: {format: {type: 'audio/pcm', rate: 24_000}, ...(session.voice ? {voice: session.voice} : {})}},
+      audio: sound(session.voice),
     }});
   });
   up.addEventListener('error', () => end(ready ? 'lost' : 'unreachable'));
@@ -295,7 +298,7 @@ export function createTalk({url, token, client, session, post, onEnd, idleMs = I
     get ready() { return ready; },
     end,
     /** Another voice, from the next answer on. */
-    voice(voice) { if (ready) say({type: 'session.update', session: {type: 'realtime', audio: {output: {voice}}}}); },
+    voice(voice) { if (ready) say({type: 'session.update', session: {type: 'realtime', audio: sound(voice)}}); },
     /** A message of the client. */
     receive(data) {
       if (over) return;
