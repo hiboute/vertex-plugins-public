@@ -2284,6 +2284,275 @@ window.__ModuleLoader__.load({
 		      void load();
 		      return () => { live = false; observer.disconnect(); clearInterval(every); clearTimeout(timer); off(); for (const b of boxes.values()) b.remove(); style.remove(); filter.remove(); };
 		    }
+		    // ------------------------------------------------------------ talk mode
+		    // As in the Claude app: a button in the project chat's message box turns the box into a voice bar.
+		    // The server half (talk.js) writes what is said in the chat, so there is nothing to render here but
+		    // the bar: sound in and out, the state and the words being heard. One conversation at a time, kept
+		    // outside React: it goes on while the person looks at a thread, with a small pill to come back or end.
+		    const TALK_CSS = '.vpt-talk-b{flex:none;width:32px;height:32px;border:0;border-radius:50%;corner-shape:round;display:grid;place-items:center;background:var(--dsw-alias-label-primary,#222);color:var(--dsw-alias-label-primary-inverted,#fff);cursor:pointer;padding:0}.vpt-talk-b:disabled{opacity:.4;cursor:default}.vpt-talk-b.live{background:var(--dsw-alias-state-business-primary,#4d6bfe);color:#fff}'
+		      + '[data-vx-talk]>*:not(.vpt-talk-host){display:none!important}[data-vx-talk]{padding-top:0!important;gap:0!important}'
+		      + '.vpt-talk{display:flex;align-items:center;gap:8px;padding:10px 12px;min-height:56px;box-sizing:border-box;color:var(--dsw-alias-label-primary,#222)}.vpt-talk button{flex:none;width:36px;height:36px;border:0;border-radius:50%;display:grid;place-items:center;cursor:pointer;padding:0;background:rgba(128,128,128,.12);color:inherit;corner-shape:round}.vpt-talk button:hover{background:rgba(128,128,128,.22)}.vpt-talk button[aria-pressed=true]{background:rgba(229,72,77,.14);color:#e5484d}.vpt-talk button.end,.vpt-talk button.end:hover{background:var(--dsw-alias-label-primary,#222);color:var(--dsw-alias-label-primary-inverted,#fff)}.vpt-talk canvas:has(+.words){flex:1 1 42px;min-width:42px}.vpt-talk-plus{position:relative;flex:none}.vpt-talk-plus .vpt-menu button{width:100%;height:auto;border-radius:7px;display:flex;place-items:unset;align-items:center;padding:7px 9px;background:none}.vpt-talk-plus .vpt-menu button:hover{background:rgba(128,128,128,.14)}.vpt-talk-voices{max-height:min(320px,45vh);overflow-y:auto}.vpt-talk canvas{flex:1 1 90px;min-width:60px;height:34px;color:var(--dsw-alias-state-business-primary,#4d6bfe)}'
+		      + '.vpt-talk-s{flex:0 1 auto;max-width:55%;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:13.5px;color:var(--dsw-alias-label-secondary,#777)}.vpt-talk-s.words{direction:rtl;text-align:right;flex:0 1 auto;max-width:none;color:var(--dsw-alias-label-primary,#222)}.vpt-talk-s.error{white-space:normal;max-width:none;flex:1;color:var(--dsw-alias-state-error-primary,#d4483b)}'
+		      + '.vpt-talk-pill{position:fixed;z-index:60;right:20px;bottom:20px;display:flex;align-items:center;gap:4px;padding:5px 5px 5px 14px;border-radius:999px;background:var(--dsw-alias-card-fill,var(--dsw-alias-bg-base,#fff));border:1px solid var(--dsw-alias-border-l2,rgba(128,128,128,.25));box-shadow:0 8px 28px rgba(0,0,0,.2);font-size:13.5px;color:var(--dsw-alias-label-primary,#222)}.vpt-talk-pill button{border:0;background:none;color:inherit;font:inherit;cursor:pointer;padding:6px 8px;border-radius:999px}.vpt-talk-pill button:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(128,128,128,.14))}'
+		      + '@media (max-width:520px){.vpt-talk{gap:6px;padding:9px 8px}.vpt-talk-s:not(.error){max-width:40%}.vpt-talk-s.words:not(.error){max-width:none}}';
+		    // The sound runs in the audio thread: the microphone to 24 kHz PCM, and a player that can be cut at once.
+		    const TALK_WORKLET = `
+		      const RATE = 24000;
+		      registerProcessor('vx-mic', class extends AudioWorkletProcessor {
+		        constructor() { super(); this.at = 0; this.sum = 0; this.n = 0; this.out = new Int16Array(960); this.i = 0; this.level = 0; }
+		        process(inputs) {
+		          const x = inputs[0]?.[0];
+		          if (!x) return true;
+		          for (let k = 0; k < x.length; k++) {
+		            this.sum += x[k]; this.n++; this.at += RATE;
+		            if (this.at >= sampleRate) {
+		              this.at -= sampleRate;
+		              const v = Math.max(-1, Math.min(1, this.sum / this.n));
+		              this.sum = 0; this.n = 0; this.level += v * v;
+		              this.out[this.i++] = v * 32767;
+		              if (this.i === this.out.length) {
+		                this.port.postMessage({pcm: this.out.buffer, level: Math.sqrt(this.level / this.i)}, [this.out.buffer]);
+		                this.out = new Int16Array(960); this.i = 0; this.level = 0;
+		              }
+		            }
+		          }
+		          return true;
+		        }
+		      });
+		      registerProcessor('vx-play', class extends AudioWorkletProcessor {
+		        constructor() {
+		          super(); this.q = []; this.pos = 0; this.last = 0; this.gain = 1; this.cut = false; this.count = 0; this.level = 0;
+		          this.port.onmessage = ({data}) => { if (data === 'clear') this.cut = true; else { if (this.cut) this.drop(); this.q.push(new Int16Array(data)); } };
+		        }
+		        drop() { this.q = []; this.pos = 0; this.cut = false; this.gain = 1; }
+		        at(i) { let k = 0; while (k < this.q.length && i >= this.q[k].length) { i -= this.q[k].length; k++; } return k < this.q.length ? this.q[k][i] / 32768 : null; }
+		        process(_in, outputs) {
+		          const out = outputs[0], step = RATE / sampleRate;
+		          for (let k = 0; k < out[0].length; k++) {
+		            let v = 0;
+		            if (this.q.length) {
+		              const i = Math.floor(this.pos), a = this.at(i), b = this.at(i + 1) ?? a;
+		              v = (a + (b - a) * (this.pos - i)) * this.gain;
+		              this.pos += step;
+		              while (this.q.length && this.pos >= this.q[0].length) { this.pos -= this.q[0].length; this.q.shift(); }
+		              if (this.cut && (this.gain -= 1 / 400) <= 0) this.drop();
+		            } else if (this.cut) this.drop();
+		            for (const c of out) c[k] = v;
+		            this.level += v * v;
+		            if (++this.count === 2048) { this.port.postMessage({level: Math.sqrt(this.level / this.count), playing: this.q.length > 0}); this.count = 0; this.level = 0; }
+		          }
+		          return true;
+		        }
+		      });`;
+		    let talk = null; // the live conversation: {projectId, sessionId, state, words, error, muted, typing, mic, out}
+		    let talkBar = null; // the session whose bar is on screen
+		    const talkWatchers = new Set();
+		    // The attribute tells the other plugins that the microphone is open: reading aloud waits.
+		    const talkChanged = () => { document.documentElement.toggleAttribute('data-vx-talking', Boolean(talk && !talk.over)); for (const f of [...talkWatchers]) f(); };
+		    function useTalk() {
+		      const [, tick] = useState(0);
+		      useEffect(() => { const f = () => tick((n) => n + 1); talkWatchers.add(f); return () => { talkWatchers.delete(f); }; }, []);
+		      return talk;
+		    }
+		    let talkAsked = null;
+		    const talkAvailable = () => (talkAsked ??= request('talk').then((r) => r.available === true).catch(() => { talkAsked = null; return false; }));
+		    function startTalk(projectId, sessionId) {
+		      talk?.end();
+		      const t = {projectId, sessionId, state: 'connecting', words: '', error: '', muted: false, typing: false, mic: 0, out: 0, over: false};
+		      const set = (patch) => { Object.assign(t, patch); if (talk === t) talkChanged(); };
+		      let audio = null, stream = null, socket = null, player = null, lock = null, wasPlaying = false;
+		      const release = () => {
+		        try { socket?.close(1000); } catch { /* closed */ }
+		        for (const track of stream?.getTracks() ?? []) track.stop();
+		        audio?.close().catch(() => {});
+		        lock?.release?.().catch(() => {});
+		        document.removeEventListener('visibilitychange', keepAwake);
+		      };
+		      const keepAwake = () => { if (!t.over && document.visibilityState === 'visible') navigator.wakeLock?.request('screen').then((l) => { if (t.over) void l.release(); else lock = l; }).catch(() => {}); };
+		      t.end = (error = '') => {
+		        if (t.over) { if (talk === t) { talk = null; talkChanged(); } return; }
+		        t.over = true;
+		        try { if (socket?.readyState === 1) socket.send('{"type":"end"}'); } catch { /* closed */ }
+		        release();
+		        // A conversation that failed stays in the bar with the reason, until it is closed.
+		        if (error) set({error, state: 'ended', typing: false}); else if (talk === t) { talk = null; talkChanged(); }
+		      };
+		      t.mute = () => { set({muted: !t.muted, mic: 0}); };
+		      t.type = (typing) => set({typing});
+		      talk = t; talkChanged();
+		      (async () => {
+		        if (!navigator.mediaDevices?.getUserMedia || !window.AudioWorkletNode) throw new Error('This browser cannot hold a voice conversation.');
+		        // In the click: Safari only lets a page play sound that a tap started.
+		        audio = new AudioContext({latencyHint: 'interactive'});
+		        void audio.resume();
+		        try { stream = await navigator.mediaDevices.getUserMedia({audio: {echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1}}); }
+		        catch (e) { throw new Error(e?.name === 'NotFoundError' ? 'No microphone was found.' : 'Vertex may not use the microphone. Allow it for this site in the browser.'); }
+		        if (t.over) return release();
+		        const source = URL.createObjectURL(new Blob([TALK_WORKLET], {type: 'text/javascript'}));
+		        try { await audio.audioWorklet.addModule(source); } finally { URL.revokeObjectURL(source); }
+		        if (t.over) return release();
+		        const mic = new AudioWorkletNode(audio, 'vx-mic', {numberOfOutputs: 0});
+		        player = new AudioWorkletNode(audio, 'vx-play', {numberOfInputs: 0});
+		        player.connect(audio.destination);
+		        player.port.onmessage = ({data}) => {
+		          t.out = data.level;
+		          // Spoken to the end: the voice stops later than its text.
+		          if (wasPlaying && !data.playing && t.state === 'speaking' && t.replied) set({state: 'listening'});
+		          wasPlaying = data.playing;
+		        };
+		        socket = new WebSocket(location.origin.replace(/^http/, 'ws') + BASE + '/talk?projectId=' + encodeURIComponent(projectId));
+		        socket.binaryType = 'arraybuffer';
+		        mic.port.onmessage = ({data}) => {
+		          t.mic = t.muted ? 0 : data.level;
+		          // Silence while muted: the voice service needs the time to go on to know that they stopped.
+		          if (socket.readyState === 1 && t.ready) socket.send(t.muted ? new ArrayBuffer(data.pcm.byteLength) : data.pcm);
+		        };
+		        audio.createMediaStreamSource(stream).connect(mic);
+		        stream.getAudioTracks()[0]?.addEventListener('ended', () => t.end('The microphone was disconnected.'));
+		        socket.onmessage = ({data}) => {
+		          if (typeof data !== 'string') { player.port.postMessage(data, [data]); return; }
+		          let e; try { e = JSON.parse(data); } catch { return; }
+		          switch (e.type) {
+		            case 'ready': set({state: 'listening', ready: true}); break;
+		            case 'hearing': player.port.postMessage('clear'); set({state: 'listening', words: ''}); break;
+		            case 'heard': set({words: e.text}); break;
+		            case 'thinking': set({state: 'thinking'}); break;
+		            case 'speaking': set({state: 'thinking', words: '', replied: false}); break;
+		            case 'said': if (t.state !== 'speaking') set({state: 'speaking'}); break;
+		            case 'working': set({state: 'working'}); break;
+		            case 'done': t.replied = true; if (t.state === 'thinking' || (t.state === 'speaking' && !wasPlaying)) setTimeout(() => { if (t.replied && !wasPlaying && t.state !== 'working') set({state: 'listening'}); }, 400); break;
+		            case 'ended': t.end(e.message || ''); break;
+		          }
+		        };
+		        socket.onclose = () => t.end(t.ready ? 'The connection was lost.' : 'The voice could not be reached.');
+		        keepAwake();
+		        document.addEventListener('visibilitychange', keepAwake);
+		      })().catch((e) => t.end(e?.message || 'The conversation could not be started.'));
+		      return t;
+		    }
+		    const talkIcon = (d, size = 18, width = 1.8) => h('svg', {viewBox: '0 0 24 24', width: size, height: size, fill: 'none', stroke: 'currentColor', strokeWidth: width, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true}, h('path', {d}));
+		    const WAVE = 'M4 10v4M8 6.5v11M12 4v16M16 7.5v9M20 10v4', PLUS = 'M12 5v14M5 12h14', CROSS = 'M6 6l12 12M18 6L6 18';
+		    const MIC = 'M12 3.5a3 3 0 0 1 3 3V12a3 3 0 0 1-6 0V6.5a3 3 0 0 1 3-3zM5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3';
+		    const KEYS = 'M3.5 6.5h17v11h-17zM7 10h.01M10.3 10h.01M13.7 10h.01M17 10h.01M8 14h8';
+		    /** The last seconds of sound as bars: the person's voice, or the answer's. */
+		    function TalkWave({t}) {
+		      const ref = useRef(null);
+		      useEffect(() => {
+		        const canvas = ref.current, g = canvas.getContext('2d');
+		        const bars = [];
+		        const still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+		        let frame, last = 0, width = 0;
+		        const draw = (now) => {
+		          frame = requestAnimationFrame(draw);
+		          if (now - last < (still ? 250 : 55)) return;
+		          last = now;
+		          const ratio = window.devicePixelRatio || 1, w = canvas.clientWidth, tall = canvas.clientHeight;
+		          if (width !== w * ratio) { width = canvas.width = w * ratio; canvas.height = tall * ratio; }
+		          const count = Math.max(1, Math.floor(w / 6));
+		          bars.push(Math.min(1, Math.pow(Math.max(t.mic, t.out) * 5, 0.7)));
+		          if (bars.length > count) bars.splice(0, bars.length - count);
+		          g.setTransform(ratio, 0, 0, ratio, 0, 0);
+		          g.clearRect(0, 0, w, tall);
+		          g.fillStyle = getComputedStyle(canvas).color;
+		          for (let i = 0; i < count; i++) {
+		            const level = bars[bars.length - count + i] ?? 0, size = Math.max(3, level * tall);
+		            g.globalAlpha = level > 0.03 ? 1 : 0.35;
+		            g.beginPath(); g.roundRect(i * 6, (tall - size) / 2, 3, size, 1.5); g.fill();
+		          }
+		        };
+		        frame = requestAnimationFrame(draw);
+		        return () => cancelAnimationFrame(frame);
+		      }, [t]);
+		      return h('canvas', {ref, 'aria-hidden': true});
+		    }
+		    const TALK_STATES = {connecting: 'Connecting\u2026', listening: 'Listening', thinking: 'Thinking\u2026', working: 'On it\u2026', speaking: 'Speaking'};
+		    /** + in the bar: add to the message, and the voice that answers. */
+		    function TalkPlus({attach}) {
+		      const [open, setOpen] = useState(false), [list, setList] = useState(null), [error, setError] = useState('');
+		      const ref = useDismiss(open, () => setOpen(false));
+		      useEffect(() => { let live = true; request('talk/voices').then((r) => { if (live) setList(r); }, () => {}); return () => { live = false; }; }, [open]);
+		      const voices = list?.voices ?? [];
+		      const choose = (id) => {
+		        const before = list.voice;
+		        setList({...list, voice: id}); setError('');
+		        request('act', {action: 'talk.voice', voice: id}).then(() => setOpen(false), (e) => { setList((l) => ({...l, voice: before})); setError(e.message); });
+		      };
+		      // A service with one voice has nothing to choose.
+		      return h('div', {ref, className: 'vpt-talk-plus'},
+		        h('button', {type: 'button', 'aria-label': voices.length ? 'Add to the message, or choose the voice' : 'Add to the message', title: voices.length ? 'Add, or choose the voice' : 'Add to the message', 'aria-expanded': voices.length ? open : undefined, onClick: () => { if (voices.length) setOpen(!open); else attach(); }}, talkIcon(PLUS)),
+		        open ? h('div', {className: 'vpt-menu', role: 'menu', 'data-testid': 'vpt-talk-menu', style: {left: 0, right: 'auto', top: 'auto', bottom: 44}},
+		          h('button', {type: 'button', role: 'menuitem', className: 'vpt-mi', onClick: () => { setOpen(false); attach(); }}, 'Add to the message'),
+		          h('div', {className: 'vpt-sep'}),
+		          h('div', {className: 'vpt-mi vpt-mi-h', style: {cursor: 'default'}}, error || 'Voice'),
+		          h('div', {className: 'vpt-talk-voices', role: 'group', 'aria-label': 'Voice'}, voices.map((v) => h('button', {key: v.id, type: 'button', role: 'menuitemradio', 'aria-checked': v.id === list.voice, className: 'vpt-mi', onClick: () => choose(v.id)},
+		            h('span', {className: 'vpt-grow'}, v.name), v.language ? h('span', {className: 'vpt-mi-h'}, v.language) : null, v.id === list.voice ? '\u2713' : null)))) : null);
+		    }
+		    function TalkBar({t, attach}) {
+		      const label = t.muted && t.state === 'listening' ? 'Muted' : TALK_STATES[t.state] ?? '';
+		      const words = !t.error && t.words && (t.state === 'listening' || t.state === 'thinking');
+		      if (t.error) return h('div', {className: 'vpt-talk', 'data-testid': 'vpt-talk', 'data-state': 'ended'},
+		        h('span', {className: 'vpt-talk-s error', role: 'alert'}, t.error),
+		        h('button', {type: 'button', 'aria-label': 'Try again', title: 'Try again', onClick: () => startTalk(t.projectId, t.sessionId)}, talkIcon(WAVE)),
+		        h('button', {type: 'button', className: 'end', 'aria-label': 'Close', onClick: () => t.end()}, talkIcon(CROSS)));
+		      return h('div', {className: 'vpt-talk', 'data-testid': 'vpt-talk', 'data-state': t.state, role: 'group', 'aria-label': 'Voice conversation'},
+		        h(TalkPlus, {attach}),
+		        h('button', {type: 'button', 'aria-label': t.muted ? 'Unmute' : 'Mute', title: t.muted ? 'Unmute' : 'Mute', 'aria-pressed': t.muted, onClick: t.mute}, talkIcon(t.muted ? MIC + 'M4 4l16 16' : MIC)),
+		        h(TalkWave, {t}),
+		        h('span', {className: 'vpt-talk-s' + (words ? ' words' : ''), title: words ? t.words : undefined, 'aria-live': words ? 'off' : 'polite'}, words ? h('bdi', null, t.words) : label),
+		        h('button', {type: 'button', 'aria-label': 'Type instead', title: 'Type instead (the conversation goes on)', onClick: () => t.type(true)}, talkIcon(KEYS)),
+		        h('button', {type: 'button', className: 'end', 'aria-label': 'End the conversation', title: 'End', onClick: () => t.end()}, talkIcon(CROSS)));
+		    }
+		    /** The button in the message box; while they talk, the bar over the whole box. */
+		    function TalkButton({sessionId}) {
+		      const t = useTalk(), ref = useRef(null);
+		      const [project, setProject] = useState(null), [host, setHost] = useState(null);
+		      useEffect(() => {
+		        let live = true;
+		        setProject(null);
+		        Promise.all([roleOf(sessionId), talkAvailable()]).then(([r, on]) => { if (live && on && r?.role === 'coordinator') setProject(r.projectId); });
+		        return () => { live = false; };
+		      }, [sessionId]);
+		      const mine = t && t.sessionId === sessionId ? t : null;
+		      const shown = Boolean(project && mine && !mine.typing);
+		      useEffect(() => { if (!project || !mine) return undefined; talkBar = sessionId; talkChanged(); return () => { if (talkBar === sessionId) { talkBar = null; talkChanged(); } }; }, [project, Boolean(mine), sessionId]);
+		      useEffect(() => {
+		        if (!shown) return undefined;
+		        // The message box: the nearest element around both this button and the text.
+		        let card = ref.current;
+		        while (card && !card.querySelector('[contenteditable],textarea')) card = card.parentElement;
+		        if (!card) return undefined;
+		        const box = document.createElement('div'); box.className = 'vpt-talk-host';
+		        card.append(box); card.setAttribute('data-vx-talk', '');
+		        setHost({box, card});
+		        return () => { card.removeAttribute('data-vx-talk'); box.remove(); setHost(null); };
+		      }, [shown]);
+		      if (!project) return null;
+		      const attach = () => { const plus = host?.card.querySelector('button[aria-haspopup="listbox"]'); mine.type(true); setTimeout(() => plus?.click(), 60); };
+		      return h(React.Fragment, null,
+		        h('button', {ref, type: 'button', className: 'vpt-talk-b' + (mine ? ' live' : ''), 'data-testid': 'vpt-talk-start', 'aria-label': mine ? 'Back to the voice conversation' : 'Talk', title: mine ? 'Back to the voice conversation' : 'Talk',
+		          onMouseDown: (e) => e.preventDefault(), onClick: () => { if (mine) mine.type(false); else startTalk(project, sessionId); }}, talkIcon(WAVE, 17, 2)),
+		        shown && host ? ReactDOM.createPortal(h(TalkBar, {t: mine, attach}), host.box) : null);
+		    }
+		    /** Elsewhere in Vertex while the conversation goes on: the microphone is never open unseen. */
+		    function mountTalkPill(ctx) {
+		      const style = document.createElement('style'); style.textContent = TALK_CSS; document.head.append(style);
+		      let pill = null, timer = null;
+		      const paint = () => {
+		        clearTimeout(timer);
+		        if (!talk || talkBar === talk.sessionId) { pill?.remove(); pill = null; return; }
+		        timer = setTimeout(() => {
+		          if (!talk || talkBar === talk.sessionId || pill) return;
+		          pill = document.createElement('div'); pill.className = 'vpt-talk-pill'; pill.dataset.testid = 'vpt-talk-pill';
+		          const back = document.createElement('button'); back.type = 'button'; back.textContent = 'Voice conversation';
+		          back.addEventListener('click', () => { try { if (talk) ctx.uiWorkspace.openSession(talk.sessionId); } catch (e) { console.error('[project-threads] open', e?.message ?? String(e)); } });
+		          const end = document.createElement('button'); end.type = 'button'; end.textContent = 'End';
+		          end.addEventListener('click', () => talk?.end());
+		          pill.append(back, end); document.body.append(pill);
+		        }, 400);
+		      };
+		      talkWatchers.add(paint);
+		      return () => { talkWatchers.delete(paint); clearTimeout(timer); talk?.end(); talk?.end(); pill?.remove(); style.remove(); };
+		    }
 		    function apply(ctx) {
 		      ctx.effect(() => {
 		        const disposers = [];
@@ -2320,6 +2589,8 @@ window.__ModuleLoader__.load({
 		          select: (owner) => owner?.kind === 'user' && [undefined, null, 'user'].includes(owner.source?.kind) ? {} : null}, createReactions(ctx))));
 		        disposers.push(mountProjectChatStyle());
 		        disposers.push(mountWaitingDots());
+		        disposers.push(mountTalkPill(ctx));
+		        disposers.push(ctx.slots.inject('conversation.input.right', () => ctx.slots.register({name: 'conversation.input.right', id: 'project-threads-talk', order: 90, inject: (sessionId) => ({sessionId})}, TalkButton)));
 		        disposers.push(ctx.slots.inject('conversation.session.header.actions', () => ctx.slots.register({name: 'conversation.session.header.actions', id: 'project-chat-title', order: 1, label: 'Project'}, createProjectHeader(ctx))));
 		        disposers.push(installProjectChat(ctx));
 		        disposers.push(watchMounted(ctx));

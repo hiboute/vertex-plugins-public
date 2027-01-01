@@ -1,6 +1,6 @@
 {
   "name": "@local/projects",
-  "version": "2.0.3",
+  "version": "2.1.0",
   "private": true,
   "type": "module",
   "description": "Projects like in the Claude app: a knowledge page for each project, a project chat that runs work as threads, project settings, tool profiles and a Lean mode.",
@@ -47,6 +47,8 @@
     "project-memory/icon.svg",
     "project-memory/README.md",
     "project-threads/index.js",
+    "project-threads/socket.js",
+    "project-threads/talk.js",
     "project-threads/model.js",
     "project-threads/cordis.patch.yml",
     "project-threads/README.md",

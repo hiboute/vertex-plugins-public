@@ -436,7 +436,7 @@ test('accepted knowledge is sent to the Obsidian vault as one new inbox note, th
   assert.deepEqual(calls.map((call) => [call[0], call[1].vaultId]), [['list', 'notes'], ['write', 'notes']]);
   const text = notes.get(sent.path);
   assert.match(text, /^---\ntype: capture\nprojects: \["Example"\]\ntags: \[harness, knowledge\]\nsource: vertex-harness\ncreated: 2026-11-10\n---\n/);
-  assert.match(text, /## Deploys follow main\n\n\*decision\*, verified 2026-/); assert.match(text, /Source: vault infra:projects\/harness\.md/);
+  assert.match(text, /## Deploys follow main\n\n\*decision\*, verified \d{4}-/); assert.match(text, /Source: vault infra:projects\/harness\.md/);
   assert.doesNotMatch(text.split('The project brief')[0], /Maybe later/, 'a proposal is not sent as accepted knowledge');
   assert.match(text, /## Brief: Example/);
   // Nothing new: nothing is written. A correction accepted again goes in the next note, to the vault chosen.
