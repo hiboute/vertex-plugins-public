@@ -123,6 +123,11 @@ test('talk mode in pinned dsh: what is said and done by voice is in the project 
     const log = async () => (await fixture({ action: 'session.events', sessionId })).events;
     const has = async (type, text) => (await log()).some((e) => e.type === type && JSON.stringify(e.data).includes(text));
     assert.deepEqual(await api(page, '/api/project-threads/talk'), { available: true });
+    assert.equal(await new Promise((done) => {
+      const u = new URL(host.url);
+      http.get({ host: u.hostname, port: u.port, path: `/api/project-threads/talk?projectId=${project.id}`, headers: { connection: 'Upgrade', upgrade: 'websocket', 'sec-websocket-version': '13', 'sec-websocket-key': Buffer.alloc(16).toString('base64') } },
+        (r) => { r.resume(); done(r.statusCode); }).on('upgrade', (r, s) => { s.destroy(); done(101); }).on('error', () => done(0));
+    }), 401, 'someone who is not signed in gets no conversation');
     await page.evaluate((id) => window.__vxProjectChat(id), project.id);
 
     const bar = page.locator('[data-testid="vpt-talk"]');
