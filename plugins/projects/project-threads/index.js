@@ -1139,7 +1139,8 @@ export function apply(ctx, config = {}) {
 
   const voice = {url: config.talkUrl ?? process.env.VERTEX_TALK_URL ?? '', token: config.talkToken ?? process.env.VERTEX_TALK_TOKEN ?? ''};
   const talks = new Map(); // project chat -> its live conversation
-  route(`${BASE}/talk`, ['GET'], async () => ({available: Boolean(voice.url) && Boolean(optional('webServer'))}));
+  let talkOpen = false; // the WebSocket below is there: without it the page shows no button
+  route(`${BASE}/talk`, ['GET'], async () => ({available: talkOpen}));
   const chosenVoice = async (list) => {
     const wanted = (await load()).talkVoice;
     const find = (x) => x && list.voices.find((v) => v.id === x || v.name === x);
@@ -1184,13 +1185,18 @@ export function apply(ctx, config = {}) {
     return talk;
   }
   if (voice.url) ctx.inject?.(['connection', 'webServer'], (webCtx) => {
-    if (typeof webCtx.webServer?.registerUpgrade !== 'function' || typeof webCtx.connection?.admitConnection !== 'function') return;
-    webCtx.effect(() => webCtx.webServer.registerUpgrade({path: `${BASE}/talk`, handler: (req, socket, head) => {
-      const admission = webCtx.connection.admitConnection(req);
-      if ('rejection' in admission) return refuseUpgrade(socket, admission.rejection);
-      const release = () => { Promise.resolve(admission.release()).catch(() => {}); };
-      if (socket.destroyed) return release();
-      socket.once('close', release);
+    if (typeof webCtx.webServer?.registerUpgrade !== 'function') return;
+    // Who may open it: dsh 0.2.2 leaves the check to the route (admitConnection); from 0.2.3 its web server
+    // checks first (auth) and hands over the signed-in peer. With neither, nobody gets in.
+    const admits = typeof webCtx.connection?.admitConnection === 'function';
+    const open = (req, socket, head, peer) => {
+      if (admits) {
+        const admission = webCtx.connection.admitConnection(req);
+        if ('rejection' in admission) return refuseUpgrade(socket, admission.rejection);
+        const release = () => { Promise.resolve(admission.release()).catch(() => {}); };
+        if (socket.destroyed) return release();
+        socket.once('close', release);
+      } else if (!peer) return refuseUpgrade(socket, 401);
       let talk = null, gone = false;
       const client = acceptSocket(req, socket, head, {
         message: (data) => talk?.receive(data),
@@ -1203,7 +1209,12 @@ export function apply(ctx, config = {}) {
         client.send(JSON.stringify({type: 'ended', reason: 'failed', message: error instanceof InputError ? error.message : 'The conversation could not be started.'}));
         client.close(1011, 'failed');
       });
-    }}), 'project-threads: talk WebSocket');
+    };
+    webCtx.effect(() => {
+      const close = webCtx.webServer.registerUpgrade({path: `${BASE}/talk`, auth: 'required', handler: open});
+      talkOpen = true;
+      return () => { talkOpen = false; close(); };
+    }, 'project-threads: talk WebSocket');
   });
   ctx.effect?.(() => () => { for (const talk of [...talks.values()]) talk.end('ended'); talks.clear(); }, 'project-threads: talks');
 
